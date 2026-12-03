@@ -83,13 +83,11 @@ State clearly whether the form is UI-only or connected to real Better Auth authe
 
 | Purpose | Tool | Use |
 |---|---|---|
-| Unit tests | Vitest | Non-trivial business logic/utilities only |
 | API integration | Playwright `APIRequestContext` | Important API endpoints |
 | Browser E2E | Playwright Test | Main user journey |
 | Fake data | Faker.js (`@faker-js/faker`) | Synthetic test/development data |
-| Load testing | Artillery | Optional; only after core behavior is stable |
 
-Do not install/run every tool simply because it is listed.
+Testing uses **only Playwright** (API and browser E2E) and **only Faker.js** for synthetic data. Do not add other testing, unit-test, or load-testing tools (no Vitest, no Artillery, and similar) unless the experienced programmer approves.
 
 ## 4. Node.js version and cross-platform setup
 
@@ -357,7 +355,6 @@ For cross-origin cookie-based requests, configure exact trusted origins and cred
 
 Testing should protect important behavior, not maximize coverage.
 
-- **Vitest / Unit:** only non-trivial business logic or utilities; no need to test every trivial pass-through.
 - **Playwright APIRequestContext / API integration:** test critical endpoints, status codes, response shapes, validation failures, authentication behavior and important database effects.
 - **Playwright Test / E2E:** test the main browser journey, especially Login once connected to real authentication. Keep the suite small and reliable.
 - Use a separate test database/environment and a separate Neon Object Storage test branch/bucket. Never test against production data or production files.
@@ -372,16 +369,6 @@ Testing should protect important behavior, not maximize coverage.
 - Start with a small dataset; generate large volumes only for a specific test.
 - Keep seed scripts separate from application startup.
 - Never send generated email addresses to real recipients.
-
-### Artillery
-
-- Optional and lower priority than functional correctness.
-- Test only an environment owned or authorized by the team.
-- Start with a small baseline; increase virtual users gradually.
-- Measure response time (including p95/p99 where available), throughput and error rate.
-- Do not start with thousands of simulated users without a reason.
-- Never run aggressive load tests against production or third-party systems.
-- Record the environment, test profile and results. Results apply only to the tested workload/environment.
 
 ### Minimum verification
 
@@ -442,7 +429,7 @@ Keep tasks small with clear acceptance criteria. Avoid two people/AI agents edit
 - **Before event:** prepare the generic repository, pin Node version, verify Fedora/Windows setup, run `npm ci`, verify frontend/backend start, prepare Login UI, document setup.
 - **Day 1:** understand the brief, agree on MVP/user journey, identify only required modules, tables and endpoints.
 - **Day 2:** implement the most important end-to-end flow, validation, auth and critical API tests.
-- **Day 3:** freeze scope, fix critical bugs, run build/type/migration/tests, prepare demo data and fallback plan. Artillery is optional and only after the app is stable.
+- **Day 3:** freeze scope, fix critical bugs, run build/type/migration/tests, prepare demo data and fallback plan.
 
 ## 16. Documentation
 
@@ -475,7 +462,6 @@ Check the documentation for the installed versions; do not copy examples without
 - Neon Object Storage / authentication: https://neon.com/docs/storage/authentication
 - Playwright / API testing: https://playwright.dev/docs/api-testing
 - Faker.js: https://fakerjs.dev/guide/
-- Artillery / load testing: https://www.artillery.io/docs/get-started/load-testing
 - Prettier: https://prettier.io/docs/install
 - OWASP / browser storage security: https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html
 
