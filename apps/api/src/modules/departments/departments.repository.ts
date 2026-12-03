@@ -1,0 +1,77 @@
+import { and, asc, eq } from 'drizzle-orm';
+import { db } from '../../shared/db.js';
+import { user } from '../auth/auth.schema.js';
+import { academicGroup, department } from './departments.schema.js';
+
+export type DepartmentSummary = {
+  id: string;
+  name: string;
+  chefId: string | null;
+  chefName: string | null;
+  groups: AcademicGroupSummary[];
+};
+
+export type AcademicGroupSummary = {
+  id: string;
+  departmentId: string;
+  name: string;
+};
+
+export async function listDepartments(): Promise<DepartmentSummary[]> {
+  const departments = await db
+    .select({
+      id: department.id,
+      name: department.name,
+      chefId: user.id,
+      chefName: user.name,
+    })
+    .from(department)
+    .leftJoin(
+      user,
+      and(
+        eq(user.departmentId, department.id),
+        eq(user.role, 'CHEF_DE_DEPARTEMENT'),
+        eq(user.status, 'ACTIVE'),
+      ),
+    )
+    .orderBy(asc(department.name));
+
+  const groups = await db
+    .select({
+      id: academicGroup.id,
+      departmentId: academicGroup.departmentId,
+      name: academicGroup.name,
+    })
+    .from(academicGroup)
+    .orderBy(asc(academicGroup.name));
+
+  return departments.map((entry) => ({
+    ...entry,
+    groups: groups.filter((group) => group.departmentId === entry.id),
+  }));
+}
+
+export async function findDepartmentById(id: string) {
+  const rows = await db.select().from(department).where(eq(department.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function findDepartmentByName(name: string) {
+  const rows = await db.select().from(department).where(eq(department.name, name)).limit(1);
+  return rows[0];
+}
+
+export async function createDepartment(name: string) {
+  const rows = await db.insert(department).values({ name }).returning();
+  return rows[0];
+}
+
+export async function findGroupById(id: string) {
+  const rows = await db.select().from(academicGroup).where(eq(academicGroup.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function createAcademicGroup(departmentId: string, name: string) {
+  const rows = await db.insert(academicGroup).values({ departmentId, name }).returning();
+  return rows[0];
+}

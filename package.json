@@ -17,9 +17,14 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "memory:update": "node scripts/memory-token.mjs",
+    "memory:check": "node scripts/memory-token.mjs --check",
+    "test:e2e": "playwright test",
+    "test:api": "playwright test tests/api.spec.ts"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "prettier": "^3.4.2",
     "typescript": "^5.7.2"
   },

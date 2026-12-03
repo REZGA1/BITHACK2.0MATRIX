@@ -1,34 +1,41 @@
-import { ImagePlus, Loader2, LogOut } from 'lucide-react';
+import { ImagePlus, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { authClient } from '@/lib/auth-client';
+import { RoleBadge, StatusBadge } from '@/components/UserBadges';
+import { apiRequest } from '@/lib/api';
+import { useAppContext } from '@/lib/app-context';
+import { displayName, PERMISSION_LABELS, type Permission } from '@/lib/types';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-
-type ProfilePageProps = {
-  user: {
-    id: string;
-    name: string;
-    email: string;
-    image?: string | null;
-  };
-};
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return (parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '');
 }
 
-export default function ProfilePage({ user }: ProfilePageProps) {
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(user.image ?? null);
+function Info({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-md border bg-muted/20 px-3 py-2">
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <div className="mt-1 text-sm font-medium">{children}</div>
+    </div>
+  );
+}
+
+export default function ProfilePage() {
+  const { me: user, refreshMe } = useAppContext();
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(user.image);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [isSigningOut, setIsSigningOut] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setAvatarUrl(user.image);
+  }, [user.image]);
 
   useEffect(() => {
     return () => {
@@ -43,17 +50,14 @@ export default function ProfilePage({ user }: ProfilePageProps) {
       return;
     }
     if (!ALLOWED_TYPES.includes(file.type)) {
-      setError('Choose a JPEG, PNG or WebP image.');
+      setError('Choisissez une image JPEG, PNG ou WebP.');
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      setError('The picture must be 2 MB or smaller.');
+      setError('L’image doit faire 2 Mo maximum.');
       return;
     }
 
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
   }
@@ -66,65 +70,36 @@ export default function ProfilePage({ user }: ProfilePageProps) {
     setError(null);
     setIsUploading(true);
     try {
-      const response = await fetch('/api/profile/avatar', {
+      const result = await apiRequest<{ user: { image: string | null } }>('/api/profile/avatar', {
         method: 'POST',
+        data: selectedFile,
         headers: { 'Content-Type': selectedFile.type },
-        body: selectedFile,
       });
-      const payload = (await response.json().catch(() => null)) as
-        | { success: true; data: { user: { image: string | null } } }
-        | { success: false; error: { message: string } }
-        | null;
 
-      if (!response.ok || !payload || payload.success === false) {
-        const message =
-          payload && payload.success === false
-            ? payload.error.message
-            : 'Unable to upload the picture.';
-        throw new Error(message);
-      }
-
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
       setPreviewUrl(null);
       setSelectedFile(null);
-      setAvatarUrl(payload.data.user.image);
+      setAvatarUrl(result.user.image);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
+      refreshMe();
     } catch (uploadError) {
       setError(
-        uploadError instanceof Error ? uploadError.message : 'Unable to upload the picture.',
+        uploadError instanceof Error ? uploadError.message : 'Impossible d’envoyer l’image.',
       );
     } finally {
       setIsUploading(false);
     }
   }
 
-  async function handleSignOut() {
-    setIsSigningOut(true);
-    setError(null);
-    try {
-      const { error: signOutError } = await authClient.signOut();
-      if (signOutError) {
-        setError(signOutError.message ?? 'Unable to sign out.');
-      }
-      // App re-renders the login screen as soon as the session clears.
-    } catch {
-      setError('Unable to reach the server. Please try again.');
-    } finally {
-      setIsSigningOut(false);
-    }
-  }
-
   const shownAvatar = previewUrl ?? avatarUrl;
+  const name = displayName(user);
 
   return (
-    <Card className="w-full max-w-sm">
+    <Card className="w-full">
       <CardHeader>
-        <CardTitle className="text-xl">Your profile</CardTitle>
-        <CardDescription>Signed in as {user.email}</CardDescription>
+        <CardTitle className="text-xl">Mon profil</CardTitle>
+        <CardDescription>Connecté avec {user.email}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {error ? (
@@ -136,22 +111,40 @@ export default function ProfilePage({ user }: ProfilePageProps) {
           </div>
         ) : null}
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xl font-semibold text-muted-foreground">
             {shownAvatar ? (
               <img
                 src={shownAvatar}
-                alt={`${user.name}'s profile picture`}
+                alt={`Photo de ${name}`}
                 className="h-full w-full object-cover"
               />
             ) : (
-              initials(user.name)
+              initials(name)
             )}
           </div>
-          <div className="min-w-0">
-            <p className="truncate font-medium">{user.name}</p>
-            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+          <div className="min-w-0 space-y-2">
+            <p className="truncate text-lg font-semibold">{name}</p>
+            <div className="flex flex-wrap gap-2">
+              <RoleBadge role={user.role} />
+              <StatusBadge status={user.status} />
+            </div>
           </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Info label="Département">{user.departmentName ?? 'Non affecté'}</Info>
+          <Info label="Groupe académique">{user.groupName ?? 'Non affecté'}</Info>
+          {user.supervisorName ? <Info label="Supérieur">{user.supervisorName}</Info> : null}
+          {user.role === 'STAFF' ? (
+            <Info label="Permissions">
+              {user.permissions.length > 0
+                ? user.permissions
+                    .map((permission: Permission) => PERMISSION_LABELS[permission])
+                    .join(', ')
+                : 'Aucune permission'}
+            </Info>
+          ) : null}
         </div>
 
         <div className="space-y-2">
@@ -160,7 +153,7 @@ export default function ProfilePage({ user }: ProfilePageProps) {
             className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-input px-3 py-4 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
             <ImagePlus size={16} />
-            {selectedFile ? selectedFile.name : 'Choose a profile picture'}
+            {selectedFile ? selectedFile.name : 'Choisir une photo de profil'}
           </label>
           <input
             ref={fileInputRef}
@@ -170,25 +163,14 @@ export default function ProfilePage({ user }: ProfilePageProps) {
             className="sr-only"
             onChange={handleFileChange}
           />
-          <p className="text-xs text-muted-foreground">JPEG, PNG or WebP. Maximum 2 MB.</p>
+          <p className="text-xs text-muted-foreground">JPEG, PNG ou WebP. 2 Mo maximum.</p>
           {selectedFile ? (
             <Button type="button" className="w-full" onClick={handleUpload} disabled={isUploading}>
               {isUploading ? <Loader2 className="animate-spin" /> : null}
-              {isUploading ? 'Uploading…' : 'Save picture'}
+              {isUploading ? 'Envoi…' : 'Enregistrer la photo'}
             </Button>
           ) : null}
         </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={handleSignOut}
-          disabled={isSigningOut}
-        >
-          {isSigningOut ? <Loader2 className="animate-spin" /> : <LogOut />}
-          {isSigningOut ? 'Signing out…' : 'Sign out'}
-        </Button>
       </CardContent>
     </Card>
   );

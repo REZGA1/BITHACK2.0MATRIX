@@ -9,3 +9,6 @@ AGENTS.md
 .neon
 playwright-report/
 test-results/
+.agents/
+apps/api/drizzle/
+opencode.jsonc

@@ -1,14 +1,13 @@
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { HttpError } from '../../shared/http-error.js';
 import { s3, UPLOADS_BUCKET } from '../../shared/storage.js';
-import { findProfileById, updateProfileImage } from './profile.repository.js';
+import { findProfileImage, updateProfileImage, type UserProfile } from './profile.repository.js';
 
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-type AllowedType = (typeof ALLOWED_TYPES)[number];
+type AvatarContentType = 'image/jpeg' | 'image/png' | 'image/webp';
 
-function detectImageType(buffer: Buffer): AllowedType | null {
+function detectImageType(buffer: Buffer): AvatarContentType | null {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return 'image/jpeg';
   }
@@ -31,20 +30,12 @@ function detectImageType(buffer: Buffer): AllowedType | null {
   return null;
 }
 
-// One predictable key per user, so replacing the picture overwrites the old
-// object instead of leaving unused files in the bucket.
-export function avatarKey(userId: string): string {
+// One predictable key per user: replacing the picture overwrites the old object.
+function avatarKey(userId: string): string {
   return `avatars/${userId}`;
 }
 
-export type Profile = {
-  id: string;
-  name: string;
-  email: string;
-  image: string | null;
-};
-
-export async function saveAvatar(userId: string, body: Buffer): Promise<Profile> {
+export async function saveAvatar(userId: string, body: Buffer): Promise<UserProfile> {
   if (body.length === 0) {
     throw new HttpError(400, 'INVALID_FILE', 'The uploaded file is empty');
   }
@@ -77,16 +68,13 @@ export async function saveAvatar(userId: string, body: Buffer): Promise<Profile>
 }
 
 export async function readAvatar(userId: string): Promise<{ body: Buffer; contentType: string }> {
-  const profile = await findProfileById(userId);
-  if (!profile?.image) {
+  const image = await findProfileImage(userId);
+  if (!image) {
     throw new HttpError(404, 'AVATAR_NOT_FOUND', 'No profile picture has been uploaded');
   }
 
   const object = await s3.send(
-    new GetObjectCommand({
-      Bucket: UPLOADS_BUCKET,
-      Key: avatarKey(userId),
-    }),
+    new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: avatarKey(userId) }),
   );
 
   if (!object.Body) {

@@ -9,19 +9,10 @@ export type UserProfile = {
   image: string | null;
 };
 
-export async function findProfileById(id: string): Promise<UserProfile | undefined> {
-  const rows = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      image: user.image,
-    })
-    .from(user)
-    .where(eq(user.id, id))
-    .limit(1);
+export async function findProfileImage(id: string): Promise<string | null> {
+  const rows = await db.select({ image: user.image }).from(user).where(eq(user.id, id)).limit(1);
 
-  return rows[0];
+  return rows[0]?.image ?? null;
 }
 
 export async function updateProfileImage(

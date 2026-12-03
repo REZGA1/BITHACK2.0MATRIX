@@ -1,18 +1,62 @@
-import { relations } from 'drizzle-orm';
-import { pgTable, text, timestamp, boolean, index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
+import { academicGroup, department } from '../departments/departments.schema.js';
+import type { Permission, Role, UserStatus } from './auth.constants.js';
 
-export const user = pgTable('user', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').default(false).notNull(),
-  image: text('image'),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at')
-    .defaultNow()
-    .$onUpdate(() => /* @__PURE__ */ new Date())
-    .notNull(),
-});
+export const user = pgTable(
+  'user',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    firstName: text('first_name').notNull().default(''),
+    lastName: text('last_name').notNull().default(''),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').default(false).notNull(),
+    image: text('image'),
+    role: text('role').$type<Role>().notNull().default('STUDENT'),
+    status: text('status').$type<UserStatus>().notNull().default('ACTIVE'),
+    departmentId: text('department_id').references(() => department.id, {
+      onDelete: 'set null',
+    }),
+    groupId: text('group_id').references(() => academicGroup.id, { onDelete: 'set null' }),
+    supervisorId: text('supervisor_id').references((): AnyPgColumn => user.id, {
+      onDelete: 'set null',
+    }),
+    permissions: text('permissions')
+      .array()
+      .$type<Permission[]>()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at')
+      .defaultNow()
+      .$onUpdate(() => /* @__PURE__ */ new Date())
+      .notNull(),
+  },
+  (table) => [
+    index('user_role_idx').on(table.role),
+    index('user_departmentId_idx').on(table.departmentId),
+    index('user_supervisorId_idx').on(table.supervisorId),
+    // Only one Doyen can exist.
+    uniqueIndex('user_single_doyen_idx')
+      .on(table.role)
+      .where(sql`${table.role} = 'DOYEN'`),
+    // One active Chef de département per department.
+    uniqueIndex('user_active_chef_department_idx')
+      .on(table.departmentId)
+      .where(
+        sql`${table.role} = 'CHEF_DE_DEPARTEMENT' AND ${table.status} = 'ACTIVE' AND ${table.departmentId} IS NOT NULL`,
+      ),
+  ],
+);
 
 export const session = pgTable(
   'session',
@@ -72,22 +116,3 @@ export const verification = pgTable(
   },
   (table) => [index('verification_identifier_idx').on(table.identifier)],
 );
-
-export const userRelations = relations(user, ({ many }) => ({
-  sessions: many(session),
-  accounts: many(account),
-}));
-
-export const sessionRelations = relations(session, ({ one }) => ({
-  user: one(user, {
-    fields: [session.userId],
-    references: [user.id],
-  }),
-}));
-
-export const accountRelations = relations(account, ({ one }) => ({
-  user: one(user, {
-    fields: [account.userId],
-    references: [user.id],
-  }),
-}));

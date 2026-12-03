@@ -1,12 +1,10 @@
-import { config as loadDotenv } from 'dotenv';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
 
-// Resolve the repository root from this file. The layout is the same for
-// `src/shared` (dev) and `dist/shared` (build): four levels up is the root.
-const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, '../../../..');
+// The layout is the same for `src/shared` (dev) and `dist/shared` (build):
+// four levels up is the repository root.
+const repoRoot = path.resolve(import.meta.dirname, '../../../..');
 
 // Load the Neon-pulled env file first, then the fallback `.env`.
 // dotenv does not override variables that are already set.
@@ -15,7 +13,6 @@ loadDotenv({ path: path.join(repoRoot, '.env') });
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-  DATABASE_URL_UNPOOLED: z.string().min(1).optional(),
   AWS_ACCESS_KEY_ID: z.string().min(1, 'AWS_ACCESS_KEY_ID is required'),
   AWS_SECRET_ACCESS_KEY: z.string().min(1, 'AWS_SECRET_ACCESS_KEY is required'),
   AWS_ENDPOINT_URL_S3: z.string().url('AWS_ENDPOINT_URL_S3 must be a URL'),

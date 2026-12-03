@@ -1,7 +1,7 @@
-import { config as loadDotenv } from 'dotenv';
-import { defineConfig } from 'drizzle-kit';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { config as loadDotenv } from 'dotenv';
+import { defineConfig } from 'drizzle-kit';
 
 // Drizzle Kit migrations must use the DIRECT (unpooled) connection.
 // Application runtime traffic uses the pooled DATABASE_URL instead.

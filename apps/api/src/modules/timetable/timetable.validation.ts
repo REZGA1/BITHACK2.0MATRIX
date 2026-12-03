@@ -1,0 +1,68 @@
+import { z } from 'zod';
+import { SESSION_STATUSES } from '../auth/auth.constants.js';
+
+const idField = z.string().trim().min(1, 'This field is required');
+const nameField = z
+  .string()
+  .trim()
+  .min(1, 'This field is required')
+  .max(120, 'This name is too long');
+const dateTimeField = z
+  .string()
+  .trim()
+  .min(1, 'A date is required')
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'Enter a valid date');
+
+export const createRoomSchema = z.object({
+  name: z.string().trim().min(1, 'A room name is required').max(80, 'This name is too long'),
+  building: z.string().trim().max(80).optional(),
+  capacity: z.coerce.number().int().positive().max(2000).optional(),
+  departmentId: idField.nullable().optional(),
+});
+
+export const createCourseSchema = z.object({
+  code: z.string().trim().min(1, 'A course code is required').max(30, 'This code is too long'),
+  name: nameField,
+  departmentId: idField,
+});
+
+export const createSessionSchema = z
+  .object({
+    courseId: idField,
+    teacherId: idField,
+    groupId: idField,
+    roomId: idField,
+    startsAt: dateTimeField,
+    endsAt: dateTimeField,
+  })
+  .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
+    message: 'The end time must be after the start time',
+    path: ['endsAt'],
+  });
+
+export const updateSessionSchema = z
+  .object({
+    courseId: idField.optional(),
+    teacherId: idField.optional(),
+    groupId: idField.optional(),
+    roomId: idField.optional(),
+    startsAt: dateTimeField.optional(),
+    endsAt: dateTimeField.optional(),
+    status: z.enum(SESSION_STATUSES).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
+
+export const listTimetableQuerySchema = z.object({
+  from: dateTimeField.optional(),
+  to: dateTimeField.optional(),
+  groupId: idField.optional(),
+  teacherId: idField.optional(),
+  roomId: idField.optional(),
+  courseId: idField.optional(),
+});
+
+export type CreateRoomInput = z.infer<typeof createRoomSchema>;
+export type CreateCourseInput = z.infer<typeof createCourseSchema>;
+export type CreateSessionInput = z.infer<typeof createSessionSchema>;
+export type UpdateSessionInput = z.infer<typeof updateSessionSchema>;
+export type ListTimetableQuery = z.infer<typeof listTimetableQuerySchema>;
