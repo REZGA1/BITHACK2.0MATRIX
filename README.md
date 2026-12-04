@@ -131,17 +131,19 @@ npm run dev:web
 Le web appelle l’API via le proxy Vite (`/api` → `localhost:3001`), ce qui garde le cookie de session
 en first-party.
 
-## Déploiement Vercel
+## Déploiement Vercel (Services)
 
-Le dépôt se déploie en **un seul projet Vercel** : le frontend statique et l’API Express dans une
-même fonction. Les requêtes `/api/*` restent donc sur la même origine que le frontend, et le cookie
-de session reste first-party (aucune configuration CORS nécessaire).
+Le dépôt se déploie en **un seul projet Vercel** composé de deux _services_ :
 
-Fichiers concernés :
+- `backend` (`backend/`, framework Express) : expose `/api/*` et `/health`.
+- `frontend` (`frontend/`, framework Vite) : expose tout le reste, avec repli SPA vers `index.html`.
 
-- `vercel.json` : build des deux workspaces, sortie `frontend/dist`, rewrites `/api/*`.
-- `api/index.ts` : adaptateur serverless qui exporte l’application Express compilée
-  (`backend/dist/app.js`).
+Les deux services partagent le même domaine. Les requêtes `/api/*` restent donc sur la même origine
+que le frontend, et le cookie de session reste first-party (aucune configuration CORS nécessaire).
+
+Fichier concerné : `vercel.json` (`services` + rewrites publics). Aucune liaison de service
+(_binding_) n’est nécessaire : le navigateur appelle l’API via le chemin public `/api`, et le
+backend n’appelle aucun autre service.
 
 Étapes :
 

@@ -68,7 +68,7 @@ backend/
     scripts/seed.ts       Demo data (idempotent for accounts/academic data)
   drizzle/                Committed SQL migrations
 frontend/                 React UI (router, French pages, Axios client)
-api/                      Vercel serverless adapter (root)
+vercel.json               Vercel Services (backend + frontend) routing
 tests/                    Playwright API and E2E specs
 docs/                     API and decision notes
 ```
@@ -113,8 +113,9 @@ Replace the placeholder names with the real team names.
   rerun `npm run db:seed -w backend`; it converges to a coherent state.
 - `backend/src/shared/db.ts` forces IPv4 DNS resolution, disables auto address selection and sets a
   15-second connection timeout to reduce timeouts on networks without IPv6.
-- The repository uses `backend/` and `frontend/` (no more `apps/`). `vercel.json` plus the root
-  `api/index.ts` adapter deploy both as one same-origin Vercel project.
+- The repository uses `backend/` and `frontend/` (no more `apps/`). `vercel.json` deploys them as
+  two Vercel Services in one same-origin project: `backend` on `/api/*` and `/health`, `frontend`
+  on all other routes.
 - Demo material `TD 1 — Requêtes SQL` is a TD (catégorie `TUTORIAL`), not a TP.
 
 **Next tasks**

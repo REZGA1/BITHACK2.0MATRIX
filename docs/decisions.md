@@ -129,8 +129,9 @@ lancés sur la base de développement seedée, avec des identifiants de démonst
 
 ## Déploiement
 
-- Un seul projet Vercel : le frontend Vite est servi statiquement et l’API Express tourne dans une
-  fonction (`api/index.ts`). Frontend et API partagent donc la même origine.
+- Un seul projet Vercel en mode **Services** : `frontend` (Vite, public sur `/`) et `backend`
+  (Express, public sur `/api/*` et `/health`). Frontend et API partagent donc la même origine.
+- Aucune liaison de service (_binding_) : le navigateur appelle l’API via le chemin public `/api`.
 - Conséquence : pas de CORS, cookie de session first-party, et `BETTER_AUTH_URL` / `WEB_ORIGIN`
   doivent pointer vers le domaine public.
 - Les migrations et le seed restent exécutés localement contre Neon ; Vercel ne les lance pas.

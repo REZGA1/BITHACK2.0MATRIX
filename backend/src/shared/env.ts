@@ -2,14 +2,19 @@ import path from 'node:path';
 import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
 
-// The layout is the same for `src/shared` (dev) and `dist/shared` (build):
-// three levels up is the repository root.
-const repoRoot = path.resolve(import.meta.dirname, '../../..');
+// Locally npm runs workspaces from their own directory (`backend/`), so the
+// repository root is one level up. On Vercel, env vars come from the project
+// settings and no `.env` file exists, so these lookups are harmless no-ops.
+// Resolving from `process.cwd()` keeps this working whether the service runs
+// from source or from the compiled `dist/` output.
+const envFileDirs = [process.cwd(), path.resolve(process.cwd(), '..')];
 
-// Load the Neon-pulled env file first, then the fallback `.env`.
-// dotenv does not override variables that are already set.
-loadDotenv({ path: path.join(repoRoot, '.env.local') });
-loadDotenv({ path: path.join(repoRoot, '.env') });
+// Environment files closest to the process win; dotenv does not override
+// variables that are already set.
+for (const dir of envFileDirs) {
+  loadDotenv({ path: path.join(dir, '.env.local') });
+  loadDotenv({ path: path.join(dir, '.env') });
+}
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
