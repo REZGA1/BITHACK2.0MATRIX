@@ -3,6 +3,7 @@ import {
   listChefsForDepartment,
 } from '../notifications/notifications.repository.js';
 import {
+  clearAbsenceAlert,
   createAbsenceAlertRecord,
   getAbsenceRateForCourse,
   getStudentContext,
@@ -17,7 +18,13 @@ export async function evaluateAbsenceThreshold(
   sessionId?: string | null,
 ): Promise<void> {
   const rate = await getAbsenceRateForCourse(studentId, courseId);
-  if (!rate || rate.total === 0 || rate.rate <= rate.threshold) {
+  if (!rate || rate.total === 0) {
+    return;
+  }
+  if (rate.rate <= rate.threshold) {
+    // The student is back under the threshold (for example after an accepted
+    // justification). Clear the marker so a later re-crossing alerts again.
+    await clearAbsenceAlert(studentId, courseId);
     return;
   }
 

@@ -79,15 +79,19 @@ Règles principales :
 | POST    | `/api/rooms`                                                               | Chef de département, Doyen         |
 | GET     | `/api/courses`                                                             | Doyen, Chef, Enseignant, Personnel |
 | POST    | `/api/courses`                                                             | Chef de département, Doyen         |
+| PATCH   | `/api/courses/:id`                                                         | Chef de département, Doyen         |
 
 Une séance contient : cours, enseignant, groupe, salle, début, fin, type de séance
 (`LECTURE`, `TUTORIAL`, `PRACTICAL`), semestre (`S1`, `S2`), statut et état de publication. Les dates
 sont envoyées en ISO 8601 et stockées en `timestamptz`.
 
 Un étudiant ne reçoit que les séances **publiées** de son propre groupe ; le `groupId` fourni par le
-client est ignoré pour ce rôle. La publication, la modification et la suppression d’une séance déjà
-publiée créent des notifications pour les étudiants du groupe et l’enseignant. Les étudiants ne
-peuvent pas lire le catalogue des cours/salles (`403`).
+client est ignoré pour ce rôle. Une séance **publiée est verrouillée** : `PATCH` et `DELETE`
+renvoient `409 SESSION_PUBLISHED`. Le workflow de remplacement/rattrapage est un bonus non
+implémenté. Les étudiants ne peuvent pas lire le catalogue des cours/salles (`403`).
+
+Le seuil d’absence d’un cours est défini à la création puis modifiable avec
+`PATCH /api/courses/:id` (`{ "absenceThreshold": 25 }`).
 
 Les conflits sur l’enseignant, la salle ou le groupe renvoient `409 TIMETABLE_CONFLICT`. Un contrôle
 applicatif fournit le détail lisible, puis des contraintes d’exclusion PostgreSQL empêchent la

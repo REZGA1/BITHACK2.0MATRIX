@@ -188,6 +188,12 @@ export async function hasAbsenceAlert(studentId: string, courseId: string): Prom
   return rows.length > 0;
 }
 
+export async function clearAbsenceAlert(studentId: string, courseId: string): Promise<void> {
+  await db
+    .delete(absenceAlert)
+    .where(and(eq(absenceAlert.studentId, studentId), eq(absenceAlert.courseId, courseId)));
+}
+
 export async function createAbsenceAlertRecord(input: {
   studentId: string;
   courseId: string;

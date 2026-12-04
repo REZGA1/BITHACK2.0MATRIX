@@ -152,7 +152,12 @@ logo officiel de l’Université Badji Mokhtar – Annaba. Le fichier fourni est
   **publiées et non annulées**. Les brouillons et séances annulées ne donnent accès ni aux supports
   ni aux statistiques étudiantes.
 - Les étudiants ne peuvent pas lire le catalogue des cours/salles (`403`).
-- La suppression d’une séance publiée notifie les étudiants du groupe et l’enseignant.
+- Une séance **publiée est verrouillée** : toute modification ou suppression renvoie
+  `409 SESSION_PUBLISHED`. Le workflow de remplacement/rattrapage (bonus E-08/W4) n’est pas
+  implémenté, conformément au périmètre MVP.
+- Le seuil d’absence d’un cours est modifiable après création via `PATCH /api/courses/:id`.
+- Les alertes de seuil sont ré-armées lorsque le taux repasse sous le seuil, afin qu’un nouveau
+  dépassement notifie à nouveau.
 - Le taux d’absence reste calculé à la lecture : `(absences - justificatifs acceptés) / séances`.
   Un justificatif accepté est donc exclu du taux ; en attente ou refusé, il reste compté. Le PDF ne
   définit pas complètement ce traitement : la règle ci-dessus est celle du projet et est affichée

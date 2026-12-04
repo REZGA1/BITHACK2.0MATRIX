@@ -24,6 +24,7 @@ import {
   listCourses,
   listRooms,
   listSessions,
+  updateCourseRecord,
   updateSessionRecord,
   type SessionFilters,
   type TimetableSession,
@@ -33,6 +34,7 @@ import type {
   CreateRoomInput,
   CreateSessionInput,
   ListTimetableQuery,
+  UpdateCourseInput,
   UpdateSessionInput,
 } from './timetable.validation.js';
 
@@ -317,6 +319,16 @@ export async function updateSession(
   ) {
     throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
   }
+  // E-06: the official timetable is locked after publication. Changes must go
+  // through a replacement/make-up request (a bonus workflow that is not part of
+  // the MVP). Draft sessions remain editable.
+  if (existing.isPublished) {
+    throw new HttpError(
+      409,
+      'SESSION_PUBLISHED',
+      'Cette séance est publiée et verrouillée. Toute modification doit passer par une demande de remplacement ou de rattrapage.',
+    );
+  }
 
   const next: SessionInput = {
     courseId: input.courseId ?? existing.courseId,
@@ -409,20 +421,16 @@ export async function deleteSession(actor: Actor, sessionId: string): Promise<vo
   ) {
     throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
   }
+  // E-06: a published session is locked; only drafts can be deleted.
+  if (existing.isPublished) {
+    throw new HttpError(
+      409,
+      'SESSION_PUBLISHED',
+      'Cette séance est publiée et verrouillée. Toute suppression doit passer par une demande de remplacement ou de rattrapage.',
+    );
+  }
 
   await deleteSessionRecord(sessionId);
-
-  // Deletion is a timetable change. Only the students of an already published
-  // session and its teacher are notified; draft deletions stay silent.
-  if (existing.isPublished) {
-    const studentIds = await listActiveStudentsInGroup(existing.groupId);
-    await createNotificationsForUsers([...studentIds, existing.teacherId], {
-      type: 'TIMETABLE_CHANGED',
-      title: 'Séance supprimée',
-      message: `La séance ${existing.courseCode} — ${existing.courseName} a été supprimée de l’emploi du temps.`,
-      relatedEntityId: existing.id,
-    });
-  }
 }
 
 export async function getRooms(actor: Actor) {
@@ -513,4 +521,25 @@ export async function createCourse(actor: Actor, input: CreateCourseInput) {
     }
     throw error;
   }
+}
+
+export async function updateCourse(actor: Actor, courseId: string, input: UpdateCourseInput) {
+  assertCanManage(actor);
+
+  const existing = await findCourseById(courseId);
+  if (!existing) {
+    throw new HttpError(404, 'COURSE_NOT_FOUND', 'Course not found');
+  }
+  if (
+    actor.role === 'CHEF_DE_DEPARTEMENT' &&
+    existing.departmentId !== requireActorDepartment(actor)
+  ) {
+    throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+  }
+
+  const updated = await updateCourseRecord(courseId, input.absenceThreshold);
+  if (!updated) {
+    throw new HttpError(404, 'COURSE_NOT_FOUND', 'Course not found');
+  }
+  return updated;
 }

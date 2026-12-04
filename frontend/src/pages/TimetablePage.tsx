@@ -393,24 +393,30 @@ export default function TimetablePage() {
                   {admin ? (
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
-                        {!session.isPublished ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handlePublish(session)}
-                          >
-                            {t('timetable.publish')}
-                          </Button>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDelete(session)}
-                        >
-                          <Trash2 />
-                        </Button>
+                        {session.isPublished ? (
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                            {t('common.published')}
+                          </span>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handlePublish(session)}
+                            >
+                              {t('timetable.publish')}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(session)}
+                            >
+                              <Trash2 />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </td>
                   ) : null}
@@ -478,26 +484,32 @@ export default function TimetablePage() {
                       ) : null}
                       {admin ? (
                         <div className="flex flex-wrap gap-1">
-                          {!session.isPublished ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => handlePublish(session)}
-                            >
-                              {t('timetable.publish')}
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            onClick={() => handleDelete(session)}
-                          >
-                            <Trash2 /> {t('timetable.delete')}
-                          </Button>
+                          {session.isPublished ? (
+                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                              {t('common.published')}
+                            </span>
+                          ) : (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => handlePublish(session)}
+                              >
+                                {t('timetable.publish')}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => handleDelete(session)}
+                              >
+                                <Trash2 /> {t('timetable.delete')}
+                              </Button>
+                            </>
+                          )}
                         </div>
                       ) : null}
                     </div>

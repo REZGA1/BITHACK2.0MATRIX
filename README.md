@@ -15,8 +15,9 @@ feuilles de présence papier et l’envoi de supports de cours par e-mail.
   site avec la caméra de son téléphone. Un QR expiré ou appartenant à un autre groupe est refusé.
 - **Absences et justificatifs** : l’étudiant consulte ses absences, dépose un PDF ou une photo,
   suit le statut et le motif de refus. Le Chef de département (N1) accepte ou refuse.
-- **Taux d’absence et seuils** : taux global et par module, seuil configurable par module, alerte
-  étudiante et départementale lorsqu’il est dépassé.
+- **Taux d’absence et seuils** : taux global et par module, seuil configurable puis modifiable dans
+  l’administration, alerte étudiante et départementale lorsqu’il est dépassé, ré-armée après retour
+  sous le seuil.
 - **Supports de cours versionnés** : catégories (cours, TD, annales, bibliographie), upload de
   `v1`, `v2`, …, historique et téléchargement contrôlé par groupe, module et affectation
   d’enseignement. Fichiers dans le bucket privé `uploads`.
@@ -211,7 +212,7 @@ Vercel.
 npm run typecheck
 npm run format:check
 npm run build
-npm run test:api   # tests Playwright API (13 tests)
+npm run test:api   # tests Playwright API (15 tests)
 npm run test:e2e   # parcours navigateur par profil (3 tests)
 npx playwright test tests/i18n.spec.ts   # FR/EN/AR, RTL et 360 px (2 tests)
 npm run db:check   # contenu de la base et comptes de démonstration

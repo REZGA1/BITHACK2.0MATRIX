@@ -29,6 +29,10 @@ export const createCourseSchema = z.object({
   departmentId: idField,
 });
 
+export const updateCourseSchema = z.object({
+  absenceThreshold: z.coerce.number().int().min(0).max(100),
+});
+
 export const createSessionSchema = z
   .object({
     courseId: idField,
@@ -71,6 +75,7 @@ export const listTimetableQuerySchema = z.object({
 
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
+export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;
 export type UpdateSessionInput = z.infer<typeof updateSessionSchema>;
 export type ListTimetableQuery = z.infer<typeof listTimetableQuerySchema>;

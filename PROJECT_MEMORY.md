@@ -125,7 +125,9 @@ Replace the placeholder names with the real team names.
 - Student audit fixes: enrollment and absence queries only use published, non-cancelled sessions;
   students cannot read the course/room catalogue; deleting a published session notifies the group
   and teacher.
-- Tests: Playwright API (13), browser E2E (3) and i18n/RTL (2) pass against the local dev servers.
+- Tests: Playwright API (15), browser E2E (3) and i18n/RTL (2) pass against the local dev servers.
+- Published timetable sessions are locked (`409 SESSION_PUBLISHED`); the course absence threshold is
+  editable after creation; threshold alerts re-arm after the rate returns below the threshold.
   Production-build FCP measured at ~156 ms and the login page visible at ~502 ms locally.
 - Demo material `TD 1 — Requêtes SQL` is a TD (catégorie `TUTORIAL`), not a TP.
 

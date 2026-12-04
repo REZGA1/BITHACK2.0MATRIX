@@ -4,6 +4,7 @@ import {
   getCoursesHandler,
   getRoomsHandler,
   getTimetableHandler,
+  patchCourse,
   patchSession,
   postCourse,
   postRoom,
@@ -26,3 +27,4 @@ timetableRouter.post('/rooms', requireSession, postRoom);
 
 timetableRouter.get('/courses', requireSession, getCoursesHandler);
 timetableRouter.post('/courses', requireSession, postCourse);
+timetableRouter.patch('/courses/:id', requireSession, patchCourse);

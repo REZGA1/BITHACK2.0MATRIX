@@ -532,6 +532,8 @@ const fr = {
     'Les cours et les salles disponibles pour construire l’emploi du temps.',
   'resourcesPanel.places': '{count} places',
   'resourcesPanel.thresholdLine': 'seuil {value} %',
+  'resourcesPanel.editThreshold': 'Modifier le seuil',
+  'resourcesPanel.invalidThreshold': 'Le seuil doit être un entier entre 0 et 100.',
 
   'notification.TIMETABLE_PUBLISHED': 'Emploi du temps publié',
   'notification.TIMETABLE_CHANGED': 'Emploi du temps modifié',
@@ -1058,6 +1060,8 @@ const en: Record<TranslationKey, string> = {
   'resourcesPanel.subtitle': 'Courses and rooms available to build the timetable.',
   'resourcesPanel.places': '{count} seats',
   'resourcesPanel.thresholdLine': 'threshold {value} %',
+  'resourcesPanel.editThreshold': 'Edit threshold',
+  'resourcesPanel.invalidThreshold': 'The threshold must be an integer between 0 and 100.',
 
   'notification.TIMETABLE_PUBLISHED': 'Timetable published',
   'notification.TIMETABLE_CHANGED': 'Timetable updated',
@@ -1575,6 +1579,8 @@ const ar: Record<TranslationKey, string> = {
   'resourcesPanel.subtitle': 'المواد والقاعات المتاحة لبناء جدول التوقيت.',
   'resourcesPanel.places': '{count} مقعد',
   'resourcesPanel.thresholdLine': 'العتبة {value} %',
+  'resourcesPanel.editThreshold': 'تعديل العتبة',
+  'resourcesPanel.invalidThreshold': 'يجب أن تكون العتبة عددًا صحيحًا بين 0 و100.',
 
   'notification.TIMETABLE_PUBLISHED': 'تم نشر جدول التوقيت',
   'notification.TIMETABLE_CHANGED': 'تم تحديث جدول التوقيت',

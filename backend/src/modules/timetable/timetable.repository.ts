@@ -284,6 +284,15 @@ export async function findCourseById(id: string) {
   return rows[0];
 }
 
+export async function updateCourseRecord(id: string, absenceThreshold: number) {
+  const rows = await db
+    .update(course)
+    .set({ absenceThreshold })
+    .where(eq(course.id, id))
+    .returning();
+  return rows[0];
+}
+
 export async function createCourseRecord(input: {
   code: string;
   name: string;

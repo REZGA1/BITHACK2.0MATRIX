@@ -12,6 +12,7 @@ import {
   getRooms,
   getTimetable,
   publishSession,
+  updateCourse,
   updateSession,
 } from './timetable.service.js';
 import {
@@ -19,6 +20,7 @@ import {
   createRoomSchema,
   createSessionSchema,
   listTimetableQuerySchema,
+  updateCourseSchema,
   updateSessionSchema,
 } from './timetable.validation.js';
 
@@ -140,6 +142,21 @@ export async function postCourse(req: Request, res: Response, next: NextFunction
     const input = parse(createCourseSchema, req.body);
     const course = await createCourse(actor, input);
     res.status(201).json({ success: true, data: { course } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function patchCourse(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(updateCourseSchema, req.body);
+    const id = req.params.id;
+    if (!id) {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'A course id is required');
+    }
+    const course = await updateCourse(actor, id, input);
+    res.status(200).json({ success: true, data: { course } });
   } catch (error) {
     next(error);
   }

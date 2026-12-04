@@ -253,3 +253,55 @@ test.describe('Catalogue de planification', () => {
     await api.dispose();
   });
 });
+
+test.describe('Verrouillage et seuils', () => {
+  test('une séance publiée ne peut être ni modifiée ni supprimée', async () => {
+    const api = await signedInRequest(accounts.doyen);
+    const list = await api.get(
+      '/api/timetable?from=2026-09-01T00:00:00.000Z&to=2027-03-20T00:00:00.000Z',
+    );
+    expect(list.ok()).toBeTruthy();
+    const body = await list.json();
+    const published = body.data.sessions.find(
+      (session: { isPublished: boolean }) => session.isPublished,
+    );
+    expect(published).toBeTruthy();
+
+    const patch = await api.patch(`/api/sessions/${published.id}`, {
+      data: { sessionType: 'TUTORIAL' },
+    });
+    expect(patch.status()).toBe(409);
+    expect((await patch.json()).error.code).toBe('SESSION_PUBLISHED');
+
+    const remove = await api.delete(`/api/sessions/${published.id}`);
+    expect(remove.status()).toBe(409);
+    await api.dispose();
+  });
+
+  test('le Doyen peut modifier le seuil d’absence d’un cours', async () => {
+    const api = await signedInRequest(accounts.doyen);
+    const list = await api.get('/api/courses');
+    expect(list.ok()).toBeTruthy();
+    const courses = (await list.json()).data.courses as Array<{
+      id: string;
+      code: string;
+      absenceThreshold: number;
+    }>;
+    const course = courses.find((entry) => entry.code === 'INF301');
+    expect(course).toBeTruthy();
+    const original = course.absenceThreshold;
+    const target = original === 20 ? 21 : 20;
+
+    const patch = await api.patch(`/api/courses/${course.id}`, {
+      data: { absenceThreshold: target },
+    });
+    expect(patch.status()).toBe(200);
+    expect((await patch.json()).data.course.absenceThreshold).toBe(target);
+
+    const restore = await api.patch(`/api/courses/${course.id}`, {
+      data: { absenceThreshold: original },
+    });
+    expect(restore.status()).toBe(200);
+    await api.dispose();
+  });
+});

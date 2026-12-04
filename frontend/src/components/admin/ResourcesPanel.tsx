@@ -34,6 +34,8 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
   );
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [thresholdDrafts, setThresholdDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -113,6 +115,33 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
       );
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveThreshold(courseEntry: Course) {
+    const raw = thresholdDrafts[courseEntry.id] ?? String(courseEntry.absenceThreshold);
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0 || value > 100) {
+      setError(t('resourcesPanel.invalidThreshold'));
+      return;
+    }
+    setError(null);
+    setSavingId(courseEntry.id);
+    try {
+      await apiRequest(`/api/courses/${courseEntry.id}`, {
+        method: 'PATCH',
+        data: { absenceThreshold: value },
+      });
+      setThresholdDrafts((current) => {
+        const next = { ...current };
+        delete next[courseEntry.id];
+        return next;
+      });
+      await load();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : t('resourcesPanel.createError'));
+    } finally {
+      setSavingId(null);
     }
   }
 
@@ -222,11 +251,36 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           </Button>
           <div className="space-y-1 border-t pt-3 text-sm">
             {courses.map((entry) => (
-              <p key={entry.id}>
-                <span className="font-medium">{entry.code}</span> — {entry.name}
-                {entry.level ? ` · ${entry.level}` : ''}
-                {` · ${t('resourcesPanel.thresholdLine', { value: entry.absenceThreshold })}`}
-              </p>
+              <div key={entry.id} className="flex flex-wrap items-center gap-2">
+                <p className="min-w-0 flex-1">
+                  <span className="font-medium">{entry.code}</span> — {entry.name}
+                  {entry.level ? ` · ${entry.level}` : ''}
+                  {` · ${t('resourcesPanel.thresholdLine', { value: entry.absenceThreshold })}`}
+                </p>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  aria-label={t('resourcesPanel.editThreshold')}
+                  value={thresholdDrafts[entry.id] ?? String(entry.absenceThreshold)}
+                  onChange={(event) =>
+                    setThresholdDrafts((current) => ({
+                      ...current,
+                      [entry.id]: event.target.value,
+                    }))
+                  }
+                  className="h-8 w-20 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => saveThreshold(entry)}
+                  disabled={savingId === entry.id}
+                >
+                  {savingId === entry.id ? <Loader2 className="animate-spin" /> : t('common.save')}
+                </Button>
+              </div>
             ))}
             {courses.length === 0 ? (
               <p className="text-muted-foreground">{t('resourcesPanel.noCourse')}</p>
