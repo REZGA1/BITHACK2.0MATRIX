@@ -2,10 +2,13 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
+import Brand from '@/components/Brand';
+import LanguageSelector from '@/components/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useI18n } from '@/i18n/I18nProvider';
 import { authClient } from '@/lib/auth-client';
 
 // Student accounts are provisioned with an internal e-mail alias derived from
@@ -19,43 +22,10 @@ type FormValues = {
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
 
-const signInSchema = z.object({
-  identifier: z
-    .string()
-    .trim()
-    .min(1, 'Le matricule ou l’adresse e-mail est obligatoire')
-    .max(255, 'Cet identifiant est trop long'),
-  password: z.string().min(1, 'Le mot de passe est obligatoire'),
-});
-
-function toFieldErrors(error: z.ZodError): FormErrors {
-  const errors: FormErrors = {};
-  for (const issue of error.issues) {
-    const key = issue.path[0] as keyof FormValues;
-    errors[key] ??= issue.message;
-  }
-  return errors;
-}
-
-function toEmail(identifier: string): string {
-  const value = identifier.trim();
-  return value.includes('@') ? value : `${value}@${STUDENT_EMAIL_DOMAIN}`;
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) {
-    return null;
-  }
-  return (
-    <p id={id} className="text-sm text-destructive">
-      {message}
-    </p>
-  );
-}
-
 export default function LoginPage() {
   const { data: session } = authClient.useSession();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [values, setValues] = useState<FormValues>({ identifier: '', password: '' });
   const [errors, setErrors] = useState<FormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -64,6 +34,29 @@ export default function LoginPage() {
 
   if (session) {
     return <Navigate to="/app" replace />;
+  }
+
+  const signInSchema = z.object({
+    identifier: z
+      .string()
+      .trim()
+      .min(1, t('login.identifierRequired'))
+      .max(255, t('login.identifierTooLong')),
+    password: z.string().min(1, t('login.passwordRequired')),
+  });
+
+  function toFieldErrors(error: z.ZodError): FormErrors {
+    const next: FormErrors = {};
+    for (const issue of error.issues) {
+      const key = issue.path[0] as keyof FormValues;
+      next[key] ??= issue.message;
+    }
+    return next;
+  }
+
+  function toEmail(identifier: string): string {
+    const value = identifier.trim();
+    return value.includes('@') ? value : `${value}@${STUDENT_EMAIL_DOMAIN}`;
   }
 
   function updateField<K extends keyof FormValues>(field: K, value: FormValues[K]) {
@@ -89,95 +82,132 @@ export default function LoginPage() {
         password: parsed.data.password,
       });
       if (error) {
-        setFormError(
-          error.message ??
-            'Connexion impossible. Vérifiez votre matricule ou adresse e-mail et votre mot de passe.',
-        );
+        setFormError(error.message ?? t('login.failed'));
         return;
       }
       navigate('/app', { replace: true });
     } catch {
-      setFormError('Impossible de joindre le serveur. Réessayez.');
+      setFormError(t('login.server'));
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-xl">Connexion</CardTitle>
-          <CardDescription>
-            Accédez à votre espace pédagogique avec votre matricule étudiant ou votre adresse
-            e-mail.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            {formError ? (
-              <div
-                role="alert"
-                className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-              >
-                {formError}
-              </div>
-            ) : null}
-
-            <div className="space-y-2">
-              <Label htmlFor="identifier">Matricule ou adresse e-mail</Label>
-              <Input
-                id="identifier"
-                name="identifier"
-                autoComplete="username"
-                placeholder="12345 ou prenom@universite.dz"
-                value={values.identifier}
-                onChange={(event) => updateField('identifier', event.target.value)}
-                aria-invalid={Boolean(errors.identifier)}
-                aria-describedby={errors.identifier ? 'identifier-error' : undefined}
-              />
-              <FieldError id="identifier-error" message={errors.identifier} />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Mot de passe</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  className="pr-10"
-                  value={values.password}
-                  onChange={(event) => updateField('password', event.target.value)}
-                  aria-invalid={Boolean(errors.password)}
-                  aria-describedby={errors.password ? 'password-error' : undefined}
+    <div className="flex min-h-screen flex-col brand-surface">
+      <div className="h-1.5 brand-gradient" aria-hidden="true" />
+      <div className="flex flex-1 items-center justify-center p-4">
+        <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl border bg-card shadow-sm lg:grid-cols-[1.05fr_1fr]">
+          <aside className="brand-gradient hidden flex-col justify-between p-8 text-primary-foreground lg:flex">
+            <div className="space-y-6">
+              <div className="rounded-xl bg-white p-3 shadow-sm">
+                <img
+                  src="/logo.png"
+                  alt={t('common.university')}
+                  className="mx-auto h-28 w-28 object-contain"
+                  width={112}
+                  height={112}
                 />
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                  onClick={() => setShowPassword((visible) => !visible)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
               </div>
-              <FieldError id="password-error" message={errors.password} />
+              <div className="space-y-2">
+                <p className="text-xs font-medium uppercase tracking-[0.18em] text-primary-foreground/80">
+                  {t('brand.portal')}
+                </p>
+                <h1 className="text-2xl font-semibold leading-tight">{t('common.university')}</h1>
+                <p className="text-sm text-primary-foreground/85">{t('brand.tagline')}</p>
+              </div>
             </div>
+            <p className="text-xs text-primary-foreground/70">{t('brand.space')}</p>
+          </aside>
 
-            <Button type="submit" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-              {isSubmitting ? 'Connexion…' : 'Se connecter'}
-            </Button>
-          </form>
+          <div className="p-5 sm:p-8">
+            <div className="mb-6 flex items-start justify-between gap-3 lg:hidden">
+              <Brand variant="login" />
+              <LanguageSelector />
+            </div>
+            <div className="mb-4 hidden justify-end lg:flex">
+              <LanguageSelector />
+            </div>
+            <Card className="border-0 shadow-none">
+              <CardHeader className="px-0 pt-0">
+                <CardTitle className="text-xl">{t('login.title')}</CardTitle>
+                <CardDescription>{t('login.description')}</CardDescription>
+              </CardHeader>
+              <CardContent className="px-0">
+                <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                  {formError ? (
+                    <div
+                      role="alert"
+                      className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
+                    >
+                      {formError}
+                    </div>
+                  ) : null}
 
-          <p className="mt-4 text-sm text-muted-foreground">
-            Les comptes sont créés par l’administration. Aucune inscription publique n’est
-            disponible.
-          </p>
-        </CardContent>
-      </Card>
+                  <div className="space-y-2">
+                    <Label htmlFor="identifier">{t('login.identifier')}</Label>
+                    <Input
+                      id="identifier"
+                      name="identifier"
+                      autoComplete="username"
+                      placeholder={t('login.identifierPlaceholder')}
+                      value={values.identifier}
+                      onChange={(event) => updateField('identifier', event.target.value)}
+                      aria-invalid={Boolean(errors.identifier)}
+                      aria-describedby={errors.identifier ? 'identifier-error' : undefined}
+                    />
+                    {errors.identifier ? (
+                      <p id="identifier-error" className="text-sm text-destructive">
+                        {errors.identifier}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="password">{t('login.password')}</Label>
+                    <div className="relative">
+                      <Input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        name="password"
+                        autoComplete="current-password"
+                        placeholder="••••••••"
+                        className="pe-10"
+                        value={values.password}
+                        onChange={(event) => updateField('password', event.target.value)}
+                        aria-invalid={Boolean(errors.password)}
+                        aria-describedby={errors.password ? 'password-error' : undefined}
+                      />
+                      <button
+                        type="button"
+                        aria-label={
+                          showPassword ? t('login.hidePassword') : t('login.showPassword')
+                        }
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        className="absolute end-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {errors.password ? (
+                      <p id="password-error" className="text-sm text-destructive">
+                        {errors.password}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <Button type="submit" className="w-full" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="animate-spin" /> : null}
+                    {isSubmitting ? t('login.submitting') : t('login.submit')}
+                  </Button>
+                </form>
+
+                <p className="mt-4 text-sm text-muted-foreground">{t('login.noSignup')}</p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

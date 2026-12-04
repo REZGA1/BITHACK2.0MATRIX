@@ -127,6 +127,37 @@ de présence ne modifie pas les statuts existants.
 La base de test dédiée exigée par `AGENTS.md` reste à créer. En attendant, les tests doivent être
 lancés sur la base de développement seedée, avec des identifiants de démonstration stables.
 
+## Internationalisation (FR / EN / AR)
+
+Le projet n’utilisait aucune bibliothèque i18n. Une couche React légère a été ajoutée
+(`frontend/src/i18n`) : dictionnaires typés FR/EN/AR, contexte `useI18n()`, interpolation
+`{paramètre}`, persistance de la seule préférence de langue (`localStorage: pui.lang`) et mise à jour
+de `document.documentElement.lang` / `dir`. L’arabe bascule toute l’interface en RTL. Les dates,
+nombres et tailles de fichiers utilisent `Intl` avec la locale active. Aucun jeton ni donnée
+sensible n’est stocké côté navigateur.
+
+## Identité visuelle
+
+L’interface utilise la palette **Academic Blue** (`#1B365D` principal, `#1E40AF` secondaire) et le
+logo officiel de l’Université Badji Mokhtar – Annaba. Le fichier fourni est
+`Badji_Mokhtar_-_Annaba_University_Logo.png` (PNG 1280×1280), copié dans
+`frontend/public/logo.png` ; il est affiché avec `object-contain` pour ne jamais être déformé.
+
+## Audit Student MVP
+
+- L’inscription publique reste désactivée. Le Doyen peut désormais provisionner un étudiant
+  (matricule unique + groupe, alias `matricule@students.local`, mot de passe initial = prénom) ou un
+  enseignant (e-mail + département).
+- Les modules « inscrits » et les absences d’un étudiant sont dérivés uniquement des séances
+  **publiées et non annulées**. Les brouillons et séances annulées ne donnent accès ni aux supports
+  ni aux statistiques étudiantes.
+- Les étudiants ne peuvent pas lire le catalogue des cours/salles (`403`).
+- La suppression d’une séance publiée notifie les étudiants du groupe et l’enseignant.
+- Le taux d’absence reste calculé à la lecture : `(absences - justificatifs acceptés) / séances`.
+  Un justificatif accepté est donc exclu du taux ; en attente ou refusé, il reste compté. Le PDF ne
+  définit pas complètement ce traitement : la règle ci-dessus est celle du projet et est affichée
+  dans l’interface.
+
 ## Déploiement
 
 - Un seul projet Vercel en mode **Services** : `frontend` (Vite, public sur `/`) et `backend`

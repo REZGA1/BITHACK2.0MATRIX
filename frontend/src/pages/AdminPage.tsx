@@ -3,20 +3,23 @@ import { useEffect, useState } from 'react';
 import DepartmentsPanel from '@/components/admin/DepartmentsPanel';
 import ResourcesPanel from '@/components/admin/ResourcesPanel';
 import UserManagementPanel from '@/components/admin/UserManagementPanel';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
 import { isAdminRole, type AppUser, type Department } from '@/lib/types';
 
 type Tab = 'users' | 'departments' | 'resources';
 
-const tabLabels: Record<Tab, string> = {
-  users: 'Comptes',
-  departments: 'Départements',
-  resources: 'Cours et salles',
+const tabLabels: Record<Tab, TranslationKey> = {
+  users: 'admin.accounts',
+  departments: 'admin.departments',
+  resources: 'admin.resources',
 };
 
 export default function AdminPage() {
   const { me } = useAppContext();
+  const { t } = useI18n();
   const [users, setUsers] = useState<AppUser[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [tab, setTab] = useState<Tab>('users');
@@ -45,11 +48,7 @@ export default function AdminPage() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : 'Impossible de charger les données d’administration.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('admin.loadError'));
         }
       } finally {
         if (!cancelled) {
@@ -62,12 +61,12 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [me.role, refreshKey]);
+  }, [me.role, refreshKey, t]);
 
   if (!isAdminRole(me.role)) {
     return (
       <div className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
-        Cette section est réservée au Doyen et aux Chefs de département.
+        {t('admin.restricted')}
       </div>
     );
   }
@@ -84,13 +83,14 @@ export default function AdminPage() {
             key={entry}
             type="button"
             onClick={() => setTab(entry)}
+            aria-pressed={tab === entry}
             className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
               tab === entry
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
             }`}
           >
-            {tabLabels[entry]}
+            {t(tabLabels[entry])}
           </button>
         ))}
       </div>
@@ -106,7 +106,10 @@ export default function AdminPage() {
 
       {loading ? (
         <div className="flex justify-center py-10">
-          <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+          <Loader2
+            className="animate-spin text-muted-foreground"
+            aria-label={t('common.loading')}
+          />
         </div>
       ) : (
         <>

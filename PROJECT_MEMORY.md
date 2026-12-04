@@ -116,6 +116,17 @@ Replace the placeholder names with the real team names.
 - The repository uses `backend/` and `frontend/` (no more `apps/`). `vercel.json` deploys them as
   two Vercel Services in one same-origin project: `backend` on `/api/*` and `/health`, `frontend`
   on all other routes.
+- Multilingual UI (FR/EN/AR + RTL) with a lightweight context-based i18n layer, a visible language
+  selector, `pui.lang` persisted in localStorage, and locale-aware `Intl` formatting.
+- Academic Blue branding and the university logo (`frontend/public/logo.png`; the supplied asset is
+  a PNG even though the brief names a `.jpg`).
+- The Doyen can provision students (unique registration number, group, derived alias and initial
+  password) and teachers (email + department) from Administration → Accounts.
+- Student audit fixes: enrollment and absence queries only use published, non-cancelled sessions;
+  students cannot read the course/room catalogue; deleting a published session notifies the group
+  and teacher.
+- Tests: Playwright API (13), browser E2E (3) and i18n/RTL (2) pass against the local dev servers.
+  Production-build FCP measured at ~156 ms and the login page visible at ~502 ms locally.
 - Demo material `TD 1 — Requêtes SQL` is a TD (catégorie `TUTORIAL`), not a TP.
 
 **Next tasks**

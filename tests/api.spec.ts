@@ -242,3 +242,14 @@ test.describe('Supports de cours', () => {
     await student.dispose();
   });
 });
+
+test.describe('Catalogue de planification', () => {
+  test('un étudiant ne peut pas lire le catalogue des cours et des salles', async () => {
+    const api = await signedInRequest(accounts.student);
+    const courses = await api.get('/api/courses');
+    const rooms = await api.get('/api/rooms');
+    expect(courses.status()).toBe(403);
+    expect(rooms.status()).toBe(403);
+    await api.dispose();
+  });
+});

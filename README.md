@@ -24,6 +24,12 @@ feuilles de présence papier et l’envoi de supports de cours par e-mail.
   miroir synthétique clairement identifié ; en production, l’import vient de PROGRES.
 - **Comptes et rôles** : aucune inscription publique. Les comptes étudiants et enseignants sont
   provisionnés par l’administration ; l’étudiant se connecte avec son matricule.
+- **Interface multilingue** : français, anglais et arabe (RTL), avec sélecteur de langue visible,
+  persistance de la préférence et formatage des dates/nombres adapté.
+- **Identité visuelle** : logo officiel de l’Université Badji Mokhtar – Annaba et palette
+  **Academic Blue** (`#1B365D` / `#1E40AF`) sur la connexion, l’en-tête et les actions principales.
+- **Provisionnement par le Doyen** : création d’un étudiant (matricule + groupe, mot de passe initial
+  = prénom) et d’un enseignant (e-mail + département) depuis `Administration → Comptes`.
 
 ## Stack
 
@@ -119,6 +125,11 @@ Doyen est stockée en minuscules par Better Auth ; la connexion avec `Doyen@gmai
 Les étudiants disposent d’un matricule unique stocké comme texte (zéros initiaux préservés) et d’un
 mot de passe initial égal à leur prénom. Better Auth stocke uniquement le hash du mot de passe.
 
+Le Doyen peut provisionner un nouvel étudiant ou un nouvel enseignant depuis
+`Administration → Comptes → Nouveau compte`. Pour un étudiant, le matricule et le groupe sont
+obligatoires ; l’alias interne `matricule@students.local` et le mot de passe initial sont générés
+par le serveur. Aucun formulaire d’inscription publique n’existe.
+
 ## Lancer l’application
 
 ```bash
@@ -200,9 +211,16 @@ Vercel.
 npm run typecheck
 npm run format:check
 npm run build
-npm run test:api   # tests Playwright API
-npm run test:e2e   # parcours navigateur par profil
+npm run test:api   # tests Playwright API (13 tests)
+npm run test:e2e   # parcours navigateur par profil (3 tests)
+npx playwright test tests/i18n.spec.ts   # FR/EN/AR, RTL et 360 px (2 tests)
+npm run db:check   # contenu de la base et comptes de démonstration
 ```
+
+Mesures relevées le 2026-12-04 sur le build de production local (`vite preview`, viewport 390 px,
+API et base Neon locales) : premier affichage `~156 ms` (FCP), page de connexion visible `~502 ms`,
+`/api/timetable` `~0,24 s`, `/api/attendance/me` `~0,24 s`, `/api/materials` `~0,40 s`. Ces
+mesures sont indicatives et dépendent du réseau et de la base.
 
 Les tests Playwright supposent que l’application tourne et que le seed a été exécuté. Le test de
 conflit échoue volontairement sans créer de séance. Une base de test dédiée reste à mettre en place.

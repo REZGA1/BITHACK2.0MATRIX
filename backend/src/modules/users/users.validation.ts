@@ -18,15 +18,54 @@ const passwordField = z
   .max(128, 'Password is too long');
 const permissionField = z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length);
 
-export const createUserSchema = z.object({
-  firstName: nameField,
-  lastName: nameField,
-  email: emailField,
-  password: passwordField,
-  role: z.enum(['CHEF_DE_DEPARTEMENT', 'STAFF']),
-  departmentId: z.string().min(1).nullable().optional(),
-  permissions: permissionField.optional(),
-});
+export const createUserSchema = z
+  .object({
+    firstName: nameField,
+    lastName: nameField,
+    email: emailField.optional(),
+    password: passwordField.optional(),
+    role: z.enum(['CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT']),
+    departmentId: z.string().min(1).nullable().optional(),
+    groupId: z.string().min(1).nullable().optional(),
+    registrationNumber: z.string().trim().min(1).max(40).optional(),
+    permissions: permissionField.optional(),
+  })
+  .superRefine((value, ctx) => {
+    // Students are provisioned with a registration number and a group; their
+    // internal email alias and initial password are derived by the service.
+    if (value.role === 'STUDENT') {
+      if (!value.registrationNumber) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['registrationNumber'],
+          message: 'A registration number is required for a student',
+        });
+      }
+      if (!value.groupId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['groupId'],
+          message: 'A group is required for a student',
+        });
+      }
+      return;
+    }
+
+    if (!value.email) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['email'],
+        message: 'Email is required',
+      });
+    }
+    if (value.role !== 'TEACHER' && !value.password) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['password'],
+        message: 'Password is required',
+      });
+    }
+  });
 
 export const updateUserSchema = z
   .object({

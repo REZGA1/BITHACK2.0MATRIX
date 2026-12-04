@@ -226,7 +226,13 @@ export async function listEnrolledCourseIds(
   groupId: string,
   semester?: 'S1' | 'S2',
 ): Promise<string[]> {
-  const conditions: SQL[] = [eq(classSession.groupId, groupId)];
+  const conditions: SQL[] = [
+    eq(classSession.groupId, groupId),
+    // Only published, non-cancelled sessions define the modules a student is
+    // enrolled in and can therefore access resources for.
+    eq(classSession.isPublished, true),
+    ne(classSession.status, 'CANCELLED'),
+  ];
   if (semester) {
     conditions.push(eq(classSession.semester, semester));
   }

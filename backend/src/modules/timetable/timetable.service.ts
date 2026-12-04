@@ -411,9 +411,26 @@ export async function deleteSession(actor: Actor, sessionId: string): Promise<vo
   }
 
   await deleteSessionRecord(sessionId);
+
+  // Deletion is a timetable change. Only the students of an already published
+  // session and its teacher are notified; draft deletions stay silent.
+  if (existing.isPublished) {
+    const studentIds = await listActiveStudentsInGroup(existing.groupId);
+    await createNotificationsForUsers([...studentIds, existing.teacherId], {
+      type: 'TIMETABLE_CHANGED',
+      title: 'Séance supprimée',
+      message: `La séance ${existing.courseCode} — ${existing.courseName} a été supprimée de l’emploi du temps.`,
+      relatedEntityId: existing.id,
+    });
+  }
 }
 
 export async function getRooms(actor: Actor) {
+  // The course/room catalogue is a planning resource. Students do not need it
+  // and must not enumerate other departments' data.
+  if (actor.role === 'STUDENT') {
+    throw new HttpError(403, 'FORBIDDEN', 'Students cannot read the room catalogue');
+  }
   if (actor.role === 'DOYEN') {
     return listRooms();
   }
@@ -424,6 +441,9 @@ export async function getRooms(actor: Actor) {
 }
 
 export async function getCourses(actor: Actor) {
+  if (actor.role === 'STUDENT') {
+    throw new HttpError(403, 'FORBIDDEN', 'Students cannot read the course catalogue');
+  }
   if (actor.role === 'DOYEN') {
     return listCourses();
   }

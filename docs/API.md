@@ -47,6 +47,13 @@ Règles principales :
 - Un seul `DOYEN` peut exister (index partiel PostgreSQL).
 - Un seul Chef actif par département.
 - Le Doyen crée les Chefs de département et peut gérer tous les comptes.
+- Le Doyen peut aussi provisionner des **étudiants** et des **enseignants** :
+  - étudiant : `firstName`, `lastName`, `role: "STUDENT"`, `registrationNumber`, `groupId` ;
+    l’alias interne `matricule@students.local` et le mot de passe initial (= prénom) sont dérivés
+    côté serveur ;
+  - enseignant : `firstName`, `lastName`, `email`, `role: "TEACHER"`, `departmentId` ; si le mot de
+    passe est omis, la partie locale de l’adresse e-mail est utilisée.
+- Le matricule est unique en base et conservé sous forme de chaîne (zéros initiaux préservés).
 - Le Chef crée et gère le personnel affecté à son département, selon la hiérarchie.
 - Les permissions du personnel sont limitées à `timetable.read` et
   `room_availability.read`.
@@ -61,25 +68,26 @@ Règles principales :
 
 ## Emploi du temps
 
-| Méthode | Route                                                                      | Accès                      |
-| ------- | -------------------------------------------------------------------------- | -------------------------- |
-| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&semester=` | Session, filtré par rôle   |
-| POST    | `/api/sessions`                                                            | Chef de département, Doyen |
-| POST    | `/api/sessions/:id/publish`                                                | Chef de département, Doyen |
-| PATCH   | `/api/sessions/:id`                                                        | Chef de département, Doyen |
-| DELETE  | `/api/sessions/:id`                                                        | Chef de département, Doyen |
-| GET     | `/api/rooms`                                                               | Session                    |
-| POST    | `/api/rooms`                                                               | Chef de département, Doyen |
-| GET     | `/api/courses`                                                             | Session                    |
-| POST    | `/api/courses`                                                             | Chef de département, Doyen |
+| Méthode | Route                                                                      | Accès                              |
+| ------- | -------------------------------------------------------------------------- | ---------------------------------- |
+| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&semester=` | Session, filtré par rôle           |
+| POST    | `/api/sessions`                                                            | Chef de département, Doyen         |
+| POST    | `/api/sessions/:id/publish`                                                | Chef de département, Doyen         |
+| PATCH   | `/api/sessions/:id`                                                        | Chef de département, Doyen         |
+| DELETE  | `/api/sessions/:id`                                                        | Chef de département, Doyen         |
+| GET     | `/api/rooms`                                                               | Doyen, Chef, Enseignant, Personnel |
+| POST    | `/api/rooms`                                                               | Chef de département, Doyen         |
+| GET     | `/api/courses`                                                             | Doyen, Chef, Enseignant, Personnel |
+| POST    | `/api/courses`                                                             | Chef de département, Doyen         |
 
 Une séance contient : cours, enseignant, groupe, salle, début, fin, type de séance
 (`LECTURE`, `TUTORIAL`, `PRACTICAL`), semestre (`S1`, `S2`), statut et état de publication. Les dates
 sont envoyées en ISO 8601 et stockées en `timestamptz`.
 
 Un étudiant ne reçoit que les séances **publiées** de son propre groupe ; le `groupId` fourni par le
-client est ignoré pour ce rôle. La publication d’une séance et la modification d’une séance déjà
-publiée créent des notifications pour les étudiants du groupe.
+client est ignoré pour ce rôle. La publication, la modification et la suppression d’une séance déjà
+publiée créent des notifications pour les étudiants du groupe et l’enseignant. Les étudiants ne
+peuvent pas lire le catalogue des cours/salles (`403`).
 
 Les conflits sur l’enseignant, la salle ou le groupe renvoient `409 TIMETABLE_CONFLICT`. Un contrôle
 applicatif fournit le détail lisible, puis des contraintes d’exclusion PostgreSQL empêchent la

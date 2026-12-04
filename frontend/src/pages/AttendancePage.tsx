@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
 import { addDays, formatDate, formatDateTime, formatTime, startOfWeek } from '@/lib/format';
 import {
-  ATTENDANCE_LABELS,
-  JUSTIFICATION_STATUS_LABELS,
   type AttendanceStat,
   type AttendanceStatus,
   type Course,
@@ -48,14 +48,16 @@ function SuccessNotice({ message }: { message: string | null }) {
 }
 
 function Loading() {
+  const { t } = useI18n();
   return (
     <div className="flex justify-center py-10">
-      <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+      <Loader2 className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />
     </div>
   );
 }
 
 function StudentAttendance() {
+  const { t } = useI18n();
   const [data, setData] = useState<MyAttendance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -77,9 +79,7 @@ function StudentAttendance() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error ? loadError.message : 'Impossible de charger vos absences.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('attendance.loadError'));
         }
       } finally {
         if (!cancelled) {
@@ -92,7 +92,7 @@ function StudentAttendance() {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, t]);
 
   async function submitJustification(attendanceId: string) {
     const file = files[attendanceId];
@@ -112,15 +112,11 @@ function StudentAttendance() {
           params: { fileName: file.name },
         },
       );
-      setSuccess(result.message);
+      setSuccess(result.message ?? t('attendance.successJustification'));
       setFiles((current) => ({ ...current, [attendanceId]: null }));
       setRefreshKey((value) => value + 1);
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : 'Impossible d’envoyer le justificatif.',
-      );
+      setError(uploadError instanceof Error ? uploadError.message : t('attendance.uploadError'));
     } finally {
       setUploadingId(null);
     }
@@ -138,24 +134,26 @@ function StudentAttendance() {
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Taux d’absence global
+            {t('attendance.overallRate')}
           </p>
           <p className="mt-1 text-2xl font-semibold">{data?.overallAbsenceRate.rate ?? 0} %</p>
           <p className="text-xs text-muted-foreground">
-            {data?.overallAbsenceRate.absent ?? 0} absence(s) sur{' '}
-            {data?.overallAbsenceRate.total ?? 0} séance(s)
+            {t('dashboard.absencesOnSessions', {
+              absent: data?.overallAbsenceRate.absent ?? 0,
+              total: data?.overallAbsenceRate.total ?? 0,
+            })}
           </p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Absences justifiées
+            {t('attendance.justifiedAbsences')}
           </p>
           <p className="mt-1 text-2xl font-semibold">{data?.overallAbsenceRate.justified ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Acceptées par le département</p>
+          <p className="text-xs text-muted-foreground">{t('attendance.acceptedByDepartment')}</p>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            Absences à justifier
+            {t('attendance.toJustify')}
           </p>
           <p className="mt-1 text-2xl font-semibold">
             {
@@ -164,22 +162,22 @@ function StudentAttendance() {
               ).length
             }
           </p>
-          <p className="text-xs text-muted-foreground">Sans justificatif en attente ou accepté</p>
+          <p className="text-xs text-muted-foreground">{t('attendance.toJustifyHint')}</p>
         </div>
       </section>
 
       <section className="space-y-3">
-        <h3 className="font-semibold">Taux d’absence par module</h3>
+        <h3 className="font-semibold">{t('attendance.byModule')}</h3>
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="min-w-full divide-y text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="px-4 py-3">Module</th>
-                <th className="px-4 py-3">Séances</th>
-                <th className="px-4 py-3">Absences</th>
-                <th className="px-4 py-3">Justifiées</th>
-                <th className="px-4 py-3">Taux</th>
-                <th className="px-4 py-3">Seuil</th>
+                <th className="px-4 py-3">{t('common.module')}</th>
+                <th className="px-4 py-3">{t('attendance.sessions')}</th>
+                <th className="px-4 py-3">{t('attendance.absences')}</th>
+                <th className="px-4 py-3">{t('attendance.justified')}</th>
+                <th className="px-4 py-3">{t('attendance.rate')}</th>
+                <th className="px-4 py-3">{t('attendance.threshold')}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -204,26 +202,23 @@ function StudentAttendance() {
               {(data?.absenceRates.length ?? 0) === 0 ? (
                 <tr>
                   <td className="px-4 py-6 text-center text-muted-foreground" colSpan={6}>
-                    Aucune absence enregistrée.
+                    {t('attendance.noAbsence')}
                   </td>
                 </tr>
               ) : null}
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Le taux d’absence correspond aux absences non justifiées divisées par les séances
-          enregistrées. Un justificatif accepté est exclu du taux ; un justificatif en attente ou
-          refusé reste compté.
-        </p>
+        <p className="text-xs text-muted-foreground">{t('attendance.formula')}</p>
       </section>
 
       <section className="space-y-3">
-        <h3 className="font-semibold">Mes absences et justificatifs</h3>
+        <h3 className="font-semibold">{t('attendance.myAbsences')}</h3>
         <div className="space-y-3">
           {(data?.absences ?? []).map((row) => {
             const canSubmit = !row.justificationStatus || row.justificationStatus === 'REJECTED';
             const pending = row.justificationStatus === 'PENDING';
+            const accepted = row.justificationStatus === 'ACCEPTED';
             return (
               <article key={row.attendanceId} className="space-y-3 rounded-lg border bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -232,32 +227,41 @@ function StudentAttendance() {
                       {row.courseCode} — {row.courseName}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {formatDateTime(row.startsAt)} · {row.sessionType}
+                      {formatDateTime(row.startsAt)} ·{' '}
+                      {t(`sessionType.${row.sessionType}` as TranslationKey)}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 text-xs">
-                    <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700">
-                      Absent
+                    <span
+                      className={
+                        accepted
+                          ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700'
+                          : 'rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700'
+                      }
+                    >
+                      {accepted ? t('attendanceStatus.EXCUSED') : t('attendance.absent')}
                     </span>
                     <span className="rounded-full border bg-muted/40 px-2 py-0.5">
                       {pending
-                        ? 'Justificatif en attente'
+                        ? t('attendance.pendingJustification')
                         : row.justificationStatus
-                          ? JUSTIFICATION_STATUS_LABELS[row.justificationStatus]
-                          : 'Non justifiée'}
+                          ? t(`justificationStatus.${row.justificationStatus}` as TranslationKey)
+                          : t('attendance.notJustified')}
                     </span>
                   </div>
                 </div>
 
                 {row.justificationSubmittedAt ? (
                   <p className="text-xs text-muted-foreground">
-                    Déposé le {formatDateTime(row.justificationSubmittedAt)}
+                    {t('attendance.submittedOn', {
+                      date: formatDateTime(row.justificationSubmittedAt),
+                    })}
                   </p>
                 ) : null}
 
                 {row.justificationStatus === 'REJECTED' && row.justificationReason ? (
                   <p className="rounded-md bg-destructive/5 p-2 text-sm text-destructive">
-                    Motif du refus : {row.justificationReason}
+                    {t('attendance.rejectedReason', { reason: row.justificationReason })}
                   </p>
                 ) : null}
 
@@ -268,7 +272,7 @@ function StudentAttendance() {
                         className="text-xs font-medium text-muted-foreground"
                         htmlFor={`justification-${row.attendanceId}`}
                       >
-                        Justificatif (PDF ou photo)
+                        {t('attendance.justificationFile')}
                       </label>
                       <input
                         id={`justification-${row.attendanceId}`}
@@ -292,7 +296,7 @@ function StudentAttendance() {
                       {uploadingId === row.attendanceId ? (
                         <Loader2 className="animate-spin" />
                       ) : null}
-                      Déposer
+                      {t('attendance.submit')}
                     </Button>
                   </div>
                 ) : null}
@@ -301,7 +305,7 @@ function StudentAttendance() {
           })}
           {(data?.absences.length ?? 0) === 0 ? (
             <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
-              Aucune absence enregistrée.
+              {t('attendance.noAbsence')}
             </p>
           ) : null}
         </div>
@@ -311,6 +315,7 @@ function StudentAttendance() {
 }
 
 function TeacherAttendance() {
+  const { t } = useI18n();
   const [sessions, setSessions] = useState<TimetableSession[]>([]);
   const [selected, setSelected] = useState<SessionSheet | null>(null);
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus>>({});
@@ -346,9 +351,7 @@ function TeacherAttendance() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error ? loadError.message : 'Impossible de charger vos séances.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('timetable.loadError'));
         }
       } finally {
         if (!cancelled) {
@@ -361,7 +364,7 @@ function TeacherAttendance() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   const groupByDate = useMemo(() => {
     const groups = new Map<string, TimetableSession[]>();
@@ -388,7 +391,7 @@ function TeacherAttendance() {
       }
       setStatuses(nextStatuses);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Impossible d’ouvrir la feuille.');
+      setError(loadError instanceof Error ? loadError.message : t('attendance.openError'));
     } finally {
       setSheetLoading(false);
     }
@@ -405,7 +408,7 @@ function TeacherAttendance() {
       const dataUrl = await QRCode.toDataURL(result.token, { width: 280, margin: 1 });
       setQr({ session, dataUrl, expiresAt: result.expiresAt });
     } catch (qrError) {
-      setError(qrError instanceof Error ? qrError.message : 'Impossible de générer le QR code.');
+      setError(qrError instanceof Error ? qrError.message : 'QR');
     }
   }
 
@@ -426,11 +429,9 @@ function TeacherAttendance() {
         { method: 'PUT', data: { records } },
       );
       setSelected(updated);
-      setSuccess('Feuille de présence enregistrée.');
+      setSuccess(t('attendance.savedSheet'));
     } catch (saveError) {
-      setError(
-        saveError instanceof Error ? saveError.message : 'Impossible d’enregistrer la feuille.',
-      );
+      setError(saveError instanceof Error ? saveError.message : t('attendance.saveError'));
     } finally {
       setSaving(false);
     }
@@ -447,20 +448,18 @@ function TeacherAttendance() {
 
       {qr ? (
         <section className="flex flex-wrap items-center gap-4 rounded-lg border bg-card p-4">
-          <img src={qr.dataUrl} alt="QR code de présence" className="h-48 w-48" />
+          <img src={qr.dataUrl} alt={t('attendance.qrAlt')} className="h-40 w-40 sm:h-48 sm:w-48" />
           <div className="space-y-1 text-sm">
             <p className="font-semibold">
               {qr.session.courseCode} — {qr.session.courseName}
             </p>
             <p className="text-muted-foreground">
-              {qr.session.groupName} · valable jusqu’à {formatTime(qr.expiresAt)}
+              {qr.session.groupName} ·{' '}
+              {t('attendance.qrValidUntil', { time: formatTime(qr.expiresAt) })}
             </p>
-            <p className="max-w-sm text-xs text-muted-foreground">
-              Les étudiants scannent ce code depuis « Pointage QR ». Le code expire après deux
-              minutes.
-            </p>
+            <p className="max-w-sm text-xs text-muted-foreground">{t('attendance.qrHint')}</p>
             <Button type="button" size="sm" variant="outline" onClick={() => setQr(null)}>
-              Fermer
+              {t('attendance.closeQr')}
             </Button>
           </div>
         </section>
@@ -468,7 +467,7 @@ function TeacherAttendance() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
         <section className="space-y-3">
-          <h3 className="font-semibold">Mes séances</h3>
+          <h3 className="font-semibold">{t('attendance.teacherSessions')}</h3>
           {groupByDate.map(([date, daySessions]) => (
             <div key={date} className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -485,7 +484,8 @@ function TeacherAttendance() {
                       {session.courseCode}
                     </p>
                     <p className="text-muted-foreground">
-                      {session.courseName} · {session.groupName} · Salle {session.roomName}
+                      {session.courseName} · {session.groupName} · {t('common.room')}{' '}
+                      {session.roomName}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <Button
@@ -496,10 +496,10 @@ function TeacherAttendance() {
                         disabled={!canEdit || sheetLoading}
                       >
                         {sheetLoading && selected?.session.id === session.id
-                          ? 'Ouverture…'
+                          ? t('attendance.opening')
                           : canEdit
-                            ? 'Saisir la feuille'
-                            : 'Séance à venir'}
+                            ? t('attendance.openSheet')
+                            : t('attendance.futureSession')}
                       </Button>
                       <Button
                         type="button"
@@ -508,7 +508,7 @@ function TeacherAttendance() {
                         onClick={() => generateQr(session)}
                         disabled={!canEdit}
                       >
-                        <QrCode /> QR de présence
+                        <QrCode /> {t('attendance.qr')}
                       </Button>
                     </div>
                   </div>
@@ -517,16 +517,14 @@ function TeacherAttendance() {
             </div>
           ))}
           {sessions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Aucune séance sur la période.</p>
+            <p className="text-sm text-muted-foreground">{t('timetable.noSession')}</p>
           ) : null}
         </section>
 
         <section className="space-y-3 rounded-lg border bg-card p-4">
-          <h3 className="font-semibold">Feuille de présence</h3>
+          <h3 className="font-semibold">{t('attendance.sheet')}</h3>
           {!selected ? (
-            <p className="text-sm text-muted-foreground">
-              Choisissez une séance pour saisir les présences.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('attendance.chooseSession')}</p>
           ) : (
             <>
               <div className="rounded-md bg-muted/40 p-3 text-sm">
@@ -534,16 +532,16 @@ function TeacherAttendance() {
                   {selected.session.courseCode} — {selected.session.courseName}
                 </p>
                 <p className="text-muted-foreground">
-                  {formatDateTime(selected.session.startsAt)} · {selected.session.groupName} · Salle{' '}
-                  {selected.session.roomName}
+                  {formatDateTime(selected.session.startsAt)} · {selected.session.groupName} ·{' '}
+                  {t('common.room')} {selected.session.roomName}
                 </p>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y text-sm">
-                  <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
-                      <th className="px-3 py-2">Étudiant</th>
-                      <th className="px-3 py-2">Statut</th>
+                      <th className="px-3 py-2">{t('attendance.student')}</th>
+                      <th className="px-3 py-2">{t('attendance.status')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -561,11 +559,11 @@ function TeacherAttendance() {
                                 [student.id]: event.target.value as AttendanceStatus,
                               }))
                             }
-                            aria-label={`Statut de ${student.firstName} ${student.lastName}`}
+                            aria-label={`${t('attendance.status')} — ${student.firstName} ${student.lastName}`}
                           >
                             {STATUS_OPTIONS.map((status) => (
                               <option key={status} value={status}>
-                                {ATTENDANCE_LABELS[status]}
+                                {t(`attendanceStatus.${status}` as TranslationKey)}
                               </option>
                             ))}
                           </Select>
@@ -575,7 +573,7 @@ function TeacherAttendance() {
                     {selected.students.length === 0 ? (
                       <tr>
                         <td className="px-3 py-6 text-center text-muted-foreground" colSpan={2}>
-                          Aucun étudiant affecté à ce groupe.
+                          {t('attendance.noStudents')}
                         </td>
                       </tr>
                     ) : null}
@@ -588,7 +586,7 @@ function TeacherAttendance() {
                 disabled={saving || selected.students.length === 0}
               >
                 {saving ? <Loader2 className="animate-spin" /> : null}
-                Enregistrer la feuille
+                {t('attendance.saveSheet')}
               </Button>
             </>
           )}
@@ -599,6 +597,7 @@ function TeacherAttendance() {
 }
 
 function StaffAttendance() {
+  const { t } = useI18n();
   const [stats, setStats] = useState<AttendanceStat[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -661,11 +660,7 @@ function StaffAttendance() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : 'Impossible de charger les statistiques.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('attendance.loadError'));
         }
       } finally {
         if (!cancelled) {
@@ -678,7 +673,7 @@ function StaffAttendance() {
     return () => {
       cancelled = true;
     };
-  }, [groupId, courseId, from, to]);
+  }, [groupId, courseId, from, to, t]);
 
   const groups = departments.flatMap((entry) => entry.groups);
 
@@ -688,14 +683,14 @@ function StaffAttendance() {
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
         <div className="min-w-48 space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="stats-group">
-            Groupe
+            {t('attendance.statsGroup')}
           </label>
           <Select
             id="stats-group"
             value={groupId}
             onChange={(event) => setGroupId(event.target.value)}
           >
-            <option value="">Tous</option>
+            <option value="">{t('attendance.all')}</option>
             {groups.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -705,14 +700,14 @@ function StaffAttendance() {
         </div>
         <div className="min-w-48 space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="stats-course">
-            Cours
+            {t('attendance.statsCourse')}
           </label>
           <Select
             id="stats-course"
             value={courseId}
             onChange={(event) => setCourseId(event.target.value)}
           >
-            <option value="">Tous</option>
+            <option value="">{t('attendance.all')}</option>
             {courses.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.code} — {entry.name}
@@ -722,7 +717,7 @@ function StaffAttendance() {
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="stats-from">
-            Du
+            {t('attendance.statsFrom')}
           </label>
           <Input
             id="stats-from"
@@ -733,7 +728,7 @@ function StaffAttendance() {
         </div>
         <div className="space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="stats-to">
-            Au
+            {t('attendance.statsTo')}
           </label>
           <Input
             id="stats-to"
@@ -749,17 +744,17 @@ function StaffAttendance() {
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="min-w-full divide-y text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="px-4 py-3">Étudiant</th>
-                <th className="px-4 py-3">Groupe</th>
-                <th className="px-4 py-3">Cours</th>
-                <th className="px-4 py-3">Total</th>
-                <th className="px-4 py-3">Présent</th>
-                <th className="px-4 py-3">Retard</th>
-                <th className="px-4 py-3">Absent</th>
-                <th className="px-4 py-3">Excusé</th>
-                <th className="px-4 py-3">Taux</th>
+                <th className="px-4 py-3">{t('attendance.student')}</th>
+                <th className="px-4 py-3">{t('common.group')}</th>
+                <th className="px-4 py-3">{t('common.course')}</th>
+                <th className="px-4 py-3">{t('common.total')}</th>
+                <th className="px-4 py-3">{t('common.present')}</th>
+                <th className="px-4 py-3">{t('common.late')}</th>
+                <th className="px-4 py-3">{t('common.absent')}</th>
+                <th className="px-4 py-3">{t('common.excused')}</th>
+                <th className="px-4 py-3">{t('common.rate')}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -781,7 +776,7 @@ function StaffAttendance() {
               {stats.length === 0 ? (
                 <tr>
                   <td className="px-4 py-6 text-center text-muted-foreground" colSpan={9}>
-                    Aucune donnée pour ces filtres.
+                    {t('attendance.noData')}
                   </td>
                 </tr>
               ) : null}
@@ -795,23 +790,24 @@ function StaffAttendance() {
 
 export default function AttendancePage() {
   const { me } = useAppContext();
+  const { t } = useI18n();
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold">
           {me.role === 'STUDENT'
-            ? 'Mes absences'
+            ? t('attendance.titleStudent')
             : me.role === 'TEACHER'
-              ? 'Feuilles de présence'
-              : 'Suivi de l’assiduité'}
+              ? t('attendance.titleTeacher')
+              : t('attendance.titleAdmin')}
         </h2>
         <p className="text-sm text-muted-foreground">
           {me.role === 'STUDENT'
-            ? 'Vos absences, justificatifs et taux d’absence par module.'
+            ? t('attendance.subtitleStudent')
             : me.role === 'TEACHER'
-              ? 'Remplissez les feuilles de présence de vos séances.'
-              : 'Statistiques d’assiduité de votre périmètre.'}
+              ? t('attendance.subtitleTeacher')
+              : t('attendance.subtitleAdmin')}
         </p>
       </div>
 
@@ -820,7 +816,7 @@ export default function AttendancePage() {
       {me.role === 'CHEF_DE_DEPARTEMENT' || me.role === 'DOYEN' ? <StaffAttendance /> : null}
       {me.role === 'STAFF' ? (
         <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
-          Le suivi des présences est réservé aux enseignants, aux Chefs de département et au Doyen.
+          {t('attendance.restricted')}
         </p>
       ) : null}
     </div>

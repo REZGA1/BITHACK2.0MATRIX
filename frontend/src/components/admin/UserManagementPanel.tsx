@@ -2,15 +2,10 @@ import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { RoleBadge, StatusBadge } from '@/components/UserBadges';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
-import {
-  displayName,
-  isAdminRole,
-  PERMISSION_LABELS,
-  type AppUser,
-  type Department,
-  type Permission,
-} from '@/lib/types';
+import { displayName, isAdminRole, type AppUser, type Department } from '@/lib/types';
 import UserForm from './UserForm';
 
 type UserManagementPanelProps = {
@@ -20,19 +15,13 @@ type UserManagementPanelProps = {
   onRefresh: () => void;
 };
 
-function permissionsLabel(permissions: Permission[]): string {
-  if (permissions.length === 0) {
-    return '—';
-  }
-  return permissions.map((permission) => PERMISSION_LABELS[permission]).join(', ');
-}
-
 export default function UserManagementPanel({
   actor,
   users,
   departments,
   onRefresh,
 }: UserManagementPanelProps) {
+  const { t } = useI18n();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AppUser | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +57,7 @@ export default function UserManagementPanel({
   }
 
   async function handleDelete(target: AppUser) {
-    if (!window.confirm(`Supprimer ${displayName(target)} (${target.email}) ?`)) {
+    if (!window.confirm(t('userManagement.deleteConfirm', { name: displayName(target) }))) {
       return;
     }
 
@@ -79,7 +68,7 @@ export default function UserManagementPanel({
       onRefresh();
     } catch (deleteError) {
       setError(
-        deleteError instanceof Error ? deleteError.message : 'Impossible de supprimer ce compte.',
+        deleteError instanceof Error ? deleteError.message : t('userManagement.deleteError'),
       );
     } finally {
       setDeletingId(null);
@@ -90,16 +79,14 @@ export default function UserManagementPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Gestion des comptes</h2>
+          <h2 className="text-lg font-semibold">{t('userManagement.title')}</h2>
           <p className="text-sm text-muted-foreground">
-            {isDoyen
-              ? 'Gérez tous les comptes, rôles, départements et permissions du personnel.'
-              : 'Gérez le personnel, les étudiants et les enseignants de votre département.'}
+            {isDoyen ? t('userManagement.subtitleDoyen') : t('userManagement.subtitleChef')}
           </p>
         </div>
         {!creating && !editing ? (
           <Button type="button" onClick={() => setCreating(true)}>
-            <Plus /> Nouveau compte
+            <Plus /> {t('userManagement.new')}
           </Button>
         ) : null}
       </div>
@@ -134,15 +121,15 @@ export default function UserManagementPanel({
 
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="min-w-full divide-y text-sm">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-4 py-3">Compte</th>
-              <th className="px-4 py-3">Rôle</th>
-              <th className="px-4 py-3">Statut</th>
-              <th className="px-4 py-3">Département</th>
-              <th className="px-4 py-3">Supérieur</th>
-              <th className="px-4 py-3">Permissions</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th className="px-4 py-3">{t('userManagement.account')}</th>
+              <th className="px-4 py-3">{t('userManagement.role')}</th>
+              <th className="px-4 py-3">{t('userManagement.status')}</th>
+              <th className="px-4 py-3">{t('common.department')}</th>
+              <th className="px-4 py-3">{t('userManagement.supervisor')}</th>
+              <th className="px-4 py-3">{t('userManagement.permissions')}</th>
+              <th className="px-4 py-3 text-end">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -161,7 +148,11 @@ export default function UserManagementPanel({
                 <td className="px-4 py-3">{target.departmentName ?? '—'}</td>
                 <td className="px-4 py-3">{target.supervisorName ?? '—'}</td>
                 <td className="max-w-52 px-4 py-3 text-xs text-muted-foreground">
-                  {permissionsLabel(target.permissions)}
+                  {target.permissions.length === 0
+                    ? '—'
+                    : target.permissions
+                        .map((permission) => t(`permission.${permission}` as TranslationKey))
+                        .join(', ')}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
@@ -175,7 +166,7 @@ export default function UserManagementPanel({
                           setEditing(target);
                         }}
                       >
-                        <Pencil /> Modifier
+                        <Pencil /> {t('userManagement.edit')}
                       </Button>
                     ) : null}
                     {canDelete(target) ? (
@@ -191,7 +182,7 @@ export default function UserManagementPanel({
                         ) : (
                           <Trash2 />
                         )}
-                        Supprimer
+                        {t('userManagement.delete')}
                       </Button>
                     ) : null}
                     {target.role === 'TEACHER' &&
@@ -203,7 +194,7 @@ export default function UserManagementPanel({
                         size="sm"
                         onClick={() => setEditing(target)}
                       >
-                        Valider
+                        {t('userManagement.validate')}
                       </Button>
                     ) : null}
                   </div>
@@ -213,7 +204,7 @@ export default function UserManagementPanel({
             {users.length === 0 ? (
               <tr>
                 <td className="px-4 py-8 text-center text-muted-foreground" colSpan={7}>
-                  Aucun compte trouvé.
+                  {t('userManagement.none')}
                 </td>
               </tr>
             ) : null}

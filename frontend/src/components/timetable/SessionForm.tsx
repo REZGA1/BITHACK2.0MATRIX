@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { dateInputValue, toIsoFromLocal } from '@/lib/format';
 import type { AppUser, Course, Department, Room, TimetableSession } from '@/lib/types';
@@ -19,6 +21,9 @@ type SessionFormProps = {
   onCancel: () => void;
 };
 
+const SESSION_TYPES = ['LECTURE', 'TUTORIAL', 'PRACTICAL'] as const;
+const SEMESTERS = ['S1', 'S2'] as const;
+
 export default function SessionForm({
   actor,
   departments,
@@ -29,6 +34,7 @@ export default function SessionForm({
   onCreated,
   onCancel,
 }: SessionFormProps) {
+  const { t } = useI18n();
   const isDoyen = actor.role === 'DOYEN';
   const initialDepartment = isDoyen ? '' : (actor.departmentId ?? '');
   const [departmentId, setDepartmentId] = useState(initialDepartment);
@@ -39,8 +45,8 @@ export default function SessionForm({
   const [date, setDate] = useState(dateInputValue(defaultDate));
   const [startTime, setStartTime] = useState('08:00');
   const [endTime, setEndTime] = useState('10:00');
-  const [sessionType, setSessionType] = useState<'LECTURE' | 'TUTORIAL' | 'PRACTICAL'>('LECTURE');
-  const [semester, setSemester] = useState<'S1' | 'S2'>('S1');
+  const [sessionType, setSessionType] = useState<(typeof SESSION_TYPES)[number]>('LECTURE');
+  const [semester, setSemester] = useState<(typeof SEMESTERS)[number]>('S1');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -72,11 +78,11 @@ export default function SessionForm({
     setError(null);
 
     if (!departmentId || !courseId || !groupId || !teacherId || !roomId) {
-      setError('Renseignez le département, le cours, le groupe, l’enseignant et la salle.');
+      setError(t('sessionForm.required'));
       return;
     }
     if (endTime <= startTime) {
-      setError('L’heure de fin doit être après l’heure de début.');
+      setError(t('sessionForm.endAfterStart'));
       return;
     }
 
@@ -97,9 +103,7 @@ export default function SessionForm({
       });
       onCreated(result.session);
     } catch (submitError) {
-      setError(
-        submitError instanceof Error ? submitError.message : 'Impossible de créer la séance.',
-      );
+      setError(submitError instanceof Error ? submitError.message : t('sessionForm.submitError'));
     } finally {
       setIsSubmitting(false);
     }
@@ -108,9 +112,9 @@ export default function SessionForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border bg-card p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-semibold">Nouvelle séance</h3>
+        <h3 className="font-semibold">{t('sessionForm.new')}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Annuler
+          {t('sessionForm.cancel')}
         </Button>
       </div>
 
@@ -125,7 +129,7 @@ export default function SessionForm({
 
       {isDoyen ? (
         <div className="space-y-1">
-          <Label htmlFor="session-department">Département</Label>
+          <Label htmlFor="session-department">{t('sessionForm.department')}</Label>
           <Select
             id="session-department"
             value={departmentId}
@@ -138,7 +142,7 @@ export default function SessionForm({
             }}
             required
           >
-            <option value="">Choisir un département</option>
+            <option value="">{t('sessionForm.chooseDepartment')}</option>
             {departments.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -150,7 +154,7 @@ export default function SessionForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label htmlFor="session-course">Cours</Label>
+          <Label htmlFor="session-course">{t('sessionForm.course')}</Label>
           <Select
             id="session-course"
             value={courseId}
@@ -158,7 +162,7 @@ export default function SessionForm({
             disabled={!departmentId}
             required
           >
-            <option value="">Choisir un cours</option>
+            <option value="">{t('sessionForm.chooseCourse')}</option>
             {availableCourses.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.code} — {entry.name}
@@ -168,7 +172,7 @@ export default function SessionForm({
         </div>
 
         <div className="space-y-1">
-          <Label htmlFor="session-group">Groupe</Label>
+          <Label htmlFor="session-group">{t('sessionForm.group')}</Label>
           <Select
             id="session-group"
             value={groupId}
@@ -176,7 +180,7 @@ export default function SessionForm({
             disabled={!departmentId}
             required
           >
-            <option value="">Choisir un groupe</option>
+            <option value="">{t('sessionForm.chooseGroup')}</option>
             {selectedDepartment?.groups.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -188,7 +192,7 @@ export default function SessionForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label htmlFor="session-teacher">Enseignant</Label>
+          <Label htmlFor="session-teacher">{t('sessionForm.teacher')}</Label>
           <Select
             id="session-teacher"
             value={teacherId}
@@ -196,7 +200,7 @@ export default function SessionForm({
             disabled={!departmentId}
             required
           >
-            <option value="">Choisir un enseignant</option>
+            <option value="">{t('sessionForm.chooseTeacher')}</option>
             {availableTeachers.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.firstName} {entry.lastName}
@@ -206,7 +210,7 @@ export default function SessionForm({
         </div>
 
         <div className="space-y-1">
-          <Label htmlFor="session-room">Salle</Label>
+          <Label htmlFor="session-room">{t('sessionForm.room')}</Label>
           <Select
             id="session-room"
             value={roomId}
@@ -214,7 +218,7 @@ export default function SessionForm({
             disabled={!departmentId}
             required
           >
-            <option value="">Choisir une salle</option>
+            <option value="">{t('sessionForm.chooseRoom')}</option>
             {availableRooms.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -227,35 +231,40 @@ export default function SessionForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label htmlFor="session-type">Type de séance</Label>
+          <Label htmlFor="session-type">{t('sessionForm.type')}</Label>
           <Select
             id="session-type"
             value={sessionType}
             onChange={(event) =>
-              setSessionType(event.target.value as 'LECTURE' | 'TUTORIAL' | 'PRACTICAL')
+              setSessionType(event.target.value as (typeof SESSION_TYPES)[number])
             }
           >
-            <option value="LECTURE">Cours magistral</option>
-            <option value="TUTORIAL">Travaux dirigés</option>
-            <option value="PRACTICAL">Travaux pratiques</option>
+            {SESSION_TYPES.map((entry) => (
+              <option key={entry} value={entry}>
+                {t(`sessionType.${entry}` as TranslationKey)}
+              </option>
+            ))}
           </Select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="session-semester">Semestre</Label>
+          <Label htmlFor="session-semester">{t('sessionForm.semester')}</Label>
           <Select
             id="session-semester"
             value={semester}
-            onChange={(event) => setSemester(event.target.value as 'S1' | 'S2')}
+            onChange={(event) => setSemester(event.target.value as (typeof SEMESTERS)[number])}
           >
-            <option value="S1">Semestre 1</option>
-            <option value="S2">Semestre 2</option>
+            {SEMESTERS.map((entry) => (
+              <option key={entry} value={entry}>
+                {t(`semester.${entry}` as TranslationKey)}
+              </option>
+            ))}
           </Select>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
-          <Label htmlFor="session-date">Date</Label>
+          <Label htmlFor="session-date">{t('sessionForm.date')}</Label>
           <Input
             id="session-date"
             type="date"
@@ -265,7 +274,7 @@ export default function SessionForm({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="session-start">Début</Label>
+          <Label htmlFor="session-start">{t('sessionForm.start')}</Label>
           <Input
             id="session-start"
             type="time"
@@ -275,7 +284,7 @@ export default function SessionForm({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="session-end">Fin</Label>
+          <Label htmlFor="session-end">{t('sessionForm.end')}</Label>
           <Input
             id="session-end"
             type="time"
@@ -288,11 +297,9 @@ export default function SessionForm({
 
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-        Créer la séance (brouillon)
+        {t('sessionForm.create')}
       </Button>
-      <p className="text-xs text-muted-foreground">
-        La séance reste invisible aux étudiants jusqu’à sa publication.
-      </p>
+      <p className="text-xs text-muted-foreground">{t('sessionForm.draftHint')}</p>
     </form>
   );
 }

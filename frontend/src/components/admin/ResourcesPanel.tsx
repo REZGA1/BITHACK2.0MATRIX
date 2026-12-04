@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import type { AppUser, Course, Department, Room } from '@/lib/types';
 
@@ -13,6 +14,7 @@ type ResourcesPanelProps = {
 };
 
 export default function ResourcesPanel({ actor, departments }: ResourcesPanelProps) {
+  const { t } = useI18n();
   const isDoyen = actor.role === 'DOYEN';
   const [courses, setCourses] = useState<Course[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -45,9 +47,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
       setCourses(coursesResult.courses);
       setRooms(roomsResult.rooms);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error ? loadError.message : 'Impossible de charger les ressources.',
-      );
+      setError(loadError instanceof Error ? loadError.message : t('resourcesPanel.loadError'));
     } finally {
       setLoading(false);
     }
@@ -55,6 +55,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function createCourse(event: FormEvent<HTMLFormElement>) {
@@ -81,7 +82,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
       await load();
     } catch (createError) {
       setError(
-        createError instanceof Error ? createError.message : 'Impossible de créer le cours.',
+        createError instanceof Error ? createError.message : t('resourcesPanel.createError'),
       );
     } finally {
       setBusy(false);
@@ -108,7 +109,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
       await load();
     } catch (createError) {
       setError(
-        createError instanceof Error ? createError.message : 'Impossible de créer la salle.',
+        createError instanceof Error ? createError.message : t('resourcesPanel.createError'),
       );
     } finally {
       setBusy(false);
@@ -118,7 +119,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
   if (loading) {
     return (
       <div className="flex justify-center py-10">
-        <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+        <Loader2 className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />
       </div>
     );
   }
@@ -126,10 +127,8 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold">Cours et salles</h2>
-        <p className="text-sm text-muted-foreground">
-          Les cours et les salles disponibles pour construire l’emploi du temps.
-        </p>
+        <h2 className="text-lg font-semibold">{t('resourcesPanel.title')}</h2>
+        <p className="text-sm text-muted-foreground">{t('resourcesPanel.subtitle')}</p>
       </div>
 
       {error ? (
@@ -143,10 +142,10 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
 
       <div className="grid gap-4 lg:grid-cols-2">
         <form onSubmit={createCourse} className="space-y-3 rounded-lg border bg-card p-4">
-          <h3 className="font-semibold">Nouveau cours</h3>
+          <h3 className="font-semibold">{t('resourcesPanel.newCourse')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="course-code">Code</Label>
+              <Label htmlFor="course-code">{t('resourcesPanel.code')}</Label>
               <Input
                 id="course-code"
                 value={courseCode}
@@ -156,7 +155,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="course-name">Intitulé</Label>
+              <Label htmlFor="course-name">{t('resourcesPanel.name')}</Label>
               <Input
                 id="course-name"
                 value={courseName}
@@ -168,7 +167,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1">
-              <Label htmlFor="course-level">Niveau</Label>
+              <Label htmlFor="course-level">{t('resourcesPanel.level')}</Label>
               <Input
                 id="course-level"
                 value={courseLevel}
@@ -177,7 +176,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="course-hours">Heures</Label>
+              <Label htmlFor="course-hours">{t('resourcesPanel.hours')}</Label>
               <Input
                 id="course-hours"
                 type="number"
@@ -188,7 +187,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="course-threshold">Seuil d’absence (%)</Label>
+              <Label htmlFor="course-threshold">{t('resourcesPanel.threshold')}</Label>
               <Input
                 id="course-threshold"
                 type="number"
@@ -202,14 +201,14 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           </div>
           {isDoyen ? (
             <div className="space-y-1">
-              <Label htmlFor="course-department">Département</Label>
+              <Label htmlFor="course-department">{t('common.department')}</Label>
               <Select
                 id="course-department"
                 value={courseDepartmentId}
                 onChange={(event) => setCourseDepartmentId(event.target.value)}
                 required
               >
-                <option value="">Choisir un département</option>
+                <option value="">{t('sessionForm.chooseDepartment')}</option>
                 {departments.map((entry) => (
                   <option key={entry.id} value={entry.id}>
                     {entry.name}
@@ -219,27 +218,27 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
             </div>
           ) : null}
           <Button type="submit" disabled={busy}>
-            <Plus /> Ajouter le cours
+            <Plus /> {t('resourcesPanel.addCourse')}
           </Button>
           <div className="space-y-1 border-t pt-3 text-sm">
             {courses.map((entry) => (
               <p key={entry.id}>
                 <span className="font-medium">{entry.code}</span> — {entry.name}
                 {entry.level ? ` · ${entry.level}` : ''}
-                {` · seuil ${entry.absenceThreshold} %`}
+                {` · ${t('resourcesPanel.thresholdLine', { value: entry.absenceThreshold })}`}
               </p>
             ))}
             {courses.length === 0 ? (
-              <p className="text-muted-foreground">Aucun cours enregistré.</p>
+              <p className="text-muted-foreground">{t('resourcesPanel.noCourse')}</p>
             ) : null}
           </div>
         </form>
 
         <form onSubmit={createRoom} className="space-y-3 rounded-lg border bg-card p-4">
-          <h3 className="font-semibold">Nouvelle salle</h3>
+          <h3 className="font-semibold">{t('resourcesPanel.newRoom')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="room-name">Nom</Label>
+              <Label htmlFor="room-name">{t('resourcesPanel.roomName')}</Label>
               <Input
                 id="room-name"
                 value={roomName}
@@ -249,7 +248,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="room-building">Bâtiment</Label>
+              <Label htmlFor="room-building">{t('resourcesPanel.building')}</Label>
               <Input
                 id="room-building"
                 value={roomBuilding}
@@ -260,7 +259,7 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="room-capacity">Capacité</Label>
+              <Label htmlFor="room-capacity">{t('resourcesPanel.capacity')}</Label>
               <Input
                 id="room-capacity"
                 type="number"
@@ -272,13 +271,13 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
             </div>
             {isDoyen ? (
               <div className="space-y-1">
-                <Label htmlFor="room-department">Département</Label>
+                <Label htmlFor="room-department">{t('common.department')}</Label>
                 <Select
                   id="room-department"
                   value={roomDepartmentId}
                   onChange={(event) => setRoomDepartmentId(event.target.value)}
                 >
-                  <option value="">Salle partagée</option>
+                  <option value="">{t('resourcesPanel.sharedRoom')}</option>
                   {departments.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.name}
@@ -289,18 +288,20 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
             ) : null}
           </div>
           <Button type="submit" disabled={busy}>
-            <Plus /> Ajouter la salle
+            <Plus /> {t('resourcesPanel.addRoom')}
           </Button>
           <div className="space-y-1 border-t pt-3 text-sm">
             {rooms.map((entry) => (
               <p key={entry.id}>
                 <span className="font-medium">{entry.name}</span>
                 {entry.building ? ` — ${entry.building}` : ''}
-                {entry.capacity ? ` (${entry.capacity} places)` : ''}
+                {entry.capacity
+                  ? ` (${t('resourcesPanel.places', { count: entry.capacity })})`
+                  : ''}
               </p>
             ))}
             {rooms.length === 0 ? (
-              <p className="text-muted-foreground">Aucune salle enregistrée.</p>
+              <p className="text-muted-foreground">{t('resourcesPanel.noRoom')}</p>
             ) : null}
           </div>
         </form>

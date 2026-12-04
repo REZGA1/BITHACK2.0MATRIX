@@ -1,32 +1,33 @@
 import { Loader2, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
+import { formatShortDate } from '@/lib/format';
 import type { Department, Grade } from '@/lib/types';
 
 function ReadOnlyBanner() {
+  const { t } = useI18n();
   return (
-    <div className="flex items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+    <div className="flex items-start gap-2 rounded-md border border-primary/20 bg-secondary p-3 text-sm text-secondary-foreground">
       <Lock size={16} className="mt-0.5 shrink-0" />
-      <p>
-        Données importées de <strong>PROGRES</strong> — lecture seule. Ce module ne permet aucune
-        saisie ni modification de notes. Toute correction doit être effectuée sur le système
-        national.
-      </p>
+      <p>{t('grades.readOnly')}</p>
     </div>
   );
 }
 
 function Loading() {
+  const { t } = useI18n();
   return (
     <div className="flex justify-center py-10">
-      <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+      <Loader2 className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />
     </div>
   );
 }
 
 function StudentGrades() {
+  const { t } = useI18n();
   const [grades, setGrades] = useState<Grade[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,9 +45,7 @@ function StudentGrades() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error ? loadError.message : 'Impossible de charger vos notes.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('grades.loadError'));
         }
       } finally {
         if (!cancelled) {
@@ -59,7 +58,7 @@ function StudentGrades() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   if (loading) {
     return <Loading />;
@@ -78,14 +77,14 @@ function StudentGrades() {
       ) : null}
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="min-w-full divide-y text-sm">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-4 py-3">Cours</th>
-              <th className="px-4 py-3">Note / 20</th>
-              <th className="px-4 py-3">Crédits</th>
-              <th className="px-4 py-3">Semestre</th>
-              <th className="px-4 py-3">Année</th>
-              <th className="px-4 py-3">Importée le</th>
+              <th className="px-4 py-3">{t('grades.course')}</th>
+              <th className="px-4 py-3">{t('grades.grade20')}</th>
+              <th className="px-4 py-3">{t('grades.credits')}</th>
+              <th className="px-4 py-3">{t('grades.semester')}</th>
+              <th className="px-4 py-3">{t('grades.year')}</th>
+              <th className="px-4 py-3">{t('grades.importedOn')}</th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -101,14 +100,14 @@ function StudentGrades() {
                 <td className="px-4 py-3">{grade.semester}</td>
                 <td className="px-4 py-3">{grade.academicYear}</td>
                 <td className="px-4 py-3 text-muted-foreground">
-                  {new Date(grade.syncedAt).toLocaleDateString('fr-FR')}
+                  {formatShortDate(grade.syncedAt)}
                 </td>
               </tr>
             ))}
             {grades.length === 0 ? (
               <tr>
                 <td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>
-                  Aucune note disponible dans le miroir PROGRES.
+                  {t('grades.noGrades')}
                 </td>
               </tr>
             ) : null}
@@ -120,6 +119,7 @@ function StudentGrades() {
 }
 
 function StaffGrades() {
+  const { t } = useI18n();
   const [grades, setGrades] = useState<Grade[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [groupId, setGroupId] = useState('');
@@ -165,9 +165,7 @@ function StaffGrades() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error ? loadError.message : 'Impossible de charger les résultats.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('grades.loadResultsError'));
         }
       } finally {
         if (!cancelled) {
@@ -180,7 +178,7 @@ function StaffGrades() {
     return () => {
       cancelled = true;
     };
-  }, [groupId]);
+  }, [groupId, t]);
 
   const groups = departments.flatMap((entry) => entry.groups);
 
@@ -198,14 +196,14 @@ function StaffGrades() {
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
         <div className="min-w-56 space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="grades-group">
-            Groupe
+            {t('grades.group')}
           </label>
           <Select
             id="grades-group"
             value={groupId}
             onChange={(event) => setGroupId(event.target.value)}
           >
-            <option value="">Tous les groupes</option>
+            <option value="">{t('grades.allGroups')}</option>
             {groups.map((entry) => (
               <option key={entry.id} value={entry.id}>
                 {entry.name}
@@ -220,15 +218,15 @@ function StaffGrades() {
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="min-w-full divide-y text-sm">
-            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="px-4 py-3">Étudiant</th>
-                <th className="px-4 py-3">Groupe</th>
-                <th className="px-4 py-3">Cours</th>
-                <th className="px-4 py-3">Note / 20</th>
-                <th className="px-4 py-3">Crédits</th>
-                <th className="px-4 py-3">Semestre</th>
-                <th className="px-4 py-3">Année</th>
+                <th className="px-4 py-3">{t('grades.student')}</th>
+                <th className="px-4 py-3">{t('grades.group')}</th>
+                <th className="px-4 py-3">{t('grades.course')}</th>
+                <th className="px-4 py-3">{t('grades.grade20')}</th>
+                <th className="px-4 py-3">{t('grades.credits')}</th>
+                <th className="px-4 py-3">{t('grades.semester')}</th>
+                <th className="px-4 py-3">{t('grades.year')}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -248,7 +246,7 @@ function StaffGrades() {
               {grades.length === 0 ? (
                 <tr>
                   <td className="px-4 py-8 text-center text-muted-foreground" colSpan={7}>
-                    Aucune note disponible pour ces filtres.
+                    {t('grades.noResults')}
                   </td>
                 </tr>
               ) : null}
@@ -262,17 +260,16 @@ function StaffGrades() {
 
 export default function GradesPage() {
   const { me } = useAppContext();
+  const { t } = useI18n();
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold">
-          {me.role === 'STUDENT' ? 'Mes notes PROGRES' : 'Résultats PROGRES'}
+          {me.role === 'STUDENT' ? t('grades.titleStudent') : t('grades.titleAdmin')}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {me.role === 'STUDENT'
-            ? 'Vos résultats officiels, importés en lecture seule.'
-            : 'Consultation des résultats officiels de votre périmètre.'}
+          {me.role === 'STUDENT' ? t('grades.subtitleStudent') : t('grades.subtitleAdmin')}
         </p>
       </div>
 
@@ -280,8 +277,7 @@ export default function GradesPage() {
       {me.role === 'CHEF_DE_DEPARTEMENT' || me.role === 'DOYEN' ? <StaffGrades /> : null}
       {me.role === 'TEACHER' || me.role === 'STAFF' ? (
         <div className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
-          La consultation des résultats est réservée aux étudiants, aux Chefs de département et au
-          Doyen.
+          {t('grades.restricted')}
         </div>
       ) : null}
     </div>

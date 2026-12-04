@@ -1,10 +1,16 @@
-import { and, asc, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import type { AttendanceMode, JustificationStatus } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup } from '../departments/departments.schema.js';
 import { classSession, course } from '../timetable/timetable.schema.js';
 import { absenceAlert, absenceJustification, attendanceRecord } from './attendance.schema.js';
+
+// A student only ever sees records for the official published timetable.
+// Draft and cancelled sessions are excluded from history, absences and rates.
+function studentVisibleSession() {
+  return and(eq(classSession.isPublished, true), ne(classSession.status, 'CANCELLED'));
+}
 
 export type GroupStudent = {
   id: string;
@@ -217,7 +223,7 @@ export async function listStudentAttendance(studentId: string): Promise<StudentA
     .innerJoin(classSession, eq(attendanceRecord.sessionId, classSession.id))
     .innerJoin(course, eq(classSession.courseId, course.id))
     .leftJoin(absenceJustification, eq(absenceJustification.attendanceId, attendanceRecord.id))
-    .where(eq(attendanceRecord.studentId, studentId))
+    .where(and(eq(attendanceRecord.studentId, studentId), studentVisibleSession()))
     .orderBy(desc(classSession.startsAt))
     .limit(300);
 }
@@ -242,7 +248,13 @@ export async function listStudentAbsences(studentId: string): Promise<StudentAtt
     .innerJoin(classSession, eq(attendanceRecord.sessionId, classSession.id))
     .innerJoin(course, eq(classSession.courseId, course.id))
     .leftJoin(absenceJustification, eq(absenceJustification.attendanceId, attendanceRecord.id))
-    .where(and(eq(attendanceRecord.studentId, studentId), eq(attendanceRecord.status, 'ABSENT')))
+    .where(
+      and(
+        eq(attendanceRecord.studentId, studentId),
+        eq(attendanceRecord.status, 'ABSENT'),
+        studentVisibleSession(),
+      ),
+    )
     .orderBy(desc(classSession.startsAt))
     .limit(300);
 }
@@ -282,7 +294,7 @@ export async function getStudentAbsenceRates(studentId: string): Promise<ModuleA
     .innerJoin(classSession, eq(attendanceRecord.sessionId, classSession.id))
     .innerJoin(course, eq(classSession.courseId, course.id))
     .leftJoin(absenceJustification, eq(absenceJustification.attendanceId, attendanceRecord.id))
-    .where(eq(attendanceRecord.studentId, studentId))
+    .where(and(eq(attendanceRecord.studentId, studentId), studentVisibleSession()))
     .groupBy(course.id, course.code, course.name, course.absenceThreshold)
     .orderBy(asc(course.name));
 
@@ -310,7 +322,13 @@ export async function getAbsenceRateForCourse(
     .innerJoin(classSession, eq(attendanceRecord.sessionId, classSession.id))
     .innerJoin(course, eq(classSession.courseId, course.id))
     .leftJoin(absenceJustification, eq(absenceJustification.attendanceId, attendanceRecord.id))
-    .where(and(eq(attendanceRecord.studentId, studentId), eq(course.id, courseId)))
+    .where(
+      and(
+        eq(attendanceRecord.studentId, studentId),
+        eq(course.id, courseId),
+        studentVisibleSession(),
+      ),
+    )
     .groupBy(course.id, course.code, course.name, course.absenceThreshold)
     .limit(1);
 
@@ -332,7 +350,7 @@ export async function getStudentSummary(studentId: string): Promise<StudentSumma
     .from(attendanceRecord)
     .innerJoin(classSession, eq(attendanceRecord.sessionId, classSession.id))
     .innerJoin(course, eq(classSession.courseId, course.id))
-    .where(eq(attendanceRecord.studentId, studentId))
+    .where(and(eq(attendanceRecord.studentId, studentId), studentVisibleSession()))
     .groupBy(course.code, course.name)
     .orderBy(asc(course.name));
 

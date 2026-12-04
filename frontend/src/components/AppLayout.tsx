@@ -1,60 +1,64 @@
 import { Loader2, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import Brand from '@/components/Brand';
+import LanguageSelector from '@/components/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RoleBadge, StatusBadge } from '@/components/UserBadges';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { displayName, isAdminRole, type AppUser } from '@/lib/types';
 
 type NavItem = {
   to: string;
-  label: string;
+  labelKey: TranslationKey;
 };
 
 function navigationFor(user: AppUser): NavItem[] {
   if (user.role === 'STUDENT') {
     return [
-      { to: 'tableau-de-bord', label: 'Tableau de bord' },
-      { to: 'emploi-du-temps', label: 'Emploi du temps' },
-      { to: 'presences', label: 'Mes absences' },
-      { to: 'pointage', label: 'Pointage QR' },
-      { to: 'supports', label: 'Supports de cours' },
-      { to: 'notes', label: 'Notes PROGRES' },
-      { to: 'notifications', label: 'Notifications' },
-      { to: 'profil', label: 'Profil' },
+      { to: 'tableau-de-bord', labelKey: 'nav.dashboard' },
+      { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+      { to: 'presences', labelKey: 'nav.myAbsences' },
+      { to: 'pointage', labelKey: 'nav.qrScan' },
+      { to: 'supports', labelKey: 'nav.materials' },
+      { to: 'notes', labelKey: 'nav.grades' },
+      { to: 'notifications', labelKey: 'nav.notifications' },
+      { to: 'profil', labelKey: 'nav.profile' },
     ];
   }
 
   if (user.role === 'TEACHER') {
     return [
-      { to: 'emploi-du-temps', label: 'Mon emploi du temps' },
-      { to: 'presences', label: 'Feuilles de présence' },
-      { to: 'supports', label: 'Mes supports' },
-      { to: 'notifications', label: 'Notifications' },
-      { to: 'profil', label: 'Profil' },
+      { to: 'emploi-du-temps', labelKey: 'nav.myTimetable' },
+      { to: 'presences', labelKey: 'nav.attendance' },
+      { to: 'supports', labelKey: 'nav.myMaterials' },
+      { to: 'notifications', labelKey: 'nav.notifications' },
+      { to: 'profil', labelKey: 'nav.profile' },
     ];
   }
 
   if (isAdminRole(user.role)) {
     return [
-      { to: 'emploi-du-temps', label: 'Emploi du temps' },
-      { to: 'presences', label: 'Présences' },
-      { to: 'justificatifs', label: 'Justificatifs' },
-      { to: 'supports', label: 'Supports' },
-      { to: 'notes', label: 'Notes PROGRES' },
-      { to: 'administration', label: 'Administration' },
-      { to: 'notifications', label: 'Notifications' },
-      { to: 'profil', label: 'Profil' },
+      { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+      { to: 'presences', labelKey: 'nav.attendanceAdmin' },
+      { to: 'justificatifs', labelKey: 'nav.justifications' },
+      { to: 'supports', labelKey: 'nav.materialsAdmin' },
+      { to: 'notes', labelKey: 'nav.grades' },
+      { to: 'administration', labelKey: 'nav.admin' },
+      { to: 'notifications', labelKey: 'nav.notifications' },
+      { to: 'profil', labelKey: 'nav.profile' },
     ];
   }
 
   return [
-    { to: 'emploi-du-temps', label: 'Emploi du temps' },
-    { to: 'supports', label: 'Supports' },
-    { to: 'notifications', label: 'Notifications' },
-    { to: 'profil', label: 'Profil' },
+    { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+    { to: 'supports', labelKey: 'nav.materialsAdmin' },
+    { to: 'notifications', labelKey: 'nav.notifications' },
+    { to: 'profil', labelKey: 'nav.profile' },
   ];
 }
 
@@ -67,6 +71,7 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 export default function AppLayout() {
+  const { t } = useI18n();
   const [me, setMe] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,9 +91,7 @@ export default function AppLayout() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error ? loadError.message : 'Impossible de charger votre compte.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('common.error'));
         }
       } finally {
         if (!cancelled) {
@@ -101,7 +104,7 @@ export default function AppLayout() {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, t]);
 
   function refreshMe() {
     setRefreshKey((value) => value + 1);
@@ -122,7 +125,7 @@ export default function AppLayout() {
   if (loading && !me) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+        <Loader2 className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />
       </div>
     );
   }
@@ -132,13 +135,13 @@ export default function AppLayout() {
       <div className="flex min-h-screen items-center justify-center p-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-xl">Compte indisponible</CardTitle>
+            <CardTitle className="text-xl">{t('shell.accountUnavailable')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-destructive">{error ?? 'Veuillez vous reconnecter.'}</p>
+            <p className="text-sm text-destructive">{error ?? t('shell.reconnect')}</p>
             <Button type="button" variant="outline" onClick={handleSignOut} disabled={isSigningOut}>
               {isSigningOut ? <Loader2 className="animate-spin" /> : <LogOut />}
-              Se déconnecter
+              {t('shell.logout')}
             </Button>
           </CardContent>
         </Card>
@@ -149,37 +152,46 @@ export default function AppLayout() {
   const navItems = navigationFor(me);
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">
-              PUI · R2 Pédagogie
-            </p>
-            <h1 className="text-lg font-semibold">Espace pédagogique</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="text-right">
+    <div className="min-h-screen brand-surface">
+      <a href="#main" className="skip-link">
+        {t('shell.skipToContent')}
+      </a>
+      <div className="h-1 brand-gradient" aria-hidden="true" />
+      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <Brand />
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <LanguageSelector />
+            <div className="hidden text-end md:block">
               <p className="text-sm font-medium">{displayName(me)}</p>
               <p className="text-xs text-muted-foreground">
-                {me.role === 'STUDENT' ? `Matricule ${me.registrationNumber ?? '—'}` : me.email}
+                {me.role === 'STUDENT'
+                  ? `${t('shell.matricule')} ${me.registrationNumber ?? '—'}`
+                  : me.email}
               </p>
             </div>
-            <RoleBadge role={me.role} />
-            <StatusBadge status={me.status} />
+            <div className="flex items-center gap-1.5">
+              <RoleBadge role={me.role} />
+              <span className="hidden sm:inline-flex">
+                <StatusBadge status={me.status} />
+              </span>
+            </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={handleSignOut}
               disabled={isSigningOut}
             >
               {isSigningOut ? <Loader2 className="animate-spin" /> : <LogOut />}
-              Quitter
+              <span className="hidden sm:inline">{t('shell.quit')}</span>
             </Button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2">
+        <nav
+          className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2"
+          aria-label={t('brand.space')}
+        >
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -192,13 +204,13 @@ export default function AppLayout() {
                 }`
               }
             >
-              {item.label}
+              {t(item.labelKey)}
             </NavLink>
           ))}
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-4 px-4 py-5">
+      <main id="main" className="mx-auto max-w-7xl space-y-4 px-4 py-5">
         {error ? (
           <div
             role="alert"
@@ -208,24 +220,14 @@ export default function AppLayout() {
           </div>
         ) : null}
 
-        {me.status === 'PENDING_APPROVAL' ? (
-          <Notice>
-            Votre compte enseignant est en attente de validation par le Doyen. Les fonctions
-            pédagogiques seront disponibles après approbation et affectation à un département.
-          </Notice>
-        ) : null}
+        {me.status === 'PENDING_APPROVAL' ? <Notice>{t('shell.pendingTeacher')}</Notice> : null}
 
         {me.role === 'STUDENT' && (!me.departmentId || !me.groupId) ? (
-          <Notice>
-            Votre département ou votre groupe académique n’est pas encore renseigné. Contactez
-            l’administration pour accéder à votre emploi du temps.
-          </Notice>
+          <Notice>{t('shell.missingAssignment')}</Notice>
         ) : null}
 
         {me.role === 'STAFF' && me.permissions.length === 0 ? (
-          <Notice>
-            Aucune permission ne vous a été attribuée. Contactez le Doyen ou votre supérieur.
-          </Notice>
+          <Notice>{t('shell.noPermissions')}</Notice>
         ) : null}
 
         <Outlet context={{ me, refreshMe }} />

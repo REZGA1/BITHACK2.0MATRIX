@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 
@@ -15,6 +16,7 @@ type ScanResult = {
 };
 
 export default function StudentScanPage() {
+  const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
   const processingRef = useRef(false);
@@ -47,9 +49,7 @@ export default function StudentScanPage() {
       stopScanner();
       setManualToken('');
     } catch (scanError) {
-      setError(
-        scanError instanceof Error ? scanError.message : 'Impossible de valider ce QR code.',
-      );
+      setError(scanError instanceof Error ? scanError.message : t('scan.error'));
     } finally {
       setLoading(false);
       processingRef.current = false;
@@ -85,9 +85,7 @@ export default function StudentScanPage() {
       );
     } catch {
       setScanning(false);
-      setError(
-        'Impossible d’accéder à la caméra. Autorisez la caméra ou saisissez le contenu du QR code.',
-      );
+      setError(t('scan.cameraError'));
     }
   }
 
@@ -101,11 +99,8 @@ export default function StudentScanPage() {
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Pointage QR</h2>
-        <p className="text-sm text-muted-foreground">
-          Scannez le QR code affiché par l’enseignant pendant la séance. Seul votre propre pointage
-          est enregistré.
-        </p>
+        <h2 className="text-lg font-semibold">{t('scan.title')}</h2>
+        <p className="text-sm text-muted-foreground">{t('scan.subtitle')}</p>
       </div>
 
       {error ? (
@@ -121,8 +116,8 @@ export default function StudentScanPage() {
         <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
           <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
           <div>
-            <p className="font-medium">Présence enregistrée.</p>
-            <p>Statut : Présent · Mode : QR · à {formatTime(result.recordedAt)}</p>
+            <p className="font-medium">{t('scan.successTitle')}</p>
+            <p>{t('scan.successDetail', { time: formatTime(result.recordedAt) })}</p>
           </div>
         </div>
       ) : null}
@@ -130,15 +125,15 @@ export default function StudentScanPage() {
       <section className="space-y-3 rounded-lg border bg-card p-4">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
-            <ScanLine size={18} /> Scanner avec la caméra
+            <ScanLine size={18} /> {t('scan.scanner')}
           </h3>
           {scanning ? (
             <Button type="button" variant="outline" size="sm" onClick={stopScanner}>
-              <CameraOff /> Arrêter
+              <CameraOff /> {t('scan.stop')}
             </Button>
           ) : (
             <Button type="button" size="sm" onClick={startScanner} disabled={loading}>
-              <Camera /> Ouvrir la caméra
+              <Camera /> {t('scan.openCamera')}
             </Button>
           )}
         </div>
@@ -151,32 +146,29 @@ export default function StudentScanPage() {
           />
           {!scanning ? (
             <div className="absolute inset-0 flex items-center justify-center text-sm text-white/80">
-              Caméra inactive
+              {t('scan.cameraInactive')}
             </div>
           ) : null}
         </div>
         {loading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="animate-spin" size={16} /> Validation du QR code…
+            <Loader2 className="animate-spin" size={16} /> {t('scan.validating')}
           </p>
         ) : null}
-        <p className="text-xs text-muted-foreground">
-          La caméra nécessite un site sécurisé (HTTPS) ou localhost. Vous pouvez aussi saisir le
-          code manuellement.
-        </p>
+        <p className="text-xs text-muted-foreground">{t('scan.cameraHint')}</p>
       </section>
 
       <form onSubmit={handleManualSubmit} className="space-y-2 rounded-lg border bg-card p-4">
-        <Label htmlFor="qr-token">Code du QR (saisie manuelle)</Label>
+        <Label htmlFor="qr-token">{t('scan.manualLabel')}</Label>
         <Input
           id="qr-token"
           value={manualToken}
           onChange={(event) => setManualToken(event.target.value)}
-          placeholder="Contenu du QR code"
+          placeholder={t('scan.manualPlaceholder')}
         />
         <Button type="submit" disabled={loading || !manualToken.trim()}>
           {loading ? <Loader2 className="animate-spin" /> : null}
-          Valider le pointage
+          {t('scan.validate')}
         </Button>
       </form>
     </div>

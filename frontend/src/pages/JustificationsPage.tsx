@@ -3,15 +3,14 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiDownload, apiRequest } from '@/lib/api';
 import { formatDateTime, formatFileSize } from '@/lib/format';
-import {
-  JUSTIFICATION_STATUS_LABELS,
-  type Justification,
-  type JustificationStatus,
-} from '@/lib/types';
+import { type Justification, type JustificationStatus } from '@/lib/types';
 
 export default function JustificationsPage() {
+  const { t } = useI18n();
   const [justifications, setJustifications] = useState<Justification[]>([]);
   const [status, setStatus] = useState<JustificationStatus | ''>('PENDING');
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -29,9 +28,7 @@ export default function JustificationsPage() {
       );
       setJustifications(result.justifications);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error ? loadError.message : 'Impossible de charger les justificatifs.',
-      );
+      setError(loadError instanceof Error ? loadError.message : t('justifications.loadError'));
     } finally {
       setLoading(false);
     }
@@ -53,7 +50,7 @@ export default function JustificationsPage() {
       await load();
     } catch (reviewError) {
       setError(
-        reviewError instanceof Error ? reviewError.message : 'Impossible de traiter ce dossier.',
+        reviewError instanceof Error ? reviewError.message : t('justifications.reviewError'),
       );
     } finally {
       setBusyId(null);
@@ -74,7 +71,7 @@ export default function JustificationsPage() {
       URL.revokeObjectURL(url);
     } catch (downloadError) {
       setError(
-        downloadError instanceof Error ? downloadError.message : 'Téléchargement impossible.',
+        downloadError instanceof Error ? downloadError.message : t('justifications.downloadError'),
       );
     }
   }
@@ -82,11 +79,8 @@ export default function JustificationsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Justificatifs d’absence</h2>
-        <p className="text-sm text-muted-foreground">
-          Validation N1 : acceptez ou refusez les justificatifs déposés par les étudiants de votre
-          département. Un motif est obligatoire en cas de refus.
-        </p>
+        <h2 className="text-lg font-semibold">{t('justifications.title')}</h2>
+        <p className="text-sm text-muted-foreground">{t('justifications.subtitle')}</p>
       </div>
 
       {error ? (
@@ -101,24 +95,27 @@ export default function JustificationsPage() {
       <div className="flex items-end gap-3 rounded-lg border bg-card p-3">
         <div className="min-w-48 space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="justif-status">
-            Statut
+            {t('justifications.status')}
           </label>
           <Select
             id="justif-status"
             value={status}
             onChange={(event) => setStatus(event.target.value as JustificationStatus | '')}
           >
-            <option value="">Tous</option>
-            <option value="PENDING">En attente</option>
-            <option value="ACCEPTED">Acceptés</option>
-            <option value="REJECTED">Refusés</option>
+            <option value="">{t('justifications.all')}</option>
+            <option value="PENDING">{t('justifications.pending')}</option>
+            <option value="ACCEPTED">{t('justifications.accepted')}</option>
+            <option value="REJECTED">{t('justifications.rejected')}</option>
           </Select>
         </div>
       </div>
 
       {loading ? (
         <div className="flex justify-center py-16">
-          <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+          <Loader2
+            className="animate-spin text-muted-foreground"
+            aria-label={t('common.loading')}
+          />
         </div>
       ) : (
         <div className="space-y-3">
@@ -128,21 +125,21 @@ export default function JustificationsPage() {
                 <div>
                   <p className="font-semibold">{item.studentName}</p>
                   <p className="text-sm text-muted-foreground">
-                    {item.courseCode} — {item.courseName} · séance du{' '}
-                    {formatDateTime(item.sessionStartsAt)}
+                    {item.courseCode} — {item.courseName} ·{' '}
+                    {t('attendance.sessionOf', { date: formatDateTime(item.sessionStartsAt) })}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Déposé le {formatDateTime(item.submittedAt)} · {item.fileName} (
-                    {formatFileSize(item.size)})
+                    {t('justifications.submittedOn', { date: formatDateTime(item.submittedAt) })} ·{' '}
+                    {item.fileName} ({formatFileSize(item.size)})
                   </p>
                 </div>
                 <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium">
-                  {JUSTIFICATION_STATUS_LABELS[item.status]}
+                  {t(`justificationStatus.${item.status}` as TranslationKey)}
                 </span>
               </div>
 
               <Button type="button" variant="outline" size="sm" onClick={() => download(item)}>
-                <Download /> Ouvrir le justificatif
+                <Download /> {t('justifications.openFile')}
               </Button>
 
               {item.status === 'PENDING' ? (
@@ -152,7 +149,7 @@ export default function JustificationsPage() {
                       className="text-xs font-medium text-muted-foreground"
                       htmlFor={`reason-${item.id}`}
                     >
-                      Motif (obligatoire en cas de refus)
+                      {t('justifications.reason')}
                     </label>
                     <Input
                       id={`reason-${item.id}`}
@@ -160,7 +157,7 @@ export default function JustificationsPage() {
                       onChange={(event) =>
                         setReasons((current) => ({ ...current, [item.id]: event.target.value }))
                       }
-                      placeholder="Précisez la décision…"
+                      placeholder={t('justifications.reasonPlaceholder')}
                     />
                   </div>
                   <Button
@@ -170,7 +167,7 @@ export default function JustificationsPage() {
                     disabled={busyId === item.id}
                   >
                     {busyId === item.id ? <Loader2 className="animate-spin" /> : <Check />}
-                    Accepter
+                    {t('justifications.accept')}
                   </Button>
                   <Button
                     type="button"
@@ -179,20 +176,22 @@ export default function JustificationsPage() {
                     onClick={() => review(item, 'REJECTED')}
                     disabled={busyId === item.id}
                   >
-                    <X /> Refuser
+                    <X /> {t('justifications.reject')}
                   </Button>
                 </div>
               ) : item.reason ? (
                 <p className="rounded-md bg-muted/40 p-2 text-sm">
-                  Motif : {item.reason}
-                  {item.reviewedByName ? ` · par ${item.reviewedByName}` : ''}
+                  {item.reason}
+                  {item.reviewedByName
+                    ? ` · ${t('justifications.by', { name: item.reviewedByName })}`
+                    : ''}
                 </p>
               ) : null}
             </article>
           ))}
           {justifications.length === 0 ? (
             <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
-              Aucun justificatif pour ce filtre.
+              {t('justifications.none')}
             </p>
           ) : null}
         </div>

@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiDownload, apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
 import { formatDateTime, formatFileSize } from '@/lib/format';
 import {
-  RESOURCE_CATEGORY_LABELS,
   type Material,
   type MaterialVersion,
   type ResourceCategory,
@@ -17,6 +18,8 @@ import {
 
 const ACCEPTED_FILES =
   '.pdf,.docx,.pptx,.zip,.jpg,.jpeg,.png,.webp,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/jpeg,image/png,image/webp,text/plain,text/markdown';
+
+const CATEGORIES: ResourceCategory[] = ['COURSE', 'TUTORIAL', 'PRACTICAL', 'EXAM', 'BIBLIOGRAPHY'];
 
 function ErrorNotice({ message }: { message: string | null }) {
   if (!message) {
@@ -53,6 +56,7 @@ function UploadVersionForm({
   material: Material;
   onUploaded: () => void;
 }) {
+  const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,9 +77,7 @@ function UploadVersionForm({
       setFile(null);
       onUploaded();
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error ? uploadError.message : 'Impossible d’envoyer le fichier.',
-      );
+      setError(uploadError instanceof Error ? uploadError.message : t('materials.uploadError'));
     } finally {
       setBusy(false);
     }
@@ -85,7 +87,7 @@ function UploadVersionForm({
     <div className="space-y-2 border-t pt-3">
       <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-input px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
         <Upload size={14} />
-        {file ? file.name : 'Choisir une nouvelle version'}
+        {file ? file.name : t('materials.chooseVersion')}
         <input
           type="file"
           accept={ACCEPTED_FILES}
@@ -99,17 +101,16 @@ function UploadVersionForm({
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
       <Button type="button" size="sm" onClick={handleUpload} disabled={!file || busy}>
         {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-        Publier la version
+        {t('materials.publishVersion')}
       </Button>
-      <p className="text-xs text-muted-foreground">
-        PDF, DOCX, PPTX, ZIP, images ou texte. 15 Mo maximum.
-      </p>
+      <p className="text-xs text-muted-foreground">{t('materials.fileHint')}</p>
     </div>
   );
 }
 
 export default function MaterialsPage() {
   const { me } = useAppContext();
+  const { t } = useI18n();
   const isTeacher = me.role === 'TEACHER';
   const [materials, setMaterials] = useState<Material[]>([]);
   const [pairs, setPairs] = useState<TeachingPair[]>([]);
@@ -147,11 +148,7 @@ export default function MaterialsPage() {
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(
-            loadError instanceof Error
-              ? loadError.message
-              : 'Impossible de charger les supports de cours.',
-          );
+          setError(loadError instanceof Error ? loadError.message : t('materials.loadError'));
         }
       } finally {
         if (!cancelled) {
@@ -164,7 +161,7 @@ export default function MaterialsPage() {
     return () => {
       cancelled = true;
     };
-  }, [isTeacher, filterCategory, refreshKey]);
+  }, [isTeacher, filterCategory, refreshKey, t]);
 
   const pairOptions = useMemo(
     () =>
@@ -178,7 +175,7 @@ export default function MaterialsPage() {
 
   function refresh() {
     setRefreshKey((value) => value + 1);
-    setSuccess('Support mis à jour.');
+    setSuccess(t('materials.updated'));
   }
 
   async function createMaterial(event: FormEvent<HTMLFormElement>) {
@@ -188,7 +185,7 @@ export default function MaterialsPage() {
 
     const selected = pairOptions.find((entry) => entry.value === pairKey);
     if (!selected) {
-      setError('Choisissez un cours et un groupe.');
+      setError(t('materials.chooseCourseError'));
       return;
     }
 
@@ -209,9 +206,7 @@ export default function MaterialsPage() {
       setPairKey('');
       refresh();
     } catch (createError) {
-      setError(
-        createError instanceof Error ? createError.message : 'Impossible de créer le support.',
-      );
+      setError(createError instanceof Error ? createError.message : t('materials.createError'));
     } finally {
       setBusy(false);
     }
@@ -223,23 +218,23 @@ export default function MaterialsPage() {
       await downloadVersion(material, version);
     } catch (downloadError) {
       setError(
-        downloadError instanceof Error
-          ? downloadError.message
-          : 'Impossible de télécharger le fichier.',
+        downloadError instanceof Error ? downloadError.message : t('materials.downloadError'),
       );
     }
   }
+
+  const path = [me.specialization ?? '—', me.level ?? '—', me.section ?? me.groupName ?? '—'].join(
+    ' · ',
+  );
 
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold">
-          {isTeacher ? 'Mes supports de cours' : 'Supports de cours'}
+          {isTeacher ? t('materials.titleTeacher') : t('materials.titleStudent')}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {isTeacher
-            ? 'Publiez des supports pour vos cours et gérez leurs versions.'
-            : 'Supports accessibles selon votre groupe et vos cours.'}
+          {isTeacher ? t('materials.subtitleTeacher') : t('materials.subtitleStudent')}
         </p>
       </div>
 
@@ -252,48 +247,46 @@ export default function MaterialsPage() {
 
       {me.role === 'STUDENT' ? (
         <p className="rounded-md border bg-card p-3 text-sm text-muted-foreground">
-          Parcours : {me.specialization ?? '—'} · {me.level ?? '—'} ·{' '}
-          {me.section ? `Section ${me.section}` : (me.groupName ?? 'Groupe non affecté')}. Seuls les
-          modules de votre groupe sont accessibles.
+          {t('materials.path', { path })}
         </p>
       ) : null}
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
         <div className="min-w-48 space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="material-filter">
-            Catégorie
+            {t('materials.category')}
           </label>
           <Select
             id="material-filter"
             value={filterCategory}
             onChange={(event) => setFilterCategory(event.target.value as ResourceCategory | '')}
           >
-            <option value="">Toutes les catégories</option>
-            {(Object.keys(RESOURCE_CATEGORY_LABELS) as ResourceCategory[]).map((entry) => (
+            <option value="">{t('materials.allCategories')}</option>
+            {CATEGORIES.map((entry) => (
               <option key={entry} value={entry}>
-                {RESOURCE_CATEGORY_LABELS[entry]}
+                {t(`resourceCategory.${entry}` as TranslationKey)}
               </option>
             ))}
           </Select>
         </div>
         <p className="text-sm text-muted-foreground">
-          {materials.length} support(s) — classés par module et version.
+          {t('materials.count', { count: materials.length })}
         </p>
       </div>
 
       {isTeacher ? (
         <form onSubmit={createMaterial} className="space-y-3 rounded-lg border bg-card p-4">
-          <h3 className="font-semibold">Nouveau support</h3>
+          <h3 className="font-semibold">{t('materials.new')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="material-pair">Cours et groupe</Label>
+              <Label htmlFor="material-pair">{t('materials.courseGroup')}</Label>
               <Select
                 id="material-pair"
                 value={pairKey}
                 onChange={(event) => setPairKey(event.target.value)}
                 required
               >
-                <option value="">Choisir un cours</option>
+                <option value="">{t('materials.chooseCourse')}</option>
                 {pairOptions.map((entry) => (
                   <option key={entry.value} value={entry.value}>
                     {entry.label}
@@ -302,54 +295,55 @@ export default function MaterialsPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="material-title">Titre</Label>
+              <Label htmlFor="material-title">{t('materials.title')}</Label>
               <Input
                 id="material-title"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder="Chapitre 1 — Introduction"
+                placeholder={t('materials.titlePlaceholder')}
                 required
               />
             </div>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="material-category">Catégorie</Label>
+            <Label htmlFor="material-category">{t('materials.category')}</Label>
             <Select
               id="material-category"
               value={category}
               onChange={(event) => setCategory(event.target.value as ResourceCategory)}
             >
-              {(Object.keys(RESOURCE_CATEGORY_LABELS) as ResourceCategory[]).map((entry) => (
+              {CATEGORIES.map((entry) => (
                 <option key={entry} value={entry}>
-                  {RESOURCE_CATEGORY_LABELS[entry]}
+                  {t(`resourceCategory.${entry}` as TranslationKey)}
                 </option>
               ))}
             </Select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="material-description">Description</Label>
+            <Label htmlFor="material-description">{t('materials.description')}</Label>
             <Input
               id="material-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="Description facultative"
+              placeholder={t('materials.descriptionPlaceholder')}
             />
           </div>
           <Button type="submit" disabled={busy || pairOptions.length === 0}>
             {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-            Créer le support
+            {t('materials.create')}
           </Button>
           {pairOptions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Vous devez avoir au moins une séance planifiée pour publier un support.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('materials.teachingHint')}</p>
           ) : null}
         </form>
       ) : null}
 
       {loading ? (
         <div className="flex justify-center py-10">
-          <Loader2 className="animate-spin text-muted-foreground" aria-label="Chargement" />
+          <Loader2
+            className="animate-spin text-muted-foreground"
+            aria-label={t('common.loading')}
+          />
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -361,7 +355,7 @@ export default function MaterialsPage() {
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <span className="rounded-full border bg-muted/40 px-2 py-0.5 text-xs">
-                    {RESOURCE_CATEGORY_LABELS[material.category]}
+                    {t(`resourceCategory.${material.category}` as TranslationKey)}
                   </span>
                   {material.courseLevel ? (
                     <span className="text-xs text-muted-foreground">{material.courseLevel}</span>
@@ -372,13 +366,16 @@ export default function MaterialsPage() {
                   <p className="text-sm text-muted-foreground">{material.description}</p>
                 ) : null}
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Publié par {material.createdByName} le {formatDateTime(material.createdAt)}
+                  {t('materials.publishedBy', {
+                    name: material.createdByName,
+                    date: formatDateTime(material.createdAt),
+                  })}
                 </p>
               </div>
 
               <div className="space-y-2">
                 {material.versions.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Aucun fichier publié.</p>
+                  <p className="text-sm text-muted-foreground">{t('materials.noFile')}</p>
                 ) : (
                   material.versions.map((version) => (
                     <div
@@ -387,7 +384,10 @@ export default function MaterialsPage() {
                     >
                       <div>
                         <p className="font-medium">
-                          Version {version.version} · {version.fileName}
+                          {t('materials.version', {
+                            version: version.version,
+                            file: version.fileName,
+                          })}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {formatFileSize(version.size)} · {formatDateTime(version.createdAt)}
@@ -399,7 +399,7 @@ export default function MaterialsPage() {
                         size="sm"
                         onClick={() => handleDownload(material, version)}
                       >
-                        <Download /> Télécharger
+                        <Download /> {t('common.download')}
                       </Button>
                     </div>
                   ))
@@ -411,7 +411,7 @@ export default function MaterialsPage() {
           ))}
           {materials.length === 0 ? (
             <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
-              Aucun support disponible pour le moment.
+              {t('materials.none')}
             </p>
           ) : null}
         </div>

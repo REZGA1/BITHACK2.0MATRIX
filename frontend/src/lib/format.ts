@@ -1,50 +1,78 @@
-const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'long',
-  day: '2-digit',
-  month: 'long',
-  year: 'numeric',
-});
+import { LOCALES, type Lang } from '@/i18n/translations';
 
-const shortDateFormatter = new Intl.DateTimeFormat('fr-FR', {
-  weekday: 'short',
-  day: '2-digit',
-  month: 'short',
-});
+function currentLang(): Lang {
+  if (typeof document === 'undefined') {
+    return 'fr';
+  }
+  const lang = document.documentElement.lang;
+  return lang === 'en' || lang === 'ar' ? lang : 'fr';
+}
 
-const timeFormatter = new Intl.DateTimeFormat('fr-FR', {
-  hour: '2-digit',
-  minute: '2-digit',
-});
+function currentLocale(): string {
+  return LOCALES[currentLang()];
+}
 
-const dateTimeFormatter = new Intl.DateTimeFormat('fr-FR', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
+const dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function cachedDateTimeFormat(
+  key: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const cacheKey = `${currentLocale()}:${key}`;
+  let formatter = dateFormatterCache.get(cacheKey);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(currentLocale(), options);
+    dateFormatterCache.set(cacheKey, formatter);
+  }
+  return formatter;
+}
 
 export function formatDate(value: string | Date): string {
-  return dateFormatter.format(new Date(value));
+  return cachedDateTimeFormat('long', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(value));
 }
 
 export function formatShortDate(value: string | Date): string {
-  return shortDateFormatter.format(new Date(value));
+  return cachedDateTimeFormat('short', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+  }).format(new Date(value));
 }
 
 export function formatTime(value: string | Date): string {
-  return timeFormatter.format(new Date(value));
+  return cachedDateTimeFormat('time', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 }
 
 export function formatDateTime(value: string | Date): string {
-  return dateTimeFormatter.format(new Date(value));
+  return cachedDateTimeFormat('datetime', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(value));
 }
 
+const FILE_UNITS: Record<Lang, { byte: string; kilo: string; mega: string }> = {
+  fr: { byte: 'o', kilo: 'Ko', mega: 'Mo' },
+  en: { byte: 'B', kilo: 'KB', mega: 'MB' },
+  ar: { byte: 'ب', kilo: 'ك.ب', mega: 'م.ب' },
+};
+
 export function formatFileSize(bytes: number): string {
+  const units = FILE_UNITS[currentLang()];
   if (bytes < 1024) {
-    return `${bytes} o`;
+    return `${bytes} ${units.byte}`;
   }
   if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} Ko`;
+    return `${Math.round(bytes / 1024)} ${units.kilo}`;
   }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} ${units.mega}`;
 }
 
 export function startOfWeek(value: Date = new Date()): Date {
@@ -75,4 +103,8 @@ export function dateInputValue(value: Date): string {
 
 export function toIsoFromLocal(date: string, time: string): string {
   return new Date(`${date}T${time}:00`).toISOString();
+}
+
+export function formatNumber(value: number): string {
+  return new Intl.NumberFormat(currentLocale()).format(value);
 }

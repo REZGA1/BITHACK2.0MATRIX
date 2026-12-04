@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import type { AppUser, Department } from '@/lib/types';
 
@@ -13,6 +14,7 @@ type DepartmentsPanelProps = {
 };
 
 export default function DepartmentsPanel({ actor, departments, onRefresh }: DepartmentsPanelProps) {
+  const { t } = useI18n();
   const [departmentName, setDepartmentName] = useState('');
   const [groupDrafts, setGroupDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
       onRefresh();
     } catch (createError) {
       setError(
-        createError instanceof Error ? createError.message : 'Impossible de créer le département.',
+        createError instanceof Error ? createError.message : t('departmentsPanel.createError'),
       );
     } finally {
       setBusy(false);
@@ -54,7 +56,7 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
       onRefresh();
     } catch (createError) {
       setError(
-        createError instanceof Error ? createError.message : 'Impossible de créer le groupe.',
+        createError instanceof Error ? createError.message : t('departmentsPanel.createError'),
       );
     } finally {
       setBusy(false);
@@ -64,11 +66,9 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">Départements et groupes</h2>
+        <h2 className="text-lg font-semibold">{t('departmentsPanel.title')}</h2>
         <p className="text-sm text-muted-foreground">
-          {isDoyen
-            ? 'Créez les départements et les groupes académiques, et consultez le Chef actif.'
-            : 'Gérez les groupes académiques de votre département.'}
+          {isDoyen ? t('departmentsPanel.subtitleDoyen') : t('departmentsPanel.subtitleChef')}
         </p>
       </div>
 
@@ -87,18 +87,18 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
           className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-4"
         >
           <div className="min-w-56 flex-1 space-y-2">
-            <Label htmlFor="new-department">Nouveau département</Label>
+            <Label htmlFor="new-department">{t('departmentsPanel.newDepartment')}</Label>
             <Input
               id="new-department"
               value={departmentName}
               onChange={(event) => setDepartmentName(event.target.value)}
-              placeholder="Nom du département"
+              placeholder={t('departmentsPanel.departmentName')}
               required
             />
           </div>
           <Button type="submit" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-            Créer le département
+            {t('departmentsPanel.createDepartment')}
           </Button>
         </form>
       ) : null}
@@ -109,13 +109,15 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
             <div>
               <h3 className="font-semibold">{department.name}</h3>
               <p className="text-sm text-muted-foreground">
-                Chef : {department.chefName ?? 'aucun Chef actif'}
+                {t('departmentsPanel.chef', {
+                  name: department.chefName ?? t('departmentsPanel.noChef'),
+                })}
               </p>
             </div>
 
             <div className="space-y-2">
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                Groupes académiques
+                {t('departmentsPanel.groups')}
               </p>
               <div className="flex flex-wrap gap-2">
                 {department.groups.length > 0 ? (
@@ -128,7 +130,9 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
                     </span>
                   ))
                 ) : (
-                  <span className="text-sm text-muted-foreground">Aucun groupe.</span>
+                  <span className="text-sm text-muted-foreground">
+                    {t('departmentsPanel.noGroup')}
+                  </span>
                 )}
               </div>
             </div>
@@ -138,7 +142,7 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
               className="flex flex-wrap items-end gap-2"
             >
               <div className="min-w-40 flex-1 space-y-1">
-                <Label htmlFor={`group-${department.id}`}>Ajouter un groupe</Label>
+                <Label htmlFor={`group-${department.id}`}>{t('departmentsPanel.newGroup')}</Label>
                 <Input
                   id={`group-${department.id}`}
                   value={groupDrafts[department.id] ?? ''}
@@ -148,18 +152,20 @@ export default function DepartmentsPanel({ actor, departments, onRefresh }: Depa
                       [department.id]: event.target.value,
                     }))
                   }
-                  placeholder="Nom du groupe"
+                  placeholder={t('departmentsPanel.groupName')}
                   required
                 />
               </div>
               <Button type="submit" variant="outline" disabled={busy}>
-                <Plus /> Ajouter
+                <Plus /> {t('departmentsPanel.add')}
               </Button>
             </form>
           </div>
         ))}
         {departments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucun département disponible.</p>
+          <p className="text-sm text-muted-foreground">
+            {t('departmentsPanel.noDepartmentAvailable')}
+          </p>
         ) : null}
       </div>
     </div>

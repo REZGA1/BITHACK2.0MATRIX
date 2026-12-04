@@ -3,9 +3,11 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { RoleBadge, StatusBadge } from '@/components/UserBadges';
+import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
-import { displayName, PERMISSION_LABELS, type Permission } from '@/lib/types';
+import { displayName, type Permission } from '@/lib/types';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -26,6 +28,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 
 export default function ProfilePage() {
   const { me: user, refreshMe } = useAppContext();
+  const { t } = useI18n();
   const [avatarUrl, setAvatarUrl] = useState<string | null>(user.image);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -50,11 +53,11 @@ export default function ProfilePage() {
       return;
     }
     if (!ALLOWED_TYPES.includes(file.type)) {
-      setError('Choisissez une image JPEG, PNG ou WebP.');
+      setError(t('profile.invalidType'));
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      setError('L’image doit faire 2 Mo maximum.');
+      setError(t('profile.tooLarge'));
       return;
     }
 
@@ -84,9 +87,7 @@ export default function ProfilePage() {
       }
       refreshMe();
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error ? uploadError.message : 'Impossible d’envoyer l’image.',
-      );
+      setError(uploadError instanceof Error ? uploadError.message : t('profile.uploadError'));
     } finally {
       setIsUploading(false);
     }
@@ -98,11 +99,11 @@ export default function ProfilePage() {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle className="text-xl">Mon profil</CardTitle>
+        <CardTitle className="text-xl">{t('profile.title')}</CardTitle>
         <CardDescription>
           {user.role === 'STUDENT'
-            ? `Matricule ${user.registrationNumber ?? '—'}`
-            : `Connecté avec ${user.email}`}
+            ? t('profile.matricule', { number: user.registrationNumber ?? '—' })
+            : t('profile.connectedWith', { email: user.email })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -120,7 +121,7 @@ export default function ProfilePage() {
             {shownAvatar ? (
               <img
                 src={shownAvatar}
-                alt={`Photo de ${name}`}
+                alt={t('profile.photoAlt', { name })}
                 className="h-full w-full object-cover"
               />
             ) : (
@@ -137,24 +138,30 @@ export default function ProfilePage() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Info label="Département">{user.departmentName ?? 'Non affecté'}</Info>
-          <Info label="Groupe académique">{user.groupName ?? 'Non affecté'}</Info>
+          <Info label={t('profile.department')}>
+            {user.departmentName ?? t('common.notAssigned')}
+          </Info>
+          <Info label={t('profile.group')}>{user.groupName ?? t('common.notAssigned')}</Info>
           {user.role === 'STUDENT' ? (
             <>
-              <Info label="Matricule">{user.registrationNumber ?? '—'}</Info>
-              <Info label="Spécialité">{user.specialization ?? '—'}</Info>
-              <Info label="Niveau">{user.level ?? '—'}</Info>
-              <Info label="Section">{user.section ?? '—'}</Info>
+              <Info label={t('profile.registration')}>{user.registrationNumber ?? '—'}</Info>
+              <Info label={t('profile.specialization')}>{user.specialization ?? '—'}</Info>
+              <Info label={t('profile.level')}>{user.level ?? '—'}</Info>
+              <Info label={t('profile.section')}>{user.section ?? '—'}</Info>
             </>
           ) : null}
-          {user.supervisorName ? <Info label="Supérieur">{user.supervisorName}</Info> : null}
+          {user.supervisorName ? (
+            <Info label={t('profile.supervisor')}>{user.supervisorName}</Info>
+          ) : null}
           {user.role === 'STAFF' ? (
-            <Info label="Permissions">
+            <Info label={t('profile.permissions')}>
               {user.permissions.length > 0
                 ? user.permissions
-                    .map((permission: Permission) => PERMISSION_LABELS[permission])
+                    .map((permission: Permission) =>
+                      t(`permission.${permission}` as TranslationKey),
+                    )
                     .join(', ')
-                : 'Aucune permission'}
+                : t('profile.noPermission')}
             </Info>
           ) : null}
         </div>
@@ -165,7 +172,7 @@ export default function ProfilePage() {
             className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-input px-3 py-4 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
             <ImagePlus size={16} />
-            {selectedFile ? selectedFile.name : 'Choisir une photo de profil'}
+            {selectedFile ? selectedFile.name : t('profile.choosePhoto')}
           </label>
           <input
             ref={fileInputRef}
@@ -175,11 +182,11 @@ export default function ProfilePage() {
             className="sr-only"
             onChange={handleFileChange}
           />
-          <p className="text-xs text-muted-foreground">JPEG, PNG ou WebP. 2 Mo maximum.</p>
+          <p className="text-xs text-muted-foreground">{t('profile.photoHint')}</p>
           {selectedFile ? (
             <Button type="button" className="w-full" onClick={handleUpload} disabled={isUploading}>
               {isUploading ? <Loader2 className="animate-spin" /> : null}
-              {isUploading ? 'Envoi…' : 'Enregistrer la photo'}
+              {isUploading ? t('profile.saving') : t('profile.savePhoto')}
             </Button>
           ) : null}
         </div>

@@ -16,6 +16,7 @@ import {
   emailExists,
   findActiveChefForDepartment,
   findUserById,
+  registrationNumberExists,
   listUsers as listUserRecords,
   updateUser as updateUserRecord,
   type UpdateUserRecord,
@@ -121,20 +122,25 @@ export async function listManagedUsers(
   throw new HttpError(403, 'FORBIDDEN', 'You cannot manage users');
 }
 
+function requireValue(value: string | undefined, code: string, message: string): string {
+  if (!value || !value.trim()) {
+    throw new HttpError(400, code, message);
+  }
+  return value.trim();
+}
+
 export async function createManagedUser(
   actor: Actor,
   input: CreateUserInput,
 ): Promise<UserProfile> {
-  const email = input.email.toLowerCase();
-
-  if (await emailExists(email)) {
-    throw new HttpError(409, 'EMAIL_EXISTS', 'An account with this email already exists');
-  }
-
   let role: Role;
   let departmentId: string | null = null;
+  let groupId: string | null = null;
   let supervisorId: string | null = null;
   let permissions: Permission[] = [];
+  let registrationNumber: string | null = null;
+  let email: string;
+  let password: string;
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {
     if (input.role !== 'STAFF') {
@@ -151,6 +157,8 @@ export async function createManagedUser(
     departmentId = actor.departmentId;
     supervisorId = actor.id;
     permissions = normalizePermissions(input.permissions, DEFAULT_STAFF_PERMISSIONS);
+    email = requireValue(input.email, 'EMAIL_REQUIRED', 'An email is required').toLowerCase();
+    password = requireValue(input.password, 'PASSWORD_REQUIRED', 'A password is required');
   } else if (actor.role === 'DOYEN') {
     if (input.role === 'CHEF_DE_DEPARTEMENT') {
       if (!input.departmentId) {
@@ -164,16 +172,62 @@ export async function createManagedUser(
       await ensureChefSlot(departmentId);
       role = 'CHEF_DE_DEPARTEMENT';
       supervisorId = actor.id;
+      email = requireValue(input.email, 'EMAIL_REQUIRED', 'An email is required').toLowerCase();
+      password = requireValue(input.password, 'PASSWORD_REQUIRED', 'A password is required');
     } else if (input.role === 'STAFF') {
       departmentId = await requireDepartment(input.departmentId);
       role = 'STAFF';
       supervisorId = await resolveStaffSupervisor(departmentId, actor.id);
       permissions = normalizePermissions(input.permissions, DEFAULT_STAFF_PERMISSIONS);
+      email = requireValue(input.email, 'EMAIL_REQUIRED', 'An email is required').toLowerCase();
+      password = requireValue(input.password, 'PASSWORD_REQUIRED', 'A password is required');
+    } else if (input.role === 'TEACHER') {
+      departmentId = await requireDepartment(input.departmentId);
+      if (!departmentId) {
+        throw new HttpError(400, 'DEPARTMENT_REQUIRED', 'A department is required for a teacher');
+      }
+      role = 'TEACHER';
+      supervisorId = actor.id;
+      email = requireValue(input.email, 'EMAIL_REQUIRED', 'An email is required').toLowerCase();
+      // Initial password: the first-name portion of the email address.
+      password = input.password?.trim() || email.split('@')[0] || input.firstName;
+    } else if (input.role === 'STUDENT') {
+      const registration = requireValue(
+        input.registrationNumber,
+        'REGISTRATION_REQUIRED',
+        'A registration number is required for a student',
+      );
+      if (!input.groupId) {
+        throw new HttpError(400, 'GROUP_REQUIRED', 'A group is required for a student');
+      }
+      const group = await findGroupById(input.groupId);
+      if (!group) {
+        throw new HttpError(400, 'INVALID_GROUP', 'The selected group does not exist');
+      }
+      role = 'STUDENT';
+      departmentId = group.departmentId;
+      groupId = group.id;
+      registrationNumber = registration;
+      // Students log in with the registration number; the internal alias keeps
+      // Better Auth's email-based identity unchanged.
+      email = `${registration.toLowerCase()}@students.local`;
+      password = input.password?.trim() || input.firstName;
     } else {
-      throw new HttpError(400, 'INVALID_ROLE', 'Administrative accounts must be Chef or Staff');
+      throw new HttpError(400, 'INVALID_ROLE', 'Unsupported account role');
     }
   } else {
     throw new HttpError(403, 'FORBIDDEN', 'You cannot create accounts');
+  }
+
+  if (await emailExists(email)) {
+    throw new HttpError(409, 'EMAIL_EXISTS', 'An account with this email already exists');
+  }
+  if (registrationNumber && (await registrationNumberExists(registrationNumber))) {
+    throw new HttpError(
+      409,
+      'REGISTRATION_EXISTS',
+      'An account with this registration number already exists',
+    );
   }
 
   let created: UserProfile;
@@ -182,11 +236,12 @@ export async function createManagedUser(
       firstName: input.firstName,
       lastName: input.lastName,
       email,
-      password: input.password,
+      password,
+      registrationNumber,
       role,
       status: 'ACTIVE',
       departmentId,
-      groupId: null,
+      groupId,
       supervisorId,
       permissions,
     });
@@ -197,6 +252,13 @@ export async function createManagedUser(
         409,
         'CHEF_EXISTS',
         'This department already has an active Chef de département',
+      );
+    }
+    if (constraint === 'user_registration_number_idx') {
+      throw new HttpError(
+        409,
+        'REGISTRATION_EXISTS',
+        'An account with this registration number already exists',
       );
     }
     if (isUniqueViolation(error)) {

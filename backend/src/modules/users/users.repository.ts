@@ -139,6 +139,15 @@ export async function emailExists(email: string): Promise<boolean> {
   return rows.length > 0;
 }
 
+export async function registrationNumberExists(registrationNumber: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.registrationNumber, registrationNumber))
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function createUserWithPassword(input: CreateUserRecord): Promise<UserProfile> {
   const userId = crypto.randomUUID();
   const passwordHash = await hashPassword(input.password);
