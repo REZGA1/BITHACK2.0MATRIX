@@ -10,19 +10,15 @@ import { notificationsRouter } from './modules/notifications/notifications.route
 import { profileRouter } from './modules/profile/profile.routes.js';
 import { timetableRouter } from './modules/timetable/timetable.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
+import { workloadRouter } from './modules/workload/workload.routes.js';
 import { errorHandler } from './shared/error-handler.js';
 
 export function createApp(): Express {
   const app = express();
 
-  // Vercel terminates TLS in front of the function, so Express needs to trust
-  // the proxy to report the real protocol and host (secure cookies, origins).
   app.set('trust proxy', 1);
 
-  // Mount Better Auth before any body parser: it reads the raw request stream
-  // itself.
   app.all('/api/auth/*', authHandler);
-
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api', usersRouter);
@@ -34,14 +30,14 @@ export function createApp(): Express {
   app.use('/api', notificationsRouter);
   app.use('/api', materialsRouter);
   app.use('/api', gradesRouter);
+  app.use('/api', workloadRouter);
+
   app.use('/health', healthRouter);
   app.use(errorHandler);
 
   return app;
 }
 
-// Vercel's Express runtime imports the compiled `app.js` as the function
-// handler and expects a default export. Local development uses `index.ts`,
-// which imports this same instance and calls `listen()`.
 const app = createApp();
+
 export default app;
