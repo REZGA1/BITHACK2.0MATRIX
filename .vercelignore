@@ -1,0 +1,12 @@
+# Never upload local secrets to Vercel.
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+
+# Local tooling state
+.vercel
+.agents
