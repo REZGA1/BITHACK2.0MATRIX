@@ -169,6 +169,31 @@ Auth refuse l’origine. Les migrations et le seed ne sont pas exécutés par Ve
 la machine locale (`npm run db:migrate -w backend`, `npm run db:seed -w backend`) contre la base
 Neon utilisée en production.
 
+### Utiliser les données déjà présentes sur Vercel
+
+Vercel ne copie pas la base locale : le déploiement lit la base pointée par **sa** variable
+`DATABASE_URL`. Pour retrouver les comptes et les données déjà créées (emploi du temps, supports,
+notes, présences…), utilisez la même branche Neon en local et sur Vercel :
+
+1. Copiez la valeur de `DATABASE_URL` de `.env.local` (connexion **poolée**) dans les variables
+   Vercel, pour **Production et Preview**.
+2. Vérifiez la base avec :
+   ```bash
+   npm run db:check
+   ```
+   Le script affiche l’hôte, le nombre de lignes par table et tous les comptes (sans mot de passe).
+   Les chiffres doivent correspondre à votre base locale.
+3. Si la base est vide, appliquez les migrations puis le seed **une seule fois** :
+   ```bash
+   npm run db:migrate -w backend
+   npm run db:seed -w backend
+   ```
+   Le seed est idempotent, mais il recrée les données de démonstration et supprime les notifications
+   et alertes existantes : ne le lancez pas sur une base contenant de vraies données.
+
+`DATABASE_URL_UNPOOLED` ne sert qu’aux migrations Drizzle Kit en local ; inutile de l’ajouter à
+Vercel.
+
 ## Vérifications
 
 ```bash

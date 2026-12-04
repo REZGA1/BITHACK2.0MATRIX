@@ -21,6 +21,7 @@
     "format:check": "prettier --check .",
     "memory:update": "node scripts/memory-token.mjs",
     "memory:check": "node scripts/memory-token.mjs --check",
+    "db:check": "node scripts/check-db.mjs",
     "test": "playwright test",
     "test:e2e": "playwright test tests/e2e.spec.ts",
     "test:api": "playwright test tests/api.spec.ts"
