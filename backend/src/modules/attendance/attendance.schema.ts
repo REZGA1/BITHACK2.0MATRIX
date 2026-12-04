@@ -56,6 +56,9 @@ export const absenceJustification = pgTable(
     contentType: text('content_type').notNull(),
     size: integer('size').notNull(),
     status: text('status').$type<JustificationStatus>().notNull().default('PENDING'),
+    // Reason supplied by the Student. The separate `reason` column is the
+    // N1 decision reason.
+    studentReason: text('student_reason'),
     reason: text('reason'),
     submittedAt: timestamp('submitted_at', { withTimezone: true }).defaultNow().notNull(),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
@@ -84,11 +87,17 @@ export const absenceAlert = pgTable(
       .references(() => course.id, { onDelete: 'cascade' }),
     sessionId: text('session_id').references(() => classSession.id, { onDelete: 'set null' }),
     threshold: integer('threshold').notNull(),
+    // Percentage kept for audit/display purposes.
     rate: integer('rate').notNull(),
+    level: text('level').$type<'WARNING' | 'EXCEEDED'>().notNull().default('EXCEEDED'),
     triggeredAt: timestamp('triggered_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('absence_alert_student_course_idx').on(table.studentId, table.courseId),
+    uniqueIndex('absence_alert_student_course_level_idx').on(
+      table.studentId,
+      table.courseId,
+      table.level,
+    ),
     index('absence_alert_studentId_idx').on(table.studentId),
   ],
 );

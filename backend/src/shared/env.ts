@@ -42,6 +42,10 @@ const envSchema = z.object({
   BETTER_AUTH_URL: optionalUrl(vercelOrigin ?? 'http://localhost:3001'),
   WEB_ORIGIN: optionalUrl(vercelOrigin ?? 'http://localhost:5173'),
   PORT: z.coerce.number().int().positive().max(65535).default(3001),
+  // Optional e-mail notification channel (Bonus N-03). When absent, the API
+  // simply keeps in-app notifications only.
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

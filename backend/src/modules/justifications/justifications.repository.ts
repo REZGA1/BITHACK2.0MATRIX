@@ -23,6 +23,7 @@ export type JustificationRow = {
   contentType: string;
   size: number;
   status: JustificationStatus;
+  studentReason: string | null;
   reason: string | null;
   submittedAt: Date;
   reviewedAt: Date | null;
@@ -48,6 +49,7 @@ const justificationSelection = {
   contentType: absenceJustification.contentType,
   size: absenceJustification.size,
   status: absenceJustification.status,
+  studentReason: absenceJustification.studentReason,
   reason: absenceJustification.reason,
   submittedAt: absenceJustification.submittedAt,
   reviewedAt: absenceJustification.reviewedAt,
@@ -86,6 +88,7 @@ export async function createJustificationRecord(input: {
   fileName: string;
   contentType: string;
   size: number;
+  studentReason?: string | null;
 }): Promise<JustificationRow> {
   const rows = await db.insert(absenceJustification).values(input).returning({
     id: absenceJustification.id,
@@ -108,6 +111,7 @@ export async function replaceRejectedJustification(
     fileName: string;
     contentType: string;
     size: number;
+    studentReason?: string | null;
   },
 ): Promise<void> {
   await db
@@ -115,6 +119,7 @@ export async function replaceRejectedJustification(
     .set({
       ...input,
       status: 'PENDING',
+      studentReason: input.studentReason ?? null,
       reason: null,
       submittedAt: new Date(),
       reviewedAt: null,
@@ -136,6 +141,12 @@ export async function reviewJustificationRecord(
       reviewedAt: new Date(),
     })
     .where(eq(absenceJustification.id, id));
+}
+
+export async function listJustificationsForStudent(studentId: string): Promise<JustificationRow[]> {
+  return justificationQuery()
+    .where(eq(absenceJustification.studentId, studentId))
+    .orderBy(desc(absenceJustification.submittedAt));
 }
 
 export async function listJustificationsForReview(

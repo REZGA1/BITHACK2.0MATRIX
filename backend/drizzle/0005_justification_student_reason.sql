@@ -1,0 +1,1 @@
+ALTER TABLE "absence_justification" ADD COLUMN "student_reason" text;

@@ -6,12 +6,17 @@ import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiDownload, apiRequest } from '@/lib/api';
+import { useAppContext } from '@/lib/app-context';
 import { formatDateTime, formatFileSize } from '@/lib/format';
 import { type Justification, type JustificationStatus } from '@/lib/types';
 
+type Row = Justification & { deadline?: string };
+
 export default function JustificationsPage() {
+  const { me } = useAppContext();
   const { t } = useI18n();
-  const [justifications, setJustifications] = useState<Justification[]>([]);
+  const isStudent = me.role === 'STUDENT';
+  const [justifications, setJustifications] = useState<Row[]>([]);
   const [status, setStatus] = useState<JustificationStatus | ''>('PENDING');
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -22,11 +27,14 @@ export default function JustificationsPage() {
     setLoading(true);
     setError(null);
     try {
-      const params = status ? `?status=${status}` : '';
-      const result = await apiRequest<{ justifications: Justification[] }>(
-        `/api/justifications${params}`,
-      );
-      setJustifications(result.justifications);
+      if (isStudent) {
+        const result = await apiRequest<{ justifications: Row[] }>('/api/justifications/me');
+        setJustifications(result.justifications);
+      } else {
+        const params = status ? `?status=${status}` : '';
+        const result = await apiRequest<{ justifications: Row[] }>(`/api/justifications${params}`);
+        setJustifications(result.justifications);
+      }
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : t('justifications.loadError'));
     } finally {
@@ -37,7 +45,7 @@ export default function JustificationsPage() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status]);
+  }, [status, isStudent]);
 
   async function review(item: Justification, nextStatus: 'ACCEPTED' | 'REJECTED') {
     setBusyId(item.id);
@@ -79,8 +87,12 @@ export default function JustificationsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-semibold">{t('justifications.title')}</h2>
-        <p className="text-sm text-muted-foreground">{t('justifications.subtitle')}</p>
+        <h2 className="text-lg font-semibold">
+          {isStudent ? t('justifications.myTitle') : t('justifications.title')}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {isStudent ? t('justifications.mySubtitle') : t('justifications.subtitle')}
+        </p>
       </div>
 
       {error ? (
@@ -92,23 +104,25 @@ export default function JustificationsPage() {
         </div>
       ) : null}
 
-      <div className="flex items-end gap-3 rounded-lg border bg-card p-3">
-        <div className="min-w-48 space-y-1">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor="justif-status">
-            {t('justifications.status')}
-          </label>
-          <Select
-            id="justif-status"
-            value={status}
-            onChange={(event) => setStatus(event.target.value as JustificationStatus | '')}
-          >
-            <option value="">{t('justifications.all')}</option>
-            <option value="PENDING">{t('justifications.pending')}</option>
-            <option value="ACCEPTED">{t('justifications.accepted')}</option>
-            <option value="REJECTED">{t('justifications.rejected')}</option>
-          </Select>
+      {!isStudent ? (
+        <div className="flex items-end gap-3 rounded-lg border bg-card p-3">
+          <div className="min-w-48 space-y-1">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="justif-status">
+              {t('justifications.status')}
+            </label>
+            <Select
+              id="justif-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as JustificationStatus | '')}
+            >
+              <option value="">{t('justifications.all')}</option>
+              <option value="PENDING">{t('justifications.pending')}</option>
+              <option value="ACCEPTED">{t('justifications.accepted')}</option>
+              <option value="REJECTED">{t('justifications.rejected')}</option>
+            </Select>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {loading ? (
         <div className="flex justify-center py-16">
@@ -123,7 +137,7 @@ export default function JustificationsPage() {
             <article key={item.id} className="space-y-3 rounded-lg border bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="font-semibold">{item.studentName}</p>
+                  {!isStudent ? <p className="font-semibold">{item.studentName}</p> : null}
                   <p className="text-sm text-muted-foreground">
                     {item.courseCode} — {item.courseName} ·{' '}
                     {t('attendance.sessionOf', { date: formatDateTime(item.sessionStartsAt) })}
@@ -132,17 +146,26 @@ export default function JustificationsPage() {
                     {t('justifications.submittedOn', { date: formatDateTime(item.submittedAt) })} ·{' '}
                     {item.fileName} ({formatFileSize(item.size)})
                   </p>
+                  {isStudent && item.deadline ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {t('justifications.deadline', { date: formatDateTime(item.deadline) })}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="rounded-full border px-2.5 py-0.5 text-xs font-medium">
                   {t(`justificationStatus.${item.status}` as TranslationKey)}
                 </span>
               </div>
 
+              {isStudent && item.studentReason ? (
+                <p className="rounded-md bg-muted/40 p-2 text-sm">{item.studentReason}</p>
+              ) : null}
+
               <Button type="button" variant="outline" size="sm" onClick={() => download(item)}>
                 <Download /> {t('justifications.openFile')}
               </Button>
 
-              {item.status === 'PENDING' ? (
+              {!isStudent && item.status === 'PENDING' ? (
                 <div className="flex flex-wrap items-end gap-2 border-t pt-3">
                   <div className="min-w-56 flex-1 space-y-1">
                     <label
@@ -179,7 +202,7 @@ export default function JustificationsPage() {
                     <X /> {t('justifications.reject')}
                   </Button>
                 </div>
-              ) : item.reason ? (
+              ) : !isStudent && item.reason ? (
                 <p className="rounded-md bg-muted/40 p-2 text-sm">
                   {item.reason}
                   {item.reviewedByName
@@ -191,7 +214,7 @@ export default function JustificationsPage() {
           ))}
           {justifications.length === 0 ? (
             <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
-              {t('justifications.none')}
+              {isStudent ? t('justifications.myNone') : t('justifications.none')}
             </p>
           ) : null}
         </div>

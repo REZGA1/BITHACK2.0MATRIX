@@ -63,6 +63,7 @@ function StudentAttendance() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -109,11 +110,12 @@ function StudentAttendance() {
           method: 'POST',
           data: file,
           headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          params: { fileName: file.name },
+          params: { fileName: file.name, reason: reasons[attendanceId] || undefined },
         },
       );
       setSuccess(result.message ?? t('attendance.successJustification'));
       setFiles((current) => ({ ...current, [attendanceId]: null }));
+      setReasons((current) => ({ ...current, [attendanceId]: '' }));
       setRefreshKey((value) => value + 1);
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : t('attendance.uploadError'));
@@ -126,17 +128,47 @@ function StudentAttendance() {
     return <Loading />;
   }
 
+  const alerts = data?.alerts ?? [];
+  const exceeded = new Set(
+    alerts.filter((entry) => entry.level === 'EXCEEDED').map((entry) => entry.courseId),
+  );
+  const warned = new Set(
+    alerts.filter((entry) => entry.level === 'WARNING').map((entry) => entry.courseId),
+  );
+
   return (
     <div className="space-y-6">
       <ErrorNotice message={error} />
       <SuccessNotice message={success} />
 
+      {exceeded.size > 0 ? (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <p className="font-medium">{t('attendance.exceeded')}</p>
+          <p>
+            {(data?.absenceRates ?? [])
+              .filter((row) => exceeded.has(row.courseId))
+              .map((row) => `${row.courseCode} (${row.countedAbsences}/${row.threshold})`)
+              .join(' · ')}
+          </p>
+        </div>
+      ) : warned.size > 0 ? (
+        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-medium">{t('attendance.warning')}</p>
+          <p>
+            {(data?.absenceRates ?? [])
+              .filter((row) => warned.has(row.courseId))
+              .map((row) => `${row.courseCode} (${row.countedAbsences}/${row.threshold})`)
+              .join(' · ')}
+          </p>
+        </div>
+      ) : null}
+
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border bg-card p-4">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">
-            {t('attendance.overallRate')}
+            {t('attendance.counted')}
           </p>
-          <p className="mt-1 text-2xl font-semibold">{data?.overallAbsenceRate.rate ?? 0} %</p>
+          <p className="mt-1 text-2xl font-semibold">{data?.overallAbsenceRate.absent ?? 0}</p>
           <p className="text-xs text-muted-foreground">
             {t('dashboard.absencesOnSessions', {
               absent: data?.overallAbsenceRate.absent ?? 0,
@@ -174,7 +206,7 @@ function StudentAttendance() {
               <tr>
                 <th className="px-4 py-3">{t('common.module')}</th>
                 <th className="px-4 py-3">{t('attendance.sessions')}</th>
-                <th className="px-4 py-3">{t('attendance.absences')}</th>
+                <th className="px-4 py-3">{t('attendance.counted')}</th>
                 <th className="px-4 py-3">{t('attendance.justified')}</th>
                 <th className="px-4 py-3">{t('attendance.rate')}</th>
                 <th className="px-4 py-3">{t('attendance.threshold')}</th>
@@ -185,18 +217,25 @@ function StudentAttendance() {
                 <tr key={row.courseId}>
                   <td className="px-4 py-3 font-medium">
                     {row.courseCode} — {row.courseName}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {row.countAbsences
+                        ? t('attendance.countedShort')
+                        : t('attendance.notCounted')}
+                    </span>
                   </td>
-                  <td className="px-4 py-3">{row.total}</td>
-                  <td className="px-4 py-3">{row.absent}</td>
-                  <td className="px-4 py-3">{row.justified}</td>
+                  <td className="px-4 py-3">{row.countedTotal}</td>
                   <td
                     className={`px-4 py-3 font-semibold ${
-                      row.rate > row.threshold ? 'text-destructive' : ''
+                      row.countedAbsences >= row.threshold ? 'text-destructive' : ''
                     }`}
                   >
-                    {row.rate} %
+                    {row.countedAbsences}
                   </td>
-                  <td className="px-4 py-3">{row.threshold} %</td>
+                  <td className="px-4 py-3">{row.justified}</td>
+                  <td className="px-4 py-3">{row.rate} %</td>
+                  <td className="px-4 py-3">
+                    {t('attendance.thresholdCount', { count: row.threshold })}
+                  </td>
                 </tr>
               ))}
               {(data?.absenceRates.length ?? 0) === 0 ? (
@@ -216,7 +255,10 @@ function StudentAttendance() {
         <h3 className="font-semibold">{t('attendance.myAbsences')}</h3>
         <div className="space-y-3">
           {(data?.absences ?? []).map((row) => {
-            const canSubmit = !row.justificationStatus || row.justificationStatus === 'REJECTED';
+            const deadlinePassed = new Date(row.justificationDeadline).getTime() < Date.now();
+            const canSubmit =
+              (!row.justificationStatus || row.justificationStatus === 'REJECTED') &&
+              !deadlinePassed;
             const pending = row.justificationStatus === 'PENDING';
             const accepted = row.justificationStatus === 'ACCEPTED';
             return (
@@ -248,8 +290,25 @@ function StudentAttendance() {
                           ? t(`justificationStatus.${row.justificationStatus}` as TranslationKey)
                           : t('attendance.notJustified')}
                     </span>
+                    {row.counted ? (
+                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800">
+                        {t('attendance.countedShort')}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
+
+                <p className="text-xs text-muted-foreground">
+                  {deadlinePassed ? (
+                    <span className="font-medium text-destructive">
+                      {t('attendance.deadlinePassed')}
+                    </span>
+                  ) : (
+                    t('attendance.deadline', {
+                      date: formatDateTime(row.justificationDeadline),
+                    })
+                  )}
+                </p>
 
                 {row.justificationSubmittedAt ? (
                   <p className="text-xs text-muted-foreground">
@@ -266,38 +325,59 @@ function StudentAttendance() {
                 ) : null}
 
                 {canSubmit ? (
-                  <div className="flex flex-wrap items-end gap-2 border-t pt-3">
+                  <div className="space-y-2 border-t pt-3">
                     <div className="space-y-1">
                       <label
                         className="text-xs font-medium text-muted-foreground"
-                        htmlFor={`justification-${row.attendanceId}`}
+                        htmlFor={`reason-${row.attendanceId}`}
                       >
-                        {t('attendance.justificationFile')}
+                        {t('attendance.reason')}
                       </label>
-                      <input
-                        id={`justification-${row.attendanceId}`}
-                        type="file"
-                        accept="application/pdf,image/jpeg,image/png,image/webp"
-                        className="block w-full text-sm"
+                      <Input
+                        id={`reason-${row.attendanceId}`}
+                        value={reasons[row.attendanceId] ?? ''}
                         onChange={(event) =>
-                          setFiles((current) => ({
+                          setReasons((current) => ({
                             ...current,
-                            [row.attendanceId]: event.target.files?.[0] ?? null,
+                            [row.attendanceId]: event.target.value,
                           }))
                         }
+                        placeholder={t('attendance.reasonPlaceholder')}
                       />
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => submitJustification(row.attendanceId)}
-                      disabled={!files[row.attendanceId] || uploadingId === row.attendanceId}
-                    >
-                      {uploadingId === row.attendanceId ? (
-                        <Loader2 className="animate-spin" />
-                      ) : null}
-                      {t('attendance.submit')}
-                    </Button>
+                    <div className="flex flex-wrap items-end gap-2">
+                      <div className="space-y-1">
+                        <label
+                          className="text-xs font-medium text-muted-foreground"
+                          htmlFor={`justification-${row.attendanceId}`}
+                        >
+                          {t('attendance.justificationFile')}
+                        </label>
+                        <input
+                          id={`justification-${row.attendanceId}`}
+                          type="file"
+                          accept="application/pdf,image/jpeg,image/png,image/webp"
+                          className="block w-full text-sm"
+                          onChange={(event) =>
+                            setFiles((current) => ({
+                              ...current,
+                              [row.attendanceId]: event.target.files?.[0] ?? null,
+                            }))
+                          }
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => submitJustification(row.attendanceId)}
+                        disabled={!files[row.attendanceId] || uploadingId === row.attendanceId}
+                      >
+                        {uploadingId === row.attendanceId ? (
+                          <Loader2 className="animate-spin" />
+                        ) : null}
+                        {t('attendance.submit')}
+                      </Button>
+                    </div>
                   </div>
                 ) : null}
               </article>
@@ -328,7 +408,9 @@ function TeacherAttendance() {
     session: TimetableSession;
     dataUrl: string;
     expiresAt: string;
+    closesAt: string;
   } | null>(null);
+  const qrSessionId = qr?.session.id;
 
   useEffect(() => {
     let cancelled = false;
@@ -397,20 +479,60 @@ function TeacherAttendance() {
     }
   }
 
-  async function generateQr(session: TimetableSession) {
-    setError(null);
-    setSuccess(null);
+  async function refreshQr(session: TimetableSession, silent = false) {
+    if (!silent) {
+      setError(null);
+      setSuccess(null);
+    }
     try {
-      const result = await apiRequest<{ token: string; expiresAt: string }>(
-        `/api/sessions/${session.id}/attendance/qr`,
-        { method: 'POST' },
-      );
+      const result = await apiRequest<{
+        token: string;
+        expiresAt: string;
+        attendanceClosesAt: string;
+      }>(`/api/sessions/${session.id}/attendance/qr`, { method: 'POST' });
       const dataUrl = await QRCode.toDataURL(result.token, { width: 280, margin: 1 });
-      setQr({ session, dataUrl, expiresAt: result.expiresAt });
+      setQr({
+        session,
+        dataUrl,
+        expiresAt: result.expiresAt,
+        closesAt: result.attendanceClosesAt,
+      });
     } catch (qrError) {
-      setError(qrError instanceof Error ? qrError.message : 'QR');
+      if (!silent) {
+        setError(qrError instanceof Error ? qrError.message : 'QR');
+      }
     }
   }
+
+  async function generateQr(session: TimetableSession) {
+    await refreshQr(session);
+  }
+
+  async function closeAttendance(session: TimetableSession) {
+    setError(null);
+    try {
+      await apiRequest(`/api/sessions/${session.id}/attendance/close`, { method: 'POST' });
+      setQr(null);
+      setSuccess(t('attendance.closedSheet'));
+    } catch (closeError) {
+      setError(closeError instanceof Error ? closeError.message : t('attendance.saveError'));
+    }
+  }
+
+  useEffect(() => {
+    if (!qrSessionId) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const session = qr?.session;
+      if (session) {
+        void refreshQr(session, true);
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
+    // The interval follows the selected session id, not the rotating token.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrSessionId]);
 
   async function saveSheet() {
     if (!selected) {
@@ -457,10 +579,23 @@ function TeacherAttendance() {
               {qr.session.groupName} ·{' '}
               {t('attendance.qrValidUntil', { time: formatTime(qr.expiresAt) })}
             </p>
+            <p className="text-xs text-muted-foreground">
+              {t('attendance.attendanceClosesAt', { time: formatTime(qr.closesAt) })}
+            </p>
             <p className="max-w-sm text-xs text-muted-foreground">{t('attendance.qrHint')}</p>
-            <Button type="button" size="sm" variant="outline" onClick={() => setQr(null)}>
-              {t('attendance.closeQr')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => closeAttendance(qr.session)}
+              >
+                {t('attendance.closeAttendance')}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setQr(null)}>
+                {t('attendance.closeQr')}
+              </Button>
+            </div>
           </div>
         </section>
       ) : null}

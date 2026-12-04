@@ -2,9 +2,13 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
+  globalSetup: './tests/global-setup.ts',
   timeout: 30_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
+  // The suites share the seeded database and mutate attendance/justifications;
+  // one worker keeps the demo state deterministic.
+  workers: 1,
   retries: 0,
   reporter: [['list']],
   use: {

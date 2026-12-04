@@ -4,22 +4,31 @@ import { parse } from '../../shared/validate.js';
 import { toActor } from '../auth/auth.actor.js';
 import { getCurrentUser } from '../auth/auth.middleware.js';
 import {
+  assignReplacementTeacher,
+  cancelSessionForTeacherAbsence,
   createCourse,
+  createMakeupSession,
   createRoom,
   createSession,
   deleteSession,
   getCourses,
   getRooms,
+  getStudentIcal,
   getTimetable,
   publishSession,
+  rescheduleSession,
   updateCourse,
   updateSession,
 } from './timetable.service.js';
 import {
+  assignReplacementSchema,
+  cancelSessionSchema,
   createCourseSchema,
+  createMakeupSchema,
   createRoomSchema,
   createSessionSchema,
   listTimetableQuerySchema,
+  rescheduleSessionSchema,
   updateCourseSchema,
   updateSessionSchema,
 } from './timetable.validation.js';
@@ -40,8 +49,8 @@ export async function getTimetableHandler(
   try {
     const actor = toActor(getCurrentUser(req));
     const filters = parse(listTimetableQuerySchema, req.query);
-    const sessions = await getTimetable(actor, filters);
-    res.status(200).json({ success: true, data: { sessions } });
+    const result = await getTimetable(actor, filters);
+    res.status(200).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }
@@ -92,6 +101,79 @@ export async function removeSession(
     const actor = toActor(getCurrentUser(req));
     await deleteSession(actor, sessionId(req));
     res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postRescheduleSession(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(rescheduleSessionSchema, req.body);
+    const session = await rescheduleSession(actor, sessionId(req), input);
+    res.status(200).json({ success: true, data: { session } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postCancelSession(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(cancelSessionSchema, req.body);
+    const session = await cancelSessionForTeacherAbsence(actor, sessionId(req), input.reason);
+    res.status(200).json({ success: true, data: { session } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postReplacement(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(assignReplacementSchema, req.body);
+    const session = await assignReplacementTeacher(actor, sessionId(req), input.teacherId);
+    res.status(200).json({ success: true, data: { session } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postMakeup(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(createMakeupSchema, req.body);
+    const session = await createMakeupSession(actor, sessionId(req), input);
+    res.status(201).json({ success: true, data: { session } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getIcalHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const ics = await getStudentIcal(actor);
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="emploi-du-temps.ics"');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).send(ics);
   } catch (error) {
     next(error);
   }

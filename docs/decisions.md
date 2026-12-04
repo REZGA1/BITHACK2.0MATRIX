@@ -72,32 +72,64 @@ voit jamais cet alias comme un secret.
 
 ## Emploi du temps publié
 
-Un étudiant ne lit que les séances `is_published = true` de son groupe. Le groupe est toujours relu
-depuis la session serveur. Les séances créées sont des brouillons ; le Chef ou le Doyen les publie.
-La publication et la modification d’une séance publiée génèrent des notifications in-app.
+Un étudiant ne lit que les séances `is_published = true` de son groupe et de ses dettes. Le groupe
+est toujours relu depuis la session serveur. Les séances créées sont des brouillons ; le Chef ou le
+Doyen les publie. Les changements autorisés d’une séance publiée passent par des actions explicites
+(`reschedule`, `absence`, `replacement`, `makeup`) qui notifient uniquement les étudiants concernés.
+Le sous-groupe TP et la parité A/B filtrent les séances visibles ; les brouillons restent invisibles.
 
-## Taux d’absence et justificatifs
+## Taux d’absence et justificatifs (RG-11 à RG-13)
 
-Le PDF ne définit pas le traitement mathématique des absences justifiées. La règle retenue reste
-cohérente avec le modèle existant, où `EXCUSED` est un statut distinct : le taux d’absence est
-`absences non justifiées / séances enregistrées`, calculé par module et globalement. Un justificatif
-`ACCEPTED` est exclu ; `PENDING` et `REJECTED` restent comptés. Le taux est recalculé après chaque
-décision N1. Cette règle est affichée dans l’interface et documentée ici pour ne pas être implicite.
+Le seuil officiel est un **nombre d’absences comptées** (`course.absence_threshold`, défaut 5). Les
+modules sont comptés par défaut (`count_absences`) et les CM sont exclus par défaut
+(`count_lectures = false`). Seules les absences non justifiées des modules et types de séance
+comptés alimentent le compteur. Une pré-alerte est émise au seuil exact ; une alerte étudiant + Chef
+est émise au-delà. Les marqueurs sont réarmés si un justificatif accepté fait redescendre le
+compteur. Le taux en pourcentage reste affiché, mais il n’est plus le seuil officiel.
 
-Aucun délai de soumission n’est imposé : le PDF de référence ne mentionne pas de règle de trois
-jours.
-
-Le seuil est porté par le module (`course.absence_threshold`, modifiable dans l’administration). Une
-alerte unique par étudiant/module est créée lorsque le taux dépasse le seuil, avec une notification
-pour l’étudiant et le Chef de département. Un justificatif accepté peut faire baisser le taux, mais
-l’alerte historique n’est pas supprimée.
+Un justificatif `ACCEPTED` est exclu du compteur ; `PENDING` et `REJECTED` restent comptés. Le dépôt
+est limité à **3 jours ouvrables** après la séance (week-ends exclus). Le motif saisi par l’étudiant
+est stocké séparément du motif de décision N1.
 
 ## Pointage QR
 
-Chaque session peut porter un jeton QR aléatoire valable deux minutes. Le QR ne contient que ce
-jeton. Au scan, le serveur déduit l’étudiant de la session authentifiée, vérifie l’expiration et
-l’appartenance au groupe, puis écrit `PRESENT` avec le mode `QR` et l’horodatage. Le navigateur
-utilise `@zxing/browser` pour la caméra ; un champ de saisie manuelle reste disponible en secours.
+Le QR est renouvelé toutes les 20 secondes côté serveur ; le client le régénère toutes les 15
+secondes. Le pointage ouvre au début de la séance et se ferme au plus tard 15 minutes après le
+début, ou lorsque l’enseignant ferme la feuille. Le serveur utilise son horloge et vérifie
+l’authentification, l’expiration, la séance publiée, le statut, l’inscription groupe/dette, le choix
+de séance de dette et l’unicité de présence. Un second scan est refusé (`ALREADY_RECORDED`). Si
+aucune présence n’est ouverte dans les 15 minutes, un balayage marque l’enseignant comme présumé
+absent et notifie les étudiants et le Chef. Le navigateur utilise `@zxing/browser` pour la caméra ;
+un champ de saisie manuelle reste disponible en secours.
+
+## Dettes académiques
+
+`student_debt` rattache un étudiant à un cours et à un groupe de dette sans changer son groupe
+d’origine. Les séances de dette sont ajoutées à son emploi du temps. En cas de chevauchement,
+`debt_session_choice` enregistre la séance choisie ; le scan QR refuse une séance de dette non
+choisie. Les feuilles de présence de l’enseignant incluent ces étudiants.
+
+## Notifications temps réel
+
+Les notifications sont persistées dans `app_notification` (source de vérité) puis diffusées par
+WebSocket authentifié avec la session Better Auth. Le client recharge l’historique REST après une
+reconnexion. Les fonctions serverless Vercel ne gardent pas de WebSocket : le client bascule sur un
+polling REST. Le canal e-mail est optionnel (`RESEND_API_KEY`, `EMAIL_FROM`) et respecte la
+préférence de l’utilisateur ; il n’est jamais activé par défaut sans configuration.
+
+## Décisions officielles (W4)
+
+La décision est modélisée (`exclusion_decision`) avec un PDF généré, un numéro et un code de
+vérification. L’étudiant ne voit que sa décision ; le téléchargement vérifie la propriété côté
+serveur. L’endpoint de vérification est public mais ne renvoie aucune donnée personnelle. Les écrans
+N1/N2 de proposition/confirmation restent hors périmètre Student.
+
+## Performance
+
+Le tableau de bord utilise une vue agrégée (`/api/student/overview`) et n’affiche plus le spinner
+avant le titre : le premier rendu utile est mesuré sous 1 s sur le build de production local. Les
+listes d’historique sont bornées, les routes sont découpées par `lazy`, et les index de présence et
+de notifications couvrent les requêtes étudiantes. La page QR (ZXing) n’est chargée qu’à la demande.
 
 ## Rôles et hiérarchie
 
@@ -120,12 +152,21 @@ peut pas les utiliser pour élargir son périmètre.
 
 ## Tests
 
-Playwright couvre les routes API critiques et un parcours navigateur par profil. Les tests API sont
-principalement en lecture ; le test de conflit échoue volontairement sans écrire de séance. Le test
-de présence ne modifie pas les statuts existants.
+Playwright couvre les routes API critiques, le flux de justificatif et le WebSocket, ainsi que des
+parcours navigateur (étudiant, dettes/examens/iCal, décision, enseignant, Chef). Le global setup
+exécute le seed local avant la suite (`E2E_NO_SEED=1` pour le désactiver).
 
-La base de test dédiée exigée par `AGENTS.md` reste à créer. En attendant, les tests doivent être
-lancés sur la base de développement seedée, avec des identifiants de démonstration stables.
+La base de test dédiée exigée par `AGENTS.md` reste à créer. En attendant, les tests utilisent la
+base de développement seedée, avec des identifiants de démonstration stables. Ne lancez pas la suite
+contre une base contenant de vraies données.
+
+## Photos de profil en lecture seule
+
+La photo de profil est une donnée d’identité gérée par l’administration, pas un réglage
+utilisateur. Le seed attribue à chaque persona un portrait web distinct et stable (Random User
+Generator). L’interface de profil n’expose aucun champ fichier ni bouton d’envoi. Côté serveur,
+`POST /api/profile/avatar` répond `403 AVATAR_READ_ONLY` et Better Auth protège le champ `image`
+contre les mises à jour génériques. Aucun autre endpoint n’écrit `user.image`.
 
 ## Internationalisation (FR / EN / AR)
 

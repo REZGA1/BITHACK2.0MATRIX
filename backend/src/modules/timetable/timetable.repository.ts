@@ -1,8 +1,13 @@
-import { and, asc, eq, gt, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../shared/db.js';
+import type { Semester, SessionStatus, SessionType, WeekParity } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup } from '../departments/departments.schema.js';
 import { classSession, course, room } from './timetable.schema.js';
+
+const replacementTeacher = alias(user, 'replacement_teacher');
+const originalSession = alias(classSession, 'original_session');
 
 const sessionSelection = {
   id: classSession.id,
@@ -11,7 +16,10 @@ const sessionSelection = {
   courseName: course.name,
   departmentId: course.departmentId,
   teacherId: classSession.teacherId,
-  teacherName: user.name,
+  teacherName: sql<string>`coalesce(${replacementTeacher.name}, ${user.name})`,
+  originalTeacherName: user.name,
+  replacementTeacherId: classSession.replacementTeacherId,
+  replacementTeacherName: replacementTeacher.name,
   groupId: classSession.groupId,
   groupName: academicGroup.name,
   roomId: classSession.roomId,
@@ -22,6 +30,13 @@ const sessionSelection = {
   semester: classSession.semester,
   status: classSession.status,
   isPublished: classSession.isPublished,
+  weekParity: classSession.weekParity,
+  subgroup: classSession.subgroup,
+  originalSessionId: classSession.originalSessionId,
+  originalSessionStartsAt: originalSession.startsAt,
+  attendanceOpenedAt: classSession.attendanceOpenedAt,
+  attendanceClosedAt: classSession.attendanceClosedAt,
+  teacherAbsencePresumedAt: classSession.teacherAbsencePresumedAt,
 };
 
 export type TimetableSession = {
@@ -32,16 +47,26 @@ export type TimetableSession = {
   departmentId: string;
   teacherId: string;
   teacherName: string;
+  originalTeacherName: string;
+  replacementTeacherId: string | null;
+  replacementTeacherName: string | null;
   groupId: string;
   groupName: string;
   roomId: string;
   roomName: string;
   startsAt: Date;
   endsAt: Date;
-  sessionType: 'LECTURE' | 'TUTORIAL' | 'PRACTICAL';
-  semester: 'S1' | 'S2';
-  status: 'SCHEDULED' | 'CANCELLED';
+  sessionType: SessionType;
+  semester: Semester;
+  status: SessionStatus;
   isPublished: boolean;
+  weekParity: WeekParity;
+  subgroup: string | null;
+  originalSessionId: string | null;
+  originalSessionStartsAt: Date | null;
+  attendanceOpenedAt: Date | null;
+  attendanceClosedAt: Date | null;
+  teacherAbsencePresumedAt: Date | null;
 };
 
 export type SessionFilters = {
@@ -52,7 +77,7 @@ export type SessionFilters = {
   teacherId?: string;
   roomId?: string;
   courseId?: string;
-  semester?: 'S1' | 'S2';
+  semester?: Semester;
   publishedOnly?: boolean;
 };
 
@@ -62,6 +87,7 @@ export type SessionOverlapInput = {
   groupId: string;
   startsAt: Date;
   endsAt: Date;
+  replacementTeacherId?: string | null;
 };
 
 function sessionQuery() {
@@ -70,6 +96,8 @@ function sessionQuery() {
     .from(classSession)
     .innerJoin(course, eq(classSession.courseId, course.id))
     .innerJoin(user, eq(classSession.teacherId, user.id))
+    .leftJoin(replacementTeacher, eq(classSession.replacementTeacherId, replacementTeacher.id))
+    .leftJoin(originalSession, eq(classSession.originalSessionId, originalSession.id))
     .innerJoin(academicGroup, eq(classSession.groupId, academicGroup.id))
     .innerJoin(room, eq(classSession.roomId, room.id));
 }
@@ -90,7 +118,12 @@ export async function listSessions(filters: SessionFilters): Promise<TimetableSe
     conditions.push(eq(classSession.groupId, filters.groupId));
   }
   if (filters.teacherId) {
-    conditions.push(eq(classSession.teacherId, filters.teacherId));
+    conditions.push(
+      or(
+        eq(classSession.teacherId, filters.teacherId),
+        eq(classSession.replacementTeacherId, filters.teacherId),
+      ) as SQL,
+    );
   }
   if (filters.roomId) {
     conditions.push(eq(classSession.roomId, filters.roomId));
@@ -112,6 +145,52 @@ export async function listSessions(filters: SessionFilters): Promise<TimetableSe
   return rows;
 }
 
+// Student scope: the home group plus every active academic-debt registration.
+// The student id always comes from the authenticated session, never the client.
+export async function listStudentSessions(input: {
+  studentId: string;
+  groupId: string;
+  from?: Date;
+  to?: Date;
+  semester?: Semester;
+  subgroup?: string | null;
+}): Promise<TimetableSession[]> {
+  const conditions: SQL[] = [
+    eq(classSession.isPublished, true),
+    or(
+      eq(classSession.groupId, input.groupId),
+      sql`exists (
+        select 1 from student_debt
+        where student_debt.student_id = ${input.studentId}
+          and student_debt.course_id = ${classSession.courseId}
+          and student_debt.group_id = ${classSession.groupId}
+          and student_debt.status = 'ACTIVE'
+      )`,
+    ) as SQL,
+  ];
+
+  if (input.from) {
+    conditions.push(gt(classSession.endsAt, input.from));
+  }
+  if (input.to) {
+    conditions.push(lt(classSession.startsAt, input.to));
+  }
+  if (input.semester) {
+    conditions.push(eq(classSession.semester, input.semester));
+  }
+  // A session with a TP sub-group is only visible to students of that
+  // sub-group. Students without a sub-group only see general sessions.
+  conditions.push(
+    input.subgroup
+      ? (or(isNull(classSession.subgroup), eq(classSession.subgroup, input.subgroup)) as SQL)
+      : isNull(classSession.subgroup),
+  );
+
+  return sessionQuery()
+    .where(and(...conditions))
+    .orderBy(asc(classSession.startsAt));
+}
+
 export async function findSessionById(id: string): Promise<TimetableSession | undefined> {
   const rows = await sessionQuery().where(eq(classSession.id, id)).limit(1);
   return rows[0];
@@ -121,12 +200,17 @@ export async function findConflictingSessions(
   input: SessionOverlapInput,
   excludeSessionId?: string,
 ): Promise<TimetableSession[]> {
+  const teacherIds = [input.teacherId, input.replacementTeacherId].filter(
+    (value): value is string => Boolean(value),
+  );
+
   const conditions: SQL[] = [
     eq(classSession.status, 'SCHEDULED'),
     lt(classSession.startsAt, input.endsAt),
     gt(classSession.endsAt, input.startsAt),
     or(
-      eq(classSession.teacherId, input.teacherId),
+      inArray(classSession.teacherId, teacherIds),
+      inArray(classSession.replacementTeacherId, teacherIds),
       eq(classSession.roomId, input.roomId),
       eq(classSession.groupId, input.groupId),
     ) as SQL,
@@ -148,8 +232,13 @@ export async function createSessionRecord(input: {
   roomId: string;
   startsAt: Date;
   endsAt: Date;
-  sessionType: 'LECTURE' | 'TUTORIAL' | 'PRACTICAL';
-  semester: 'S1' | 'S2';
+  sessionType: SessionType;
+  semester: Semester;
+  weekParity?: WeekParity;
+  subgroup?: string | null;
+  isPublished?: boolean;
+  originalSessionId?: string | null;
+  status?: SessionStatus;
 }): Promise<string> {
   const rows = await db.insert(classSession).values(input).returning({ id: classSession.id });
   const created = rows[0];
@@ -164,16 +253,23 @@ export async function updateSessionRecord(
   patch: Partial<{
     courseId: string;
     teacherId: string;
+    replacementTeacherId: string | null;
     groupId: string;
     roomId: string;
     startsAt: Date;
     endsAt: Date;
-    status: 'SCHEDULED' | 'CANCELLED';
-    sessionType: 'LECTURE' | 'TUTORIAL' | 'PRACTICAL';
-    semester: 'S1' | 'S2';
+    status: SessionStatus;
+    sessionType: SessionType;
+    semester: Semester;
     isPublished: boolean;
+    weekParity: WeekParity;
+    subgroup: string | null;
+    originalSessionId: string | null;
     qrToken: string | null;
     qrExpiresAt: Date | null;
+    attendanceOpenedAt: Date | null;
+    attendanceClosedAt: Date | null;
+    teacherAbsencePresumedAt: Date | null;
   }>,
 ): Promise<void> {
   await db
@@ -188,12 +284,17 @@ export async function findSessionQrRecord(id: string) {
       id: classSession.id,
       groupId: classSession.groupId,
       teacherId: classSession.teacherId,
+      replacementTeacherId: classSession.replacementTeacherId,
       courseId: classSession.courseId,
       startsAt: classSession.startsAt,
       endsAt: classSession.endsAt,
       status: classSession.status,
+      isPublished: classSession.isPublished,
       qrToken: classSession.qrToken,
       qrExpiresAt: classSession.qrExpiresAt,
+      attendanceOpenedAt: classSession.attendanceOpenedAt,
+      attendanceClosedAt: classSession.attendanceClosedAt,
+      teacherAbsencePresumedAt: classSession.teacherAbsencePresumedAt,
     })
     .from(classSession)
     .where(eq(classSession.id, id))
@@ -207,12 +308,17 @@ export async function findSessionByQrToken(token: string) {
       id: classSession.id,
       groupId: classSession.groupId,
       teacherId: classSession.teacherId,
+      replacementTeacherId: classSession.replacementTeacherId,
       courseId: classSession.courseId,
       startsAt: classSession.startsAt,
       endsAt: classSession.endsAt,
       status: classSession.status,
+      isPublished: classSession.isPublished,
       qrToken: classSession.qrToken,
       qrExpiresAt: classSession.qrExpiresAt,
+      attendanceOpenedAt: classSession.attendanceOpenedAt,
+      attendanceClosedAt: classSession.attendanceClosedAt,
+      teacherAbsencePresumedAt: classSession.teacherAbsencePresumedAt,
     })
     .from(classSession)
     .where(eq(classSession.qrToken, token))
@@ -221,15 +327,13 @@ export async function findSessionByQrToken(token: string) {
 }
 
 // Enrolled modules are derived from the published sessions of the student's
-// group. These are exactly the modules the student can access resources for.
+// group. Debt modules are added by the materials service.
 export async function listEnrolledCourseIds(
   groupId: string,
-  semester?: 'S1' | 'S2',
+  semester?: Semester,
 ): Promise<string[]> {
   const conditions: SQL[] = [
     eq(classSession.groupId, groupId),
-    // Only published, non-cancelled sessions define the modules a student is
-    // enrolled in and can therefore access resources for.
     eq(classSession.isPublished, true),
     ne(classSession.status, 'CANCELLED'),
   ];
@@ -284,12 +388,15 @@ export async function findCourseById(id: string) {
   return rows[0];
 }
 
-export async function updateCourseRecord(id: string, absenceThreshold: number) {
-  const rows = await db
-    .update(course)
-    .set({ absenceThreshold })
-    .where(eq(course.id, id))
-    .returning();
+export async function updateCourseRecord(
+  id: string,
+  patch: {
+    absenceThreshold?: number;
+    countAbsences?: boolean;
+    countLectures?: boolean;
+  },
+) {
+  const rows = await db.update(course).set(patch).where(eq(course.id, id)).returning();
   return rows[0];
 }
 
@@ -299,8 +406,36 @@ export async function createCourseRecord(input: {
   level?: string;
   teachingHours?: number;
   absenceThreshold?: number;
+  countAbsences?: boolean;
+  countLectures?: boolean;
   departmentId: string;
 }) {
   const rows = await db.insert(course).values(input).returning();
   return rows[0];
+}
+
+// Sessions that started at least 15 minutes ago and never opened attendance
+// are candidates for the "teacher presumed absent" rule.
+export async function listSessionsAwaitingTeacherPresence(now: Date) {
+  const cutoff = new Date(now.getTime() - 15 * 60 * 1000);
+  return db
+    .select({
+      id: classSession.id,
+      courseId: classSession.courseId,
+      groupId: classSession.groupId,
+      teacherId: classSession.teacherId,
+      replacementTeacherId: classSession.replacementTeacherId,
+      startsAt: classSession.startsAt,
+    })
+    .from(classSession)
+    .where(
+      and(
+        eq(classSession.status, 'SCHEDULED'),
+        eq(classSession.isPublished, true),
+        lt(classSession.startsAt, cutoff),
+        isNull(classSession.attendanceOpenedAt),
+        isNull(classSession.teacherAbsencePresumedAt),
+      ),
+    )
+    .limit(100);
 }

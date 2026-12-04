@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { SEMESTERS, SESSION_STATUSES, SESSION_TYPES } from '../auth/auth.constants.js';
+import {
+  SEMESTERS,
+  SESSION_STATUSES,
+  SESSION_TYPES,
+  WEEK_PARITIES,
+} from '../auth/auth.constants.js';
 
 const idField = z.string().trim().min(1, 'This field is required');
 const nameField = z
@@ -26,12 +31,18 @@ export const createCourseSchema = z.object({
   level: z.string().trim().max(40).optional(),
   teachingHours: z.coerce.number().int().positive().max(1000).optional(),
   absenceThreshold: z.coerce.number().int().min(0).max(100).optional(),
+  countAbsences: z.boolean().optional(),
+  countLectures: z.boolean().optional(),
   departmentId: idField,
 });
 
-export const updateCourseSchema = z.object({
-  absenceThreshold: z.coerce.number().int().min(0).max(100),
-});
+export const updateCourseSchema = z
+  .object({
+    absenceThreshold: z.coerce.number().int().min(0).max(100).optional(),
+    countAbsences: z.boolean().optional(),
+    countLectures: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
 
 export const createSessionSchema = z
   .object({
@@ -43,6 +54,8 @@ export const createSessionSchema = z
     endsAt: dateTimeField,
     sessionType: z.enum(SESSION_TYPES).optional(),
     semester: z.enum(SEMESTERS).optional(),
+    weekParity: z.enum(WEEK_PARITIES).optional(),
+    subgroup: z.string().trim().max(20).nullish(),
   })
   .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
     message: 'The end time must be after the start time',
@@ -60,8 +73,42 @@ export const updateSessionSchema = z
     status: z.enum(SESSION_STATUSES).optional(),
     sessionType: z.enum(SESSION_TYPES).optional(),
     semester: z.enum(SEMESTERS).optional(),
+    weekParity: z.enum(WEEK_PARITIES).optional(),
+    subgroup: z.string().trim().max(20).nullish(),
   })
   .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
+
+export const cancelSessionSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const assignReplacementSchema = z.object({
+  teacherId: idField,
+});
+
+export const rescheduleSessionSchema = z
+  .object({
+    startsAt: dateTimeField,
+    endsAt: dateTimeField,
+    roomId: idField.optional(),
+    teacherId: idField.optional(),
+  })
+  .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
+    message: 'The end time must be after the start time',
+    path: ['endsAt'],
+  });
+
+export const createMakeupSchema = z
+  .object({
+    startsAt: dateTimeField,
+    endsAt: dateTimeField,
+    teacherId: idField.optional(),
+    roomId: idField.optional(),
+  })
+  .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
+    message: 'The end time must be after the start time',
+    path: ['endsAt'],
+  });
 
 export const listTimetableQuerySchema = z.object({
   from: dateTimeField.optional(),
@@ -78,4 +125,6 @@ export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;
 export type UpdateSessionInput = z.infer<typeof updateSessionSchema>;
+export type CreateMakeupInput = z.infer<typeof createMakeupSchema>;
+export type RescheduleSessionInput = z.infer<typeof rescheduleSessionSchema>;
 export type ListTimetableQuery = z.infer<typeof listTimetableQuerySchema>;

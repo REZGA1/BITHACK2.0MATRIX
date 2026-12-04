@@ -5,6 +5,7 @@ import {
   getMyAbsenceRateHandler,
   getMyAttendanceHandler,
   getStatsHandler,
+  postCloseAttendance,
   postQrScan,
   postQrToken,
   putAttendanceSheet,
@@ -18,5 +19,6 @@ attendanceRouter.get('/attendance/absence-rate', requireSession, getMyAbsenceRat
 attendanceRouter.post('/attendance/qr/scan', requireSession, postQrScan);
 
 attendanceRouter.post('/sessions/:id/attendance/qr', requireSession, postQrToken);
+attendanceRouter.post('/sessions/:id/attendance/close', requireSession, postCloseAttendance);
 attendanceRouter.get('/sessions/:id/attendance', requireSession, getAttendanceSheet);
 attendanceRouter.put('/sessions/:id/attendance', requireSession, putAttendanceSheet);

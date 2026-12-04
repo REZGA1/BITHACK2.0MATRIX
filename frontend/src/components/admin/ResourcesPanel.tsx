@@ -22,7 +22,9 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
   const [courseName, setCourseName] = useState('');
   const [courseLevel, setCourseLevel] = useState('');
   const [courseHours, setCourseHours] = useState('');
-  const [courseThreshold, setCourseThreshold] = useState('20');
+  const [courseThreshold, setCourseThreshold] = useState('5');
+  const [courseCountAbsences, setCourseCountAbsences] = useState(true);
+  const [courseCountLectures, setCourseCountLectures] = useState(false);
   const [courseDepartmentId, setCourseDepartmentId] = useState(
     isDoyen ? '' : (actor.departmentId ?? ''),
   );
@@ -73,6 +75,8 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           level: courseLevel || undefined,
           teachingHours: courseHours ? Number(courseHours) : undefined,
           absenceThreshold: Number(courseThreshold),
+          countAbsences: courseCountAbsences,
+          countLectures: courseCountLectures,
           departmentId: isDoyen ? courseDepartmentId : (actor.departmentId ?? ''),
         },
       });
@@ -80,7 +84,9 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
       setCourseName('');
       setCourseLevel('');
       setCourseHours('');
-      setCourseThreshold('20');
+      setCourseThreshold('5');
+      setCourseCountAbsences(true);
+      setCourseCountLectures(false);
       await load();
     } catch (createError) {
       setError(
@@ -136,6 +142,25 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
         const next = { ...current };
         delete next[courseEntry.id];
         return next;
+      });
+      await load();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : t('resourcesPanel.createError'));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  async function saveCourseFlags(
+    courseEntry: Course,
+    patch: { countAbsences?: boolean; countLectures?: boolean },
+  ) {
+    setSavingId(courseEntry.id);
+    setError(null);
+    try {
+      await apiRequest(`/api/courses/${courseEntry.id}`, {
+        method: 'PATCH',
+        data: patch,
       });
       await load();
     } catch (saveError) {
@@ -228,6 +253,24 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
               />
             </div>
           </div>
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={courseCountAbsences}
+                onChange={(event) => setCourseCountAbsences(event.target.checked)}
+              />
+              {t('resourcesPanel.countAbsences')}
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={courseCountLectures}
+                onChange={(event) => setCourseCountLectures(event.target.checked)}
+              />
+              {t('resourcesPanel.countLectures')}
+            </label>
+          </div>
           {isDoyen ? (
             <div className="space-y-1">
               <Label htmlFor="course-department">{t('common.department')}</Label>
@@ -257,6 +300,24 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
                   {entry.level ? ` · ${entry.level}` : ''}
                   {` · ${t('resourcesPanel.thresholdLine', { value: entry.absenceThreshold })}`}
                 </p>
+                <label className="flex items-center gap-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={entry.countAbsences}
+                    onChange={() => saveCourseFlags(entry, { countAbsences: !entry.countAbsences })}
+                    disabled={savingId === entry.id}
+                  />
+                  {t('resourcesPanel.countAbsencesShort')}
+                </label>
+                <label className="flex items-center gap-1 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={entry.countLectures}
+                    onChange={() => saveCourseFlags(entry, { countLectures: !entry.countLectures })}
+                    disabled={savingId === entry.id}
+                  />
+                  {t('resourcesPanel.countLecturesShort')}
+                </label>
                 <input
                   type="number"
                   min={0}

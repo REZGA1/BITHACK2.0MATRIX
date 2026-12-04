@@ -1,11 +1,13 @@
-import { Bell, CheckCheck, Loader2 } from 'lucide-react';
+import { Bell, CheckCheck, ExternalLink, Loader2, Mail } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
-import type { AppNotification } from '@/lib/types';
+import type { AppNotification, NotificationPreferences } from '@/lib/types';
+import { notificationLink } from '@/lib/use-notification-socket';
 
 type NotificationsResponse = {
   notifications: AppNotification[];
@@ -14,16 +16,25 @@ type NotificationsResponse = {
 
 export default function NotificationsPage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [data, setData] = useState<NotificationsResponse | null>(null);
+  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [preferenceMessage, setPreferenceMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      setData(await apiRequest<NotificationsResponse>('/api/notifications/me'));
+      const [notifications, prefs] = await Promise.all([
+        apiRequest<NotificationsResponse>('/api/notifications/me'),
+        apiRequest<NotificationPreferences>('/api/notifications/preferences'),
+      ]);
+      setData(notifications);
+      setPreferences(prefs);
+      window.dispatchEvent(new CustomEvent('app:unread', { detail: notifications.unread }));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : t('notifications.loadError'));
     } finally {
@@ -33,19 +44,84 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     void load();
+    function onNotification(event: Event) {
+      const notification = (event as CustomEvent<AppNotification>).detail;
+      setData((current) =>
+        current
+          ? {
+              unread: current.unread + 1,
+              notifications: [
+                notification,
+                ...current.notifications.filter((entry) => entry.id !== notification.id),
+              ],
+            }
+          : current,
+      );
+    }
+    window.addEventListener('app:notification', onNotification);
+    window.addEventListener('app:notifications-refresh', load);
+    return () => {
+      window.removeEventListener('app:notification', onNotification);
+      window.removeEventListener('app:notifications-refresh', load);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function markRead(id: string) {
     await apiRequest<void>(`/api/notifications/${id}/read`, { method: 'POST' });
-    await load();
+    setData((current) => {
+      if (!current) {
+        return current;
+      }
+      const unread = Math.max(0, current.unread - 1);
+      window.dispatchEvent(new CustomEvent('app:unread', { detail: unread }));
+      return {
+        unread,
+        notifications: current.notifications.map((entry) =>
+          entry.id === id ? { ...entry, readAt: new Date().toISOString() } : entry,
+        ),
+      };
+    });
   }
 
   async function markAllRead() {
     setBusy(true);
     try {
       await apiRequest<void>('/api/notifications/read-all', { method: 'POST' });
-      await load();
+      window.dispatchEvent(new CustomEvent('app:unread', { detail: 0 }));
+      setData((current) =>
+        current
+          ? {
+              unread: 0,
+              notifications: current.notifications.map((entry) => ({
+                ...entry,
+                readAt: entry.readAt ?? new Date().toISOString(),
+              })),
+            }
+          : current,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleEmail() {
+    if (!preferences) {
+      return;
+    }
+    setBusy(true);
+    setPreferenceMessage(null);
+    try {
+      const updated = await apiRequest<NotificationPreferences>('/api/notifications/preferences', {
+        method: 'PUT',
+        data: { emailEnabled: !preferences.emailEnabled },
+      });
+      setPreferences(updated);
+      setPreferenceMessage(t('notifications.preferencesSaved'));
+    } catch (toggleError) {
+      setError(
+        toggleError instanceof Error ? toggleError.message : t('notifications.preferencesError'),
+      );
     } finally {
       setBusy(false);
     }
@@ -74,6 +150,38 @@ export default function NotificationsPage() {
         </div>
       ) : null}
 
+      {preferences ? (
+        <section className="space-y-3 rounded-lg border bg-card p-4">
+          <h3 className="flex items-center gap-2 font-semibold">
+            <Mail size={17} /> {t('notifications.preferences')}
+          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div>
+              <p className="font-medium">{t('notifications.email')}</p>
+              <p className="text-xs text-muted-foreground">
+                {preferences.emailConfigured
+                  ? t('notifications.emailConfigured')
+                  : t('notifications.emailNotConfigured')}
+              </p>
+              <p className="text-xs text-muted-foreground">{t('notifications.inAppAlways')}</p>
+            </div>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={preferences.emailEnabled}
+                onChange={toggleEmail}
+                disabled={busy || !preferences.emailConfigured}
+                className="h-4 w-4"
+              />
+              <span>{t('common.save')}</span>
+            </label>
+          </div>
+          {preferenceMessage ? (
+            <p className="text-xs text-emerald-700">{preferenceMessage}</p>
+          ) : null}
+        </section>
+      ) : null}
+
       {loading ? (
         <div className="flex justify-center py-16">
           <Loader2
@@ -87,6 +195,7 @@ export default function NotificationsPage() {
             const titleKey = `notification.${notification.type}` as TranslationKey;
             const translatedTitle = t(titleKey);
             const title = translatedTitle === titleKey ? notification.title : translatedTitle;
+            const link = notificationLink(notification);
             return (
               <article
                 key={notification.id}
@@ -105,16 +214,21 @@ export default function NotificationsPage() {
                       </p>
                     </div>
                   </div>
-                  {!notification.readAt ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => markRead(notification.id)}
-                    >
-                      {t('notifications.markRead')}
+                  <div className="flex flex-wrap gap-1">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => navigate(link)}>
+                      <ExternalLink /> {t('notifications.open')}
                     </Button>
-                  ) : null}
+                    {!notification.readAt ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => markRead(notification.id)}
+                      >
+                        {t('notifications.markRead')}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               </article>
             );

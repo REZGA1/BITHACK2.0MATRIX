@@ -12,6 +12,10 @@ export type SessionType = 'LECTURE' | 'TUTORIAL' | 'PRACTICAL';
 
 export type Semester = 'S1' | 'S2';
 
+export type WeekParity = 'ALL' | 'A' | 'B';
+
+export type CalendarEntryType = 'HOLIDAY' | 'VACATION' | 'RAMADAN';
+
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 
 export type AttendanceMode = 'MANUAL' | 'QR';
@@ -23,10 +27,20 @@ export type ResourceCategory = 'COURSE' | 'TUTORIAL' | 'PRACTICAL' | 'EXAM' | 'B
 export type NotificationType =
   | 'TIMETABLE_PUBLISHED'
   | 'TIMETABLE_CHANGED'
+  | 'SESSION_CANCELLED'
+  | 'TEACHER_ABSENCE'
+  | 'REPLACEMENT_ASSIGNED'
+  | 'MAKEUP_SESSION'
+  | 'EXAM_SCHEDULE_PUBLISHED'
+  | 'EXAM_SCHEDULE_CHANGED'
+  | 'DEBT_OVERLAP_WARNING'
   | 'JUSTIFICATION_SUBMITTED'
   | 'JUSTIFICATION_ACCEPTED'
   | 'JUSTIFICATION_REJECTED'
-  | 'ABSENCE_THRESHOLD';
+  | 'ABSENCE_THRESHOLD_WARNING'
+  | 'ABSENCE_THRESHOLD_EXCEEDED'
+  | 'ABSENCE_THRESHOLD'
+  | 'EXCLUSION_DECISION';
 
 export const ROLE_LABELS: Record<Role, string> = {
   DOYEN: 'Doyen',
@@ -91,6 +105,7 @@ export type AcademicGroup = {
 export type Department = {
   id: string;
   name: string;
+  faculty: string | null;
   chefId: string | null;
   chefName: string | null;
   groups: AcademicGroup[];
@@ -108,8 +123,10 @@ export type AppUser = {
   status: UserStatus;
   departmentId: string | null;
   departmentName: string | null;
+  faculty: string | null;
   groupId: string | null;
   groupName: string | null;
+  subgroup: string | null;
   specialization: string | null;
   level: string | null;
   section: string | null;
@@ -134,6 +151,8 @@ export type Course = {
   level: string | null;
   teachingHours: number | null;
   absenceThreshold: number;
+  countAbsences: boolean;
+  countLectures: boolean;
   departmentId: string;
 };
 
@@ -145,6 +164,9 @@ export type TimetableSession = {
   departmentId: string;
   teacherId: string;
   teacherName: string;
+  originalTeacherName: string;
+  replacementTeacherId: string | null;
+  replacementTeacherName: string | null;
   groupId: string;
   groupName: string;
   roomId: string;
@@ -155,6 +177,32 @@ export type TimetableSession = {
   semester: Semester;
   status: SessionStatus;
   isPublished: boolean;
+  weekParity: WeekParity;
+  subgroup: string | null;
+  originalSessionId: string | null;
+  originalSessionStartsAt: string | null;
+  attendanceOpenedAt: string | null;
+  attendanceClosedAt: string | null;
+  teacherAbsencePresumedAt: string | null;
+  isDebt: boolean;
+  debtId: string | null;
+  debtGroupName: string | null;
+  requiresChoice: boolean;
+  selected: boolean;
+};
+
+export type CalendarEntry = {
+  id: string;
+  name: string;
+  type: CalendarEntryType;
+  startsAt: string;
+  endsAt: string;
+  departmentId: string | null;
+};
+
+export type TimetableResponse = {
+  sessions: TimetableSession[];
+  calendar: CalendarEntry[];
 };
 
 export type GroupStudent = {
@@ -180,6 +228,7 @@ export type SessionSheet = {
   session: TimetableSession;
   students: GroupStudent[];
   records: AttendanceRecord[];
+  attendanceDeadline: string;
 };
 
 export type AttendanceSummary = {
@@ -203,9 +252,13 @@ export type StudentAttendanceHistory = {
   startsAt: string;
   status: AttendanceStatus;
   mode: AttendanceMode;
+  endsAt: string;
+  counted: boolean;
+  justificationId: string | null;
   justificationStatus: JustificationStatus | null;
   justificationReason: string | null;
   justificationSubmittedAt: string | null;
+  justificationDeadline: string;
 };
 
 export type ModuleAbsenceRate = {
@@ -213,9 +266,13 @@ export type ModuleAbsenceRate = {
   courseCode: string;
   courseName: string;
   threshold: number;
+  countAbsences: boolean;
+  countLectures: boolean;
   total: number;
+  countedTotal: number;
   absent: number;
   justified: number;
+  countedAbsences: number;
   rate: number;
 };
 
@@ -223,7 +280,17 @@ export type OverallAbsenceRate = {
   total: number;
   absent: number;
   justified: number;
+  rawTotal: number;
+  rawAbsent: number;
   rate: number;
+};
+
+export type AbsenceAlert = {
+  id: string;
+  courseId: string;
+  level: 'WARNING' | 'EXCEEDED';
+  threshold: number;
+  triggeredAt: string;
 };
 
 export type MyAttendance = {
@@ -232,6 +299,7 @@ export type MyAttendance = {
   absences: StudentAttendanceHistory[];
   absenceRates: ModuleAbsenceRate[];
   overallAbsenceRate: OverallAbsenceRate;
+  alerts: AbsenceAlert[];
 };
 
 export type AttendanceStat = {
@@ -332,10 +400,87 @@ export type Justification = {
   contentType: string;
   size: number;
   status: JustificationStatus;
+  studentReason: string | null;
   reason: string | null;
   submittedAt: string;
   reviewedAt: string | null;
   reviewedByName: string | null;
+};
+
+export type ExamRoomInfo = {
+  roomId: string;
+  roomName: string;
+  building: string | null;
+  section: string | null;
+  subgroup: string | null;
+};
+
+export type Exam = {
+  id: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  groupId: string;
+  groupName: string;
+  groupSection: string | null;
+  startsAt: string;
+  endsAt: string;
+  semester: Semester;
+  status: SessionStatus;
+  notes: string | null;
+  isDebt: boolean;
+  roomId: string | null;
+  roomName: string | null;
+  roomBuilding: string | null;
+  rooms: ExamRoomInfo[];
+};
+
+export type DebtSession = TimetableSession & {
+  selected: boolean;
+  requiresChoice: boolean;
+  overlaps: {
+    sessionId: string;
+    courseCode: string;
+    startsAt: string;
+    endsAt: string;
+  }[];
+};
+
+export type Debt = {
+  id: string;
+  studentId: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  groupId: string;
+  groupName: string;
+  groupLevel: string | null;
+  groupSection: string | null;
+  semester: Semester;
+  status: 'ACTIVE' | 'CLOSED';
+  createdAt: string;
+  sessions: DebtSession[];
+  hasConflict: boolean;
+};
+
+export type ExclusionDecision = {
+  id: string;
+  status: 'PROPOSED' | 'CONFIRMED' | 'REJECTED';
+  reason: string | null;
+  decisionNumber: string;
+  verificationCode: string;
+  issuedAt: string | null;
+  createdAt: string;
+  canDownload: boolean;
+  fileName: string;
+};
+
+export type StudentJustification = Justification & { deadline: string };
+
+export type NotificationPreferences = {
+  emailEnabled: boolean;
+  emailConfigured: boolean;
+  inAppEnabled: boolean;
 };
 
 export function isAdminRole(role: Role | string): boolean {

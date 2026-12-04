@@ -7,6 +7,9 @@ export const department = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     name: text('name').notNull(),
+    // Faculty the department belongs to. Kept as free text because the brief
+    // only requires the Student to be attached to a faculty.
+    faculty: text('faculty'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()

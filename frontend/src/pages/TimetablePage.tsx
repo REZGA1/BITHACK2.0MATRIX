@@ -1,12 +1,13 @@
-import { ChevronLeft, ChevronRight, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { RoleBadge } from '@/components/UserBadges';
 import SessionForm from '@/components/timetable/SessionForm';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
-import { apiRequest } from '@/lib/api';
+import { apiDownload, apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
 import {
   addDays,
@@ -20,13 +21,14 @@ import {
 import {
   isAdminRole,
   type AppUser,
+  type CalendarEntry,
   type Course,
   type Department,
   type Room,
   type TimetableSession,
 } from '@/lib/types';
 
-type ViewMode = 'week' | 'semester';
+type ViewMode = 'day' | 'week' | 'semester';
 
 function semesterRange(now: Date = new Date()): { from: Date; to: Date } {
   const year = now.getFullYear();
@@ -45,8 +47,10 @@ export default function TimetablePage() {
   const { t } = useI18n();
   const admin = isAdminRole(me.role);
   const [weekStart, setWeekStart] = useState(() => startOfWeek());
+  const [dayDate, setDayDate] = useState(() => new Date());
   const [view, setView] = useState<ViewMode>('week');
   const [sessions, setSessions] = useState<TimetableSession[]>([]);
+  const [calendar, setCalendar] = useState<CalendarEntry[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -67,7 +71,11 @@ export default function TimetablePage() {
       setError(null);
       try {
         const range =
-          view === 'week' ? { from: weekStart, to: addDays(weekStart, 7) } : semesterRange();
+          view === 'day'
+            ? { from: dayDate, to: addDays(dayDate, 1) }
+            : view === 'week'
+              ? { from: weekStart, to: addDays(weekStart, 7) }
+              : semesterRange();
         const params = new URLSearchParams({
           from: range.from.toISOString(),
           to: range.to.toISOString(),
@@ -79,11 +87,13 @@ export default function TimetablePage() {
           params.set('teacherId', teacherId);
         }
 
-        const result = await apiRequest<{ sessions: TimetableSession[] }>(
-          `/api/timetable?${params.toString()}`,
-        );
+        const result = await apiRequest<{
+          sessions: TimetableSession[];
+          calendar?: CalendarEntry[];
+        }>(`/api/timetable?${params.toString()}`);
         if (!cancelled) {
           setSessions(result.sessions);
+          setCalendar(result.calendar ?? []);
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -101,7 +111,7 @@ export default function TimetablePage() {
     return () => {
       cancelled = true;
     };
-  }, [weekStart, view, groupId, teacherId, admin, refreshKey, t]);
+  }, [weekStart, dayDate, view, groupId, teacherId, admin, refreshKey, t]);
 
   useEffect(() => {
     if (!admin) {
@@ -161,6 +171,23 @@ export default function TimetablePage() {
     refresh();
   }
 
+  async function handleIcalExport() {
+    setError(null);
+    try {
+      const blob = await apiDownload('/api/timetable/ical');
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'emploi-du-temps.ics';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (exportError) {
+      setError(exportError instanceof Error ? exportError.message : t('common.error'));
+    }
+  }
+
   async function handlePublish(session: TimetableSession) {
     setError(null);
     try {
@@ -214,6 +241,16 @@ export default function TimetablePage() {
           <div className="inline-flex rounded-md border p-0.5">
             <button
               type="button"
+              onClick={() => setView('day')}
+              aria-pressed={view === 'day'}
+              className={`rounded px-3 py-1 text-sm font-medium ${
+                view === 'day' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              {t('timetable.day')}
+            </button>
+            <button
+              type="button"
               onClick={() => setView('week')}
               aria-pressed={view === 'week'}
               className={`rounded px-3 py-1 text-sm font-medium ${
@@ -233,6 +270,34 @@ export default function TimetablePage() {
               {t('timetable.semester')}
             </button>
           </div>
+          {view === 'day' ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDayDate(addDays(dayDate, -1))}
+              >
+                <ChevronLeft className="rtl-flip" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDayDate(new Date())}
+              >
+                {formatDate(dayDate)}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDayDate(addDays(dayDate, 1))}
+              >
+                <ChevronRight className="rtl-flip" />
+              </Button>
+            </>
+          ) : null}
           {view === 'week' ? (
             <>
               <Button
@@ -261,6 +326,11 @@ export default function TimetablePage() {
               </Button>
             </>
           ) : null}
+          {me.role === 'STUDENT' ? (
+            <Button type="button" variant="outline" size="sm" onClick={handleIcalExport}>
+              <Download /> {t('timetable.exportIcal')}
+            </Button>
+          ) : null}
           {admin ? (
             <Button type="button" size="sm" onClick={() => setShowForm((value) => !value)}>
               <Plus /> {t('timetable.newSession')}
@@ -271,9 +341,11 @@ export default function TimetablePage() {
 
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span className="font-medium text-foreground">
-          {view === 'week'
-            ? `${formatShortDate(weekStart)} — ${formatShortDate(addDays(weekStart, 6))}`
-            : t('timetable.semesterView')}
+          {view === 'day'
+            ? formatDate(dayDate)
+            : view === 'week'
+              ? `${formatShortDate(weekStart)} — ${formatShortDate(addDays(weekStart, 6))}`
+              : t('timetable.semesterView')}
         </span>
         <span>·</span>
         <span>
@@ -297,6 +369,16 @@ export default function TimetablePage() {
           className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
         >
           {error}
+        </div>
+      ) : null}
+
+      {calendar.length > 0 ? (
+        <div className="flex flex-wrap gap-2 rounded-lg border bg-card p-3 text-xs">
+          {calendar.map((entry) => (
+            <span key={entry.id} className="rounded-full border bg-muted/40 px-2.5 py-0.5">
+              {t(`timetable.calendar.${entry.type.toLowerCase()}` as TranslationKey)} · {entry.name}
+            </span>
+          ))}
         </div>
       ) : null}
 
@@ -359,7 +441,7 @@ export default function TimetablePage() {
             aria-label={t('common.loading')}
           />
         </div>
-      ) : view === 'semester' ? (
+      ) : view !== 'week' ? (
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="min-w-full divide-y text-sm">
             <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
@@ -368,6 +450,7 @@ export default function TimetablePage() {
                 <th className="px-3 py-3">{t('timetable.time')}</th>
                 <th className="px-3 py-3">{t('timetable.module')}</th>
                 <th className="px-3 py-3">{t('timetable.type')}</th>
+                <th className="px-3 py-3">{t('common.status')}</th>
                 <th className="px-3 py-3">{t('timetable.teacher')}</th>
                 <th className="px-3 py-3">{t('timetable.room')}</th>
                 {admin ? <th className="px-3 py-3">{t('timetable.group')}</th> : null}
@@ -387,7 +470,30 @@ export default function TimetablePage() {
                   <td className="px-3 py-2">
                     {t(`sessionType.${session.sessionType}` as TranslationKey)}
                   </td>
-                  <td className="px-3 py-2">{session.teacherName}</td>
+                  <td className="px-3 py-2 text-xs">
+                    {session.status === 'CANCELLED' ? (
+                      <span className="text-destructive">{t('timetable.cancelled')}</span>
+                    ) : session.teacherAbsencePresumedAt ? (
+                      <span className="text-destructive">{t('timetable.teacherAbsent')}</span>
+                    ) : session.originalSessionId ? (
+                      <span className="text-primary">{t('timetable.makeup')}</span>
+                    ) : (
+                      <span className="text-muted-foreground">{t('common.published')}</span>
+                    )}
+                    {session.isDebt ? (
+                      <span className="ms-1 text-amber-800">
+                        {t('timetable.debt', { group: session.groupName })}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="px-3 py-2">
+                    {session.teacherName}
+                    {session.replacementTeacherName ? (
+                      <span className="block text-xs text-muted-foreground">
+                        {t('timetable.replacement', { name: session.replacementTeacherName })}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-2">{session.roomName}</td>
                   {admin ? <td className="px-3 py-2">{session.groupName}</td> : null}
                   {admin ? (
@@ -426,7 +532,7 @@ export default function TimetablePage() {
                 <tr>
                   <td
                     className="px-3 py-8 text-center text-muted-foreground"
-                    colSpan={admin ? 8 : 6}
+                    colSpan={admin ? 9 : 7}
                   >
                     {t('timetable.noSemesterSession')}
                   </td>
@@ -479,8 +585,44 @@ export default function TimetablePage() {
                             ? session.teacherName
                             : `${session.groupName} · ${session.teacherName}`}
                       </p>
+                      {session.replacementTeacherName ? (
+                        <p className="text-muted-foreground">
+                          {t('timetable.replacement', { name: session.replacementTeacherName })}
+                        </p>
+                      ) : null}
+                      {session.originalSessionId ? (
+                        <p className="font-medium text-primary">{t('timetable.makeup')}</p>
+                      ) : null}
+                      {session.weekParity !== 'ALL' ? (
+                        <p className="text-muted-foreground">
+                          {t('timetable.parity', { parity: session.weekParity })}
+                        </p>
+                      ) : null}
+                      {session.subgroup ? (
+                        <p className="text-muted-foreground">
+                          {t('timetable.subgroup', { subgroup: session.subgroup })}
+                        </p>
+                      ) : null}
+                      {session.isDebt ? (
+                        <p className="text-muted-foreground">
+                          {t('timetable.debt', { group: session.groupName })}
+                          {session.requiresChoice && !session.selected ? (
+                            <Link
+                              to="/app/dettes"
+                              className="ms-1 font-medium text-amber-800 underline"
+                            >
+                              {t('timetable.chooseDebtSession')}
+                            </Link>
+                          ) : null}
+                        </p>
+                      ) : null}
                       {session.status === 'CANCELLED' ? (
                         <p className="font-medium text-destructive">{t('timetable.cancelled')}</p>
+                      ) : null}
+                      {session.teacherAbsencePresumedAt ? (
+                        <p className="font-medium text-destructive">
+                          {t('timetable.teacherAbsent')}
+                        </p>
                       ) : null}
                       {admin ? (
                         <div className="flex flex-wrap gap-1">

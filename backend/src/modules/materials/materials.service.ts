@@ -4,6 +4,7 @@ import { HttpError } from '../../shared/http-error.js';
 import { isUniqueViolation } from '../../shared/db-errors.js';
 import { s3, UPLOADS_BUCKET } from '../../shared/storage.js';
 import type { Actor } from '../auth/auth.actor.js';
+import { findActiveDebtForCourseGroup, listDebtsForStudent } from '../debts/debts.repository.js';
 import { findGroupById } from '../departments/departments.repository.js';
 import { findCourseById, listEnrolledCourseIds } from '../timetable/timetable.repository.js';
 import {
@@ -110,13 +111,22 @@ async function canReadMaterial(actor: Actor, material: MaterialBase): Promise<bo
     case 'TEACHER':
       return teacherTeaches(actor.id, material.courseId, material.groupId);
     case 'STUDENT': {
-      if (!actor.groupId || actor.groupId !== material.groupId) {
+      if (!actor.groupId) {
         return false;
       }
-      // The student must also be enrolled in the module. Enrollment is derived
-      // from the group's scheduled sessions, which come from PROGRES.
-      const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
-      return enrolledCourseIds.includes(material.courseId);
+      // Home-group resource: the student must be enrolled in the module.
+      if (actor.groupId === material.groupId) {
+        const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
+        return enrolledCourseIds.includes(material.courseId);
+      }
+      // Debt-group resource: an active debt for this exact course + group is
+      // required.
+      const debt = await findActiveDebtForCourseGroup(
+        actor.id,
+        material.courseId,
+        material.groupId,
+      );
+      return Boolean(debt);
     }
     default:
       return false;
@@ -160,11 +170,17 @@ export async function getMaterials(
         'Votre groupe académique n’est pas encore renseigné. Contactez l’administration.',
       );
     }
-    const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
+    const [homeCourseIds, debts] = await Promise.all([
+      listEnrolledCourseIds(actor.groupId),
+      listDebtsForStudent(actor.id),
+    ]);
+    const pairs = [
+      ...homeCourseIds.map((courseId) => ({ courseId, groupId: actor.groupId! })),
+      ...debts.map((debt) => ({ courseId: debt.courseId, groupId: debt.groupId })),
+    ];
     materials = await listMaterials({
-      groupId: actor.groupId,
       courseId: filters.courseId,
-      courseIds: enrolledCourseIds,
+      pairs,
       category: filters.category,
     });
   } else if (actor.role === 'TEACHER') {

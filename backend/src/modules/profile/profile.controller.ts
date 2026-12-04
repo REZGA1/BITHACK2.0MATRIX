@@ -1,17 +1,18 @@
 import type { NextFunction, Request, Response } from 'express';
+import { HttpError } from '../../shared/http-error.js';
 import { getAuthSession } from '../auth/auth.middleware.js';
-import { readAvatar, saveAvatar } from './profile.service.js';
+import { readAvatar } from './profile.service.js';
 
-export async function postAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    // express.raw only parses the allowed image content types.
-    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const user = await saveAvatar(getAuthSession(req).user.id, body);
-
-    res.status(200).json({ success: true, data: { user } });
-  } catch (error) {
-    next(error);
-  }
+// Avatars are fixed by the administration/seed. Every role receives the same
+// server-side refusal, regardless of what the client sends.
+export async function postAvatar(_req: Request, _res: Response, next: NextFunction): Promise<void> {
+  next(
+    new HttpError(
+      403,
+      'AVATAR_READ_ONLY',
+      'Profile pictures are managed by the administration and cannot be changed.',
+    ),
+  );
 }
 
 export async function getAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {

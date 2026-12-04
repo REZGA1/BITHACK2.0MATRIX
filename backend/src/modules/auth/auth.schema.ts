@@ -29,6 +29,9 @@ export const user = pgTable(
       onDelete: 'set null',
     }),
     groupId: text('group_id').references(() => academicGroup.id, { onDelete: 'set null' }),
+    // Optional TP sub-group (for example "A" / "B") used to filter practical
+    // sessions. Null means the student attends every sub-group session.
+    subgroup: text('subgroup'),
     supervisorId: text('supervisor_id').references((): AnyPgColumn => user.id, {
       onDelete: 'set null',
     }),

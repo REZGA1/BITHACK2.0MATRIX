@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import type { NotificationType } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
 
@@ -21,8 +21,19 @@ export const appNotification = pgTable(
   },
   (table) => [
     index('app_notification_userId_idx').on(table.userId),
+    index('app_notification_user_unread_idx').on(table.userId, table.readAt),
     index('app_notification_createdAt_idx').on(table.createdAt),
   ],
 );
 
 export type AppNotification = typeof appNotification.$inferSelect;
+
+// In-app notifications are always persisted (they are the source of truth).
+// E-mail delivery is an optional channel controlled by this preference.
+export const notificationPreference = pgTable('notification_preference', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  emailEnabled: boolean('email_enabled').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});

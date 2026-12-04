@@ -15,8 +15,12 @@ const protectedUserFields = [
   'status',
   'departmentId',
   'groupId',
+  'subgroup',
   'supervisorId',
   'permissions',
+  // Avatars are fixed by the administration/seed and are read-only for every
+  // role. This also blocks Better Auth's generic update-user endpoint.
+  'image',
 ];
 
 // Trust the configured public origin plus the URL Vercel assigns to this
@@ -26,12 +30,15 @@ const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUC
   .filter((host): host is string => Boolean(host))
   .map((host) => `https://${host}`);
 
+// `vite preview` serves the production build on 4173 for local verification.
+const localPreviewOrigins = process.env.NODE_ENV === 'production' ? [] : ['http://localhost:4173'];
+
 // Email + password login only. Better Auth owns password hashing, sessions,
 // cookies and their renewal; this config never re-implements those internals.
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: Array.from(new Set([env.WEB_ORIGIN, ...vercelOrigins])),
+  trustedOrigins: Array.from(new Set([env.WEB_ORIGIN, ...vercelOrigins, ...localPreviewOrigins])),
   database: drizzleAdapter(db, { provider: 'pg', schema }),
   emailAndPassword: {
     enabled: true,
@@ -75,6 +82,11 @@ export const auth = betterAuth({
         input: false,
       },
       groupId: {
+        type: 'string',
+        required: false,
+        input: false,
+      },
+      subgroup: {
         type: 'string',
         required: false,
         input: false,

@@ -6,6 +6,7 @@ import { getCurrentUser } from '../auth/auth.middleware.js';
 import {
   downloadJustificationFile,
   getJustificationsForReview,
+  getMyJustifications,
   reviewJustification,
   submitJustification,
 } from './justifications.service.js';
@@ -47,6 +48,7 @@ export async function postJustification(
       query.fileName,
       contentType,
       body,
+      query.reason,
     );
     res.status(201).json({
       success: true,
@@ -55,6 +57,20 @@ export async function postJustification(
         message: `Justificatif reçu le ${thisJustification.submittedAt.toLocaleString('fr-FR')}. Statut : En attente.`,
       },
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listMyJustificationsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const justifications = await getMyJustifications(actor);
+    res.status(200).json({ success: true, data: { justifications } });
   } catch (error) {
     next(error);
   }

@@ -1,4 +1,5 @@
 import { HttpError } from '../../shared/http-error.js';
+import { isEmailConfigured } from '../../shared/email.js';
 import type { Actor } from '../auth/auth.actor.js';
 import {
   listNotifications,
@@ -6,6 +7,10 @@ import {
   markNotificationRead,
   unreadNotificationCount,
 } from './notifications.repository.js';
+import {
+  getNotificationPreference,
+  setNotificationPreference,
+} from './notifications.preferences.js';
 
 export async function getMyNotifications(actor: Actor) {
   const [notifications, unread] = await Promise.all([
@@ -24,4 +29,18 @@ export async function readNotification(actor: Actor, id: string): Promise<void> 
 
 export async function readAllNotifications(actor: Actor): Promise<void> {
   await markAllNotificationsRead(actor.id);
+}
+
+export async function getPreferences(actor: Actor) {
+  const preference = await getNotificationPreference(actor.id);
+  return {
+    emailEnabled: preference.emailEnabled,
+    emailConfigured: isEmailConfigured(),
+    inAppEnabled: true,
+  };
+}
+
+export async function updatePreferences(actor: Actor, emailEnabled: boolean) {
+  await setNotificationPreference(actor.id, emailEnabled);
+  return getPreferences(actor);
 }

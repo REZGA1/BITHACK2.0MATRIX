@@ -18,8 +18,10 @@ export type UserProfile = {
   status: UserStatus;
   departmentId: string | null;
   departmentName: string | null;
+  faculty: string | null;
   groupId: string | null;
   groupName: string | null;
+  subgroup: string | null;
   specialization: string | null;
   level: string | null;
   section: string | null;
@@ -46,6 +48,7 @@ export type CreateUserRecord = {
   status: UserStatus;
   departmentId: string | null;
   groupId: string | null;
+  subgroup?: string | null;
   supervisorId: string | null;
   permissions: Permission[];
 };
@@ -79,8 +82,10 @@ const profileSelection = {
   status: user.status,
   departmentId: user.departmentId,
   departmentName: department.name,
+  faculty: department.faculty,
   groupId: user.groupId,
   groupName: academicGroup.name,
+  subgroup: user.subgroup,
   specialization: academicGroup.specialization,
   level: academicGroup.level,
   section: academicGroup.section,

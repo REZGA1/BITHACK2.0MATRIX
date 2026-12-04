@@ -14,6 +14,7 @@ export const authClient = createAuthClient({
         status: { type: 'string', required: false },
         departmentId: { type: 'string', required: false },
         groupId: { type: 'string', required: false },
+        subgroup: { type: 'string', required: false },
         supervisorId: { type: 'string', required: false },
         permissions: { type: 'string[]', required: false },
       },

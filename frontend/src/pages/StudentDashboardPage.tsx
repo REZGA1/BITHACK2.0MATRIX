@@ -1,4 +1,12 @@
-import { Bell, CalendarDays, Loader2, Percent } from 'lucide-react';
+import {
+  Bell,
+  CalendarClock,
+  CalendarDays,
+  Loader2,
+  Percent,
+  Scale,
+  ShieldAlert,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,30 +14,37 @@ import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
-import { addDays, formatDateTime, formatShortDate, formatTime, startOfWeek } from '@/lib/format';
-import {
-  type AppNotification,
-  type ModuleAbsenceRate,
-  type OverallAbsenceRate,
-  type TimetableSession,
+import { formatDateTime, formatShortDate, formatTime } from '@/lib/format';
+import type {
+  AppNotification,
+  CalendarEntry,
+  ExclusionDecision,
+  Exam,
+  ModuleAbsenceRate,
+  OverallAbsenceRate,
+  TimetableSession,
 } from '@/lib/types';
 
-type AbsenceRateResponse = {
-  modules: ModuleAbsenceRate[];
-  overall: OverallAbsenceRate;
-};
-
-type NotificationsResponse = {
-  notifications: AppNotification[];
-  unread: number;
+type Overview = {
+  rates: { modules: ModuleAbsenceRate[]; overall: OverallAbsenceRate };
+  upcomingSessions: TimetableSession[];
+  calendar: CalendarEntry[];
+  upcomingExams: Exam[];
+  notifications: { unread: number; latest: AppNotification[] };
+  decisions: ExclusionDecision[];
+  debts: {
+    id: string;
+    courseCode: string;
+    courseName: string;
+    groupName: string;
+    hasConflict: boolean;
+  }[];
 };
 
 export default function StudentDashboardPage() {
   const { me } = useAppContext();
   const { t } = useI18n();
-  const [rates, setRates] = useState<AbsenceRateResponse | null>(null);
-  const [sessions, setSessions] = useState<TimetableSession[]>([]);
-  const [notifications, setNotifications] = useState<NotificationsResponse | null>(null);
+  const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,18 +55,9 @@ export default function StudentDashboardPage() {
       setLoading(true);
       setError(null);
       try {
-        const from = startOfWeek();
-        const to = addDays(from, 14);
-        const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
-        const [ratesResult, sessionsResult, notificationsResult] = await Promise.all([
-          apiRequest<AbsenceRateResponse>('/api/attendance/absence-rate'),
-          apiRequest<{ sessions: TimetableSession[] }>(`/api/timetable?${params.toString()}`),
-          apiRequest<NotificationsResponse>('/api/notifications/me'),
-        ]);
+        const result = await apiRequest<Overview>('/api/student/overview');
         if (!cancelled) {
-          setRates(ratesResult);
-          setSessions(sessionsResult.sessions);
-          setNotifications(notificationsResult);
+          setData(result);
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -68,22 +74,32 @@ export default function StudentDashboardPage() {
     return () => {
       cancelled = true;
     };
-    // The dashboard reloads when the language changes only because the error
-    // fallback is translated; data itself is language-independent.
-  }, [t]);
-
-  const upcoming = [...sessions]
-    .filter((session) => new Date(session.startsAt).getTime() >= Date.now())
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
-    .slice(0, 5);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (loading) {
     return (
-      <div className="flex justify-center py-16">
-        <Loader2 className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold">{t('dashboard.title')}</h2>
+          <p className="text-sm text-muted-foreground">
+            {t('dashboard.greeting', { name: me.firstName })}
+          </p>
+        </div>
+        <div className="flex justify-center py-16">
+          <Loader2
+            className="animate-spin text-muted-foreground"
+            aria-label={t('common.loading')}
+          />
+        </div>
       </div>
     );
   }
+
+  const overall = data?.rates.overall;
+  const alertModules = (data?.rates.modules ?? []).filter(
+    (row) => row.countedAbsences >= row.threshold,
+  );
 
   return (
     <div className="space-y-5">
@@ -101,6 +117,36 @@ export default function StudentDashboardPage() {
         >
           {error}
         </div>
+      ) : null}
+
+      {alertModules.length > 0 ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <ShieldAlert size={18} className="mt-0.5 shrink-0" />
+          <div>
+            <p className="font-medium">{t('dashboard.exceeded')}</p>
+            <p>
+              {alertModules
+                .map((row) => `${row.courseCode} (${row.countedAbsences}/${row.threshold})`)
+                .join(' · ')}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {(data?.calendar ?? []).length > 0 ? (
+        <section className="flex flex-wrap gap-2 rounded-lg border bg-card p-3 text-sm">
+          {data?.calendar.map((entry) => (
+            <span
+              key={entry.id}
+              className="rounded-full border bg-muted/40 px-2.5 py-0.5 text-xs font-medium"
+            >
+              {t(`timetable.calendar.${entry.type.toLowerCase()}` as TranslationKey)} · {entry.name}
+            </span>
+          ))}
+        </section>
       ) : null}
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -123,7 +169,11 @@ export default function StudentDashboardPage() {
           <CardContent className="text-sm">
             <p className="font-semibold">{me.specialization ?? '—'}</p>
             <p className="text-muted-foreground">
-              {[me.level, me.section ? t('timetable.section', { section: me.section }) : null]
+              {[
+                me.faculty,
+                me.level,
+                me.section ? t('timetable.section', { section: me.section }) : null,
+              ]
                 .filter(Boolean)
                 .join(' · ') || '—'}
             </p>
@@ -132,15 +182,15 @@ export default function StudentDashboardPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <Percent size={15} /> {t('dashboard.absenceRate')}
+              <Percent size={15} /> {t('dashboard.countedAbsences')}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold">{rates?.overall.rate ?? 0} %</p>
+            <p className="text-2xl font-semibold">{overall?.absent ?? 0}</p>
             <p className="text-xs text-muted-foreground">
               {t('dashboard.absencesOnSessions', {
-                absent: rates?.overall.absent ?? 0,
-                total: rates?.overall.total ?? 0,
+                absent: overall?.absent ?? 0,
+                total: overall?.total ?? 0,
               })}
             </p>
           </CardContent>
@@ -152,7 +202,7 @@ export default function StudentDashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-semibold">{notifications?.unread ?? 0}</p>
+            <p className="text-2xl font-semibold">{data?.notifications.unread ?? 0}</p>
             <Link to="/app/notifications" className="text-xs underline underline-offset-4">
               {t('dashboard.viewNotifications')}
             </Link>
@@ -174,7 +224,7 @@ export default function StudentDashboardPage() {
             </Link>
           </div>
           <div className="space-y-2">
-            {upcoming.map((session) => (
+            {(data?.upcomingSessions ?? []).map((session) => (
               <div key={session.id} className="rounded-lg border bg-card p-3 text-sm">
                 <p className="font-medium">
                   {formatShortDate(session.startsAt)} · {formatTime(session.startsAt)} —{' '}
@@ -186,10 +236,11 @@ export default function StudentDashboardPage() {
                 <p className="text-muted-foreground">
                   {t(`sessionType.${session.sessionType}` as TranslationKey)} ·{' '}
                   {session.teacherName} · {t('dashboard.room')} {session.roomName}
+                  {session.isDebt ? ` · ${t('timetable.debt', { group: session.groupName })}` : ''}
                 </p>
               </div>
             ))}
-            {upcoming.length === 0 ? (
+            {(data?.upcomingSessions.length ?? 0) === 0 ? (
               <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
                 {t('dashboard.noUpcoming')}
               </p>
@@ -214,27 +265,29 @@ export default function StudentDashboardPage() {
               <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2">{t('dashboard.module')}</th>
-                  <th className="px-3 py-2">{t('dashboard.rate')}</th>
+                  <th className="px-3 py-2">{t('attendance.countedShort')}</th>
                   <th className="px-3 py-2">{t('dashboard.threshold')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {(rates?.modules ?? []).map((row) => (
+                {(data?.rates.modules ?? []).map((row) => (
                   <tr key={row.courseId}>
                     <td className="px-3 py-2">
                       {row.courseCode} — {row.courseName}
                     </td>
                     <td
                       className={`px-3 py-2 font-semibold ${
-                        row.rate > row.threshold ? 'text-destructive' : ''
+                        row.countedAbsences >= row.threshold ? 'text-destructive' : ''
                       }`}
                     >
-                      {row.rate} %
+                      {row.countedAbsences}
                     </td>
-                    <td className="px-3 py-2">{row.threshold} %</td>
+                    <td className="px-3 py-2">
+                      {t('dashboard.thresholdCount', { count: row.threshold })}
+                    </td>
                   </tr>
                 ))}
-                {(rates?.modules.length ?? 0) === 0 ? (
+                {(data?.rates.modules.length ?? 0) === 0 ? (
                   <tr>
                     <td className="px-3 py-6 text-center text-muted-foreground" colSpan={3}>
                       {t('dashboard.noAbsence')}
@@ -247,10 +300,82 @@ export default function StudentDashboardPage() {
         </section>
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <CalendarClock size={18} /> {t('dashboard.nextExam')}
+            </h3>
+            <Link
+              to="/app/examens"
+              className="text-sm underline underline-offset-4 text-muted-foreground"
+            >
+              {t('nav.exams')}
+            </Link>
+          </div>
+          <div className="space-y-2">
+            {(data?.upcomingExams ?? []).map((exam) => (
+              <div key={exam.id} className="rounded-lg border bg-card p-3 text-sm">
+                <p className="font-medium">
+                  {formatShortDate(exam.startsAt)} · {formatTime(exam.startsAt)} —{' '}
+                  {formatTime(exam.endsAt)}
+                </p>
+                <p className="font-medium">
+                  EMD · {exam.courseCode} — {exam.courseName}
+                </p>
+                <p className="text-muted-foreground">
+                  {exam.roomName ?? t('exams.roomTbd')}
+                  {exam.isDebt ? ` · ${t('exams.debt')}` : ''}
+                </p>
+              </div>
+            ))}
+            {(data?.upcomingExams.length ?? 0) === 0 ? (
+              <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+                {t('dashboard.noExam')}
+              </p>
+            ) : null}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h3 className="flex items-center gap-2 font-semibold">
+            <Scale size={18} /> {t('dashboard.debts')}
+          </h3>
+          <div className="space-y-2">
+            {(data?.debts ?? []).map((debt) => (
+              <div key={debt.id} className="rounded-lg border bg-card p-3 text-sm">
+                <p className="font-medium">
+                  {debt.courseCode} — {debt.courseName}
+                </p>
+                <p className="text-muted-foreground">{debt.groupName}</p>
+                {debt.hasConflict ? (
+                  <Link to="/app/dettes" className="text-xs font-medium text-amber-800 underline">
+                    {t('dashboard.debtConflict')}
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+            {(data?.debts.length ?? 0) === 0 ? (
+              <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+                {t('dashboard.noDebt')}
+              </p>
+            ) : null}
+          </div>
+          {(data?.decisions ?? []).length > 0 ? (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="font-medium">{t('dashboard.decision')}</p>
+              <Link to="/app/decisions" className="text-xs underline underline-offset-4">
+                {t('dashboard.viewDecision')}
+              </Link>
+            </div>
+          ) : null}
+        </section>
+      </div>
+
       <section className="space-y-3">
         <h3 className="font-semibold">{t('dashboard.latestNotifications')}</h3>
         <div className="space-y-2">
-          {(notifications?.notifications ?? []).slice(0, 3).map((notification) => {
+          {(data?.notifications.latest ?? []).map((notification) => {
             const titleKey = `notification.${notification.type}` as TranslationKey;
             const translatedTitle = t(titleKey);
             const title = translatedTitle === titleKey ? notification.title : translatedTitle;
@@ -264,7 +389,7 @@ export default function StudentDashboardPage() {
               </div>
             );
           })}
-          {(notifications?.notifications.length ?? 0) === 0 ? (
+          {(data?.notifications.latest.length ?? 0) === 0 ? (
             <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
               {t('dashboard.noNotifications')}
             </p>

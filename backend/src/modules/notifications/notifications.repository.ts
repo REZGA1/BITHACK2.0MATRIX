@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import type { NotificationType } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
+import { deliverNotifications } from './notifications.delivery.js';
 import { appNotification } from './notifications.schema.js';
 
 export type NotificationRow = {
@@ -31,20 +32,36 @@ export async function listNotifications(userId: string): Promise<NotificationRow
     .limit(100);
 }
 
+const notificationSelection = {
+  id: appNotification.id,
+  userId: appNotification.userId,
+  type: appNotification.type,
+  title: appNotification.title,
+  message: appNotification.message,
+  relatedEntityId: appNotification.relatedEntityId,
+  readAt: appNotification.readAt,
+  createdAt: appNotification.createdAt,
+};
+
 export async function createNotification(input: {
   userId: string;
   type: NotificationType;
   title: string;
   message: string;
   relatedEntityId?: string | null;
-}): Promise<void> {
-  await db.insert(appNotification).values({
-    userId: input.userId,
-    type: input.type,
-    title: input.title,
-    message: input.message,
-    relatedEntityId: input.relatedEntityId ?? null,
-  });
+}): Promise<NotificationRow> {
+  const rows = await db
+    .insert(appNotification)
+    .values({
+      userId: input.userId,
+      type: input.type,
+      title: input.title,
+      message: input.message,
+      relatedEntityId: input.relatedEntityId ?? null,
+    })
+    .returning(notificationSelection);
+  deliverNotifications(rows);
+  return rows[0]!;
 }
 
 export async function createNotificationsForUsers(
@@ -55,21 +72,26 @@ export async function createNotificationsForUsers(
     message: string;
     relatedEntityId?: string | null;
   },
-): Promise<void> {
+): Promise<NotificationRow[]> {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) {
-    return;
+    return [];
   }
 
-  await db.insert(appNotification).values(
-    unique.map((userId) => ({
-      userId,
-      type: input.type,
-      title: input.title,
-      message: input.message,
-      relatedEntityId: input.relatedEntityId ?? null,
-    })),
-  );
+  const rows = await db
+    .insert(appNotification)
+    .values(
+      unique.map((userId) => ({
+        userId,
+        type: input.type,
+        title: input.title,
+        message: input.message,
+        relatedEntityId: input.relatedEntityId ?? null,
+      })),
+    )
+    .returning(notificationSelection);
+  deliverNotifications(rows);
+  return rows;
 }
 
 export async function markNotificationRead(userId: string, id: string): Promise<boolean> {

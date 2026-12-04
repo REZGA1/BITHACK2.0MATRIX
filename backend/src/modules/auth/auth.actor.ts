@@ -5,6 +5,7 @@ export type Actor = {
   role: Role;
   departmentId: string | null;
   groupId: string | null;
+  subgroup: string | null;
   permissions: Permission[];
 };
 
@@ -13,6 +14,7 @@ export function toActor(user: {
   role: string;
   departmentId?: string | null;
   groupId?: string | null;
+  subgroup?: string | null;
   permissions?: string[] | null;
 }): Actor {
   return {
@@ -20,6 +22,7 @@ export function toActor(user: {
     role: user.role as Role,
     departmentId: user.departmentId ?? null,
     groupId: user.groupId ?? null,
+    subgroup: user.subgroup ?? null,
     permissions: (user.permissions ?? []) as Permission[],
   };
 }

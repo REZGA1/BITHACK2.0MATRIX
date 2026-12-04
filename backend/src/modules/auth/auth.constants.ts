@@ -30,6 +30,10 @@ export const SEMESTERS = ['S1', 'S2'] as const;
 
 export type Semester = (typeof SEMESTERS)[number];
 
+export const WEEK_PARITIES = ['ALL', 'A', 'B'] as const;
+
+export type WeekParity = (typeof WEEK_PARITIES)[number];
+
 export const RESOURCE_CATEGORIES = [
   'COURSE',
   'TUTORIAL',
@@ -51,10 +55,21 @@ export type JustificationStatus = (typeof JUSTIFICATION_STATUSES)[number];
 export const NOTIFICATION_TYPES = [
   'TIMETABLE_PUBLISHED',
   'TIMETABLE_CHANGED',
+  'SESSION_CANCELLED',
+  'TEACHER_ABSENCE',
+  'REPLACEMENT_ASSIGNED',
+  'MAKEUP_SESSION',
+  'EXAM_SCHEDULE_PUBLISHED',
+  'EXAM_SCHEDULE_CHANGED',
+  'DEBT_OVERLAP_WARNING',
   'JUSTIFICATION_SUBMITTED',
   'JUSTIFICATION_ACCEPTED',
   'JUSTIFICATION_REJECTED',
+  'ABSENCE_THRESHOLD_WARNING',
+  'ABSENCE_THRESHOLD_EXCEEDED',
+  // Legacy value kept so existing rows remain readable.
   'ABSENCE_THRESHOLD',
+  'EXCLUSION_DECISION',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

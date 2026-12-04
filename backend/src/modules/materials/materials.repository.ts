@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import type { ResourceCategory } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
@@ -41,6 +41,8 @@ export type MaterialFilters = {
   groupId?: string;
   courseId?: string;
   courseIds?: string[];
+  // Exact course + group pairs (used for home group + academic debts).
+  pairs?: { courseId: string; groupId: string }[];
   category?: ResourceCategory;
 };
 
@@ -87,6 +89,18 @@ export async function listMaterials(filters: MaterialFilters): Promise<MaterialB
       return [];
     }
     conditions.push(inArray(material.courseId, filters.courseIds));
+  }
+  if (filters.pairs) {
+    if (filters.pairs.length === 0) {
+      return [];
+    }
+    const pairConditions = filters.pairs.map(
+      (pair) =>
+        and(eq(material.courseId, pair.courseId), eq(material.groupId, pair.groupId)) as SQL,
+    );
+    conditions.push(
+      (pairConditions.length === 1 ? pairConditions[0]! : or(...pairConditions)) as SQL,
+    );
   }
   if (filters.category) {
     conditions.push(eq(material.category, filters.category));

@@ -8,10 +8,11 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup, department } from '../departments/departments.schema.js';
-import type { Semester, SessionStatus, SessionType } from '../auth/auth.constants.js';
+import type { Semester, SessionStatus, SessionType, WeekParity } from '../auth/auth.constants.js';
 
 export const room = pgTable(
   'room',
@@ -44,8 +45,13 @@ export const course = pgTable(
     name: text('name').notNull(),
     level: text('level'),
     teachingHours: integer('teaching_hours'),
-    // Percentage of unjustified absences that triggers an alert.
-    absenceThreshold: integer('absence_threshold').notNull().default(20),
+    // Number of counted unjustified absences that triggers the warning. The
+    // official default is 5; N1 can change it per module.
+    absenceThreshold: integer('absence_threshold').notNull().default(5),
+    // RG-11/RG-12: modules are counted by default, and lectures (CM) are
+    // excluded unless the department explicitly enables them.
+    countAbsences: boolean('count_absences').notNull().default(true),
+    countLectures: boolean('count_lectures').notNull().default(false),
     departmentId: text('department_id')
       .notNull()
       .references(() => department.id, { onDelete: 'cascade' }),
@@ -73,6 +79,11 @@ export const classSession = pgTable(
     teacherId: text('teacher_id')
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
+    // Bonus: N1 can designate a replacement teacher without losing the
+    // original assignment.
+    replacementTeacherId: text('replacement_teacher_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
     groupId: text('group_id')
       .notNull()
       .references(() => academicGroup.id, { onDelete: 'restrict' }),
@@ -85,8 +96,20 @@ export const classSession = pgTable(
     semester: text('semester').$type<Semester>().notNull().default('S1'),
     status: text('status').$type<SessionStatus>().notNull().default('SCHEDULED'),
     isPublished: boolean('is_published').notNull().default(false),
+    // Bonus session formats: alternating A/B weeks and TP sub-groups.
+    weekParity: text('week_parity').$type<WeekParity>().notNull().default('ALL'),
+    subgroup: text('subgroup'),
+    // Bonus: make-up (rattrapage) session linked to the original cancellation.
+    originalSessionId: text('original_session_id').references((): AnyPgColumn => classSession.id, {
+      onDelete: 'set null',
+    }),
     qrToken: text('qr_token'),
     qrExpiresAt: timestamp('qr_expires_at', { withTimezone: true }),
+    // QR attendance window. It opens when the teacher starts the session and
+    // closes explicitly or automatically 15 minutes after the start.
+    attendanceOpenedAt: timestamp('attendance_opened_at', { withTimezone: true }),
+    attendanceClosedAt: timestamp('attendance_closed_at', { withTimezone: true }),
+    teacherAbsencePresumedAt: timestamp('teacher_absence_presumed_at', { withTimezone: true }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()
@@ -96,6 +119,8 @@ export const classSession = pgTable(
   (table) => [
     index('class_session_courseId_idx').on(table.courseId),
     index('class_session_teacherId_idx').on(table.teacherId),
+    index('class_session_replacement_teacher_idx').on(table.replacementTeacherId),
+    index('class_session_original_session_idx').on(table.originalSessionId),
     index('class_session_groupId_idx').on(table.groupId),
     index('class_session_roomId_idx').on(table.roomId),
     index('class_session_startsAt_idx').on(table.startsAt),

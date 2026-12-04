@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
-import { apiRequest } from '@/lib/api';
+import type { TranslationKey } from '@/i18n/translations';
+import { ApiError, apiRequest } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 
 type ScanResult = {
@@ -49,7 +50,16 @@ export default function StudentScanPage() {
       stopScanner();
       setManualToken('');
     } catch (scanError) {
-      setError(scanError instanceof Error ? scanError.message : t('scan.error'));
+      const code = scanError instanceof ApiError ? scanError.code : undefined;
+      const key = code ? (`scan.code.${code}` as TranslationKey) : 'scan.error';
+      const translated = t(key);
+      setError(
+        translated === key
+          ? scanError instanceof Error
+            ? scanError.message
+            : t('scan.error')
+          : translated,
+      );
     } finally {
       setLoading(false);
       processingRef.current = false;

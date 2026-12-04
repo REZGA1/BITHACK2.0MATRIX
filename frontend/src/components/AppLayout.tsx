@@ -11,6 +11,7 @@ import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { displayName, isAdminRole, type AppUser } from '@/lib/types';
+import { useNotificationSocket } from '@/lib/use-notification-socket';
 
 type NavItem = {
   to: string;
@@ -22,10 +23,14 @@ function navigationFor(user: AppUser): NavItem[] {
     return [
       { to: 'tableau-de-bord', labelKey: 'nav.dashboard' },
       { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+      { to: 'examens', labelKey: 'nav.exams' },
       { to: 'presences', labelKey: 'nav.myAbsences' },
       { to: 'pointage', labelKey: 'nav.qrScan' },
+      { to: 'justificatifs', labelKey: 'nav.myJustifications' },
+      { to: 'dettes', labelKey: 'nav.debts' },
       { to: 'supports', labelKey: 'nav.materials' },
       { to: 'notes', labelKey: 'nav.grades' },
+      { to: 'decisions', labelKey: 'nav.decisions' },
       { to: 'notifications', labelKey: 'nav.notifications' },
       { to: 'profil', labelKey: 'nav.profile' },
     ];
@@ -77,6 +82,7 @@ export default function AppLayout() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const { unread, live } = useNotificationSocket();
 
   useEffect(() => {
     let cancelled = false;
@@ -171,6 +177,13 @@ export default function AppLayout() {
               </p>
             </div>
             <div className="flex items-center gap-1.5">
+              {live ? (
+                <span
+                  className="h-2 w-2 rounded-full bg-emerald-500"
+                  title={t('notifications.liveOn')}
+                  aria-label={t('notifications.liveOn')}
+                />
+              ) : null}
               <RoleBadge role={me.role} />
               <span className="hidden sm:inline-flex">
                 <StatusBadge status={me.status} />
@@ -205,6 +218,14 @@ export default function AppLayout() {
               }
             >
               {t(item.labelKey)}
+              {item.to === 'notifications' && unread > 0 ? (
+                <span
+                  className="ms-1 inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground"
+                  aria-label={t('dashboard.notifications')}
+                >
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              ) : null}
             </NavLink>
           ))}
         </nav>

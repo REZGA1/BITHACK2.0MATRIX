@@ -6,6 +6,7 @@ import { academicGroup, department } from './departments.schema.js';
 export type DepartmentSummary = {
   id: string;
   name: string;
+  faculty: string | null;
   chefId: string | null;
   chefName: string | null;
   groups: AcademicGroupSummary[];
@@ -25,6 +26,7 @@ export async function listDepartments(): Promise<DepartmentSummary[]> {
     .select({
       id: department.id,
       name: department.name,
+      faculty: department.faculty,
       chefId: user.id,
       chefName: user.name,
     })

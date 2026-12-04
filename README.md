@@ -6,25 +6,39 @@ feuilles de présence papier et l’envoi de supports de cours par e-mail.
 
 ## Fonctionnalités
 
-- **Emploi du temps étudiant** : emploi du temps publié du groupe, vues semaine et semestre, type
-  de séance, enseignant, salle, horaires et notifications de publication/modification. Détection
-  des conflits enseignant / salle / groupe avec garantie en base de données.
-- **Feuilles de présence numériques** : saisie par l’enseignant assigné, statistiques pour le Chef
-  et le Doyen.
-- **Pointage QR** : l’enseignant affiche un QR limité dans le temps ; l’étudiant le scanne depuis le
-  site avec la caméra de son téléphone. Un QR expiré ou appartenant à un autre groupe est refusé.
-- **Absences et justificatifs** : l’étudiant consulte ses absences, dépose un PDF ou une photo,
-  suit le statut et le motif de refus. Le Chef de département (N1) accepte ou refuse.
-- **Taux d’absence et seuils** : taux global et par module, seuil configurable puis modifiable dans
-  l’administration, alerte étudiante et départementale lorsqu’il est dépassé, ré-armée après retour
-  sous le seuil.
+- **Emploi du temps étudiant** : emploi du temps publié du groupe, vues jour/semaine/semestre,
+  séances annulées, déplacées, remplacement, rattrapage, parité A/B, sous-groupes TP, dettes,
+  calendrier Ramadan/vacances/jours fériés et export iCal. Détection des conflits
+  enseignant / salle / groupe avec garantie en base de données.
+- **Planning des examens (EMD)** : examens publiés de l’étudiant, salle résolue par section puis
+  sous-groupe TP, y compris les examens de dette.
+- **Dettes académiques (RG-21)** : l’étudiant reste dans son groupe d’origine, voit les séances de la
+  matière en dette, est averti des chevauchements et choisit la séance qu’il suit.
+- **Feuilles de présence numériques** : saisie par l’enseignant assigné ou son remplaçant, y compris
+  les étudiants en dette ; statistiques pour le Chef et le Doyen.
+- **Pointage QR** : QR renouvelé toutes les 20 secondes, pointage ouvert du début de séance à
+  +15 minutes (ou fermeture par l’enseignant), anti-doublon et contrôle d’inscription groupe/dette.
+  Un QR expiré, fermé ou appartenant à une autre séance est refusé.
+- **Absences et justificatifs** : l’étudiant consulte ses absences comptées, dépose un PDF ou une
+  photo avec un motif dans les 3 jours ouvrables, suit le statut et le motif de refus. Le Chef de
+  département (N1) accepte ou refuse.
+- **Compteurs d’absence (RG-11 à RG-13)** : seuil en nombre d’absences (défaut 5), module compté ou
+  non, CM exclus par défaut ou comptés, pré-avertissement au seuil, alerte étudiante + Chef au-delà,
+  recalcul après justificatif accepté et ré-armement.
+- **Notifications temps réel** : centre in-app, compteur non lu, marquage lu/tout lu, lien direct,
+  WebSocket authentifié par session, reprise après reconnexion et préférence e-mail optionnelle.
 - **Supports de cours versionnés** : catégories (cours, TD, annales, bibliographie), upload de
   `v1`, `v2`, …, historique et téléchargement contrôlé par groupe, module et affectation
   d’enseignement. Fichiers dans le bucket privé `uploads`.
+- **Décisions officielles (W4)** : l’étudiant consulte sa décision, télécharge le PDF généré et
+  vérifie le document par son code public, sans accès aux données d’un autre étudiant.
 - **Notes PROGRES en lecture seule** : aucun formulaire ni route d’écriture. Le prototype affiche un
   miroir synthétique clairement identifié ; en production, l’import vient de PROGRES.
 - **Comptes et rôles** : aucune inscription publique. Les comptes étudiants et enseignants sont
   provisionnés par l’administration ; l’étudiant se connecte avec son matricule.
+- **Photos de profil en lecture seule** : chaque persona du seed reçoit un portrait web distinct
+  (Random User Generator). Aucun rôle ne peut modifier sa photo depuis l’interface ; l’API renvoie
+  `403 AVATAR_READ_ONLY` et Better Auth refuse toute mise à jour du champ `image`.
 - **Interface multilingue** : français, anglais et arabe (RTL), avec sélecteur de langue visible,
   persistance de la préférence et formatage des dates/nombres adapté.
 - **Identité visuelle** : logo officiel de l’Université Badji Mokhtar – Annaba et palette
@@ -95,6 +109,10 @@ BETTER_AUTH_URL=http://localhost:3001
 WEB_ORIGIN=http://localhost:5173
 PORT=3001
 
+# Facultatif : canal e-mail des notifications (Bonus N-03).
+RESEND_API_KEY=
+EMAIL_FROM=
+
 # Facultatif : surcharge des comptes de démonstration du seed.
 DEMO_DOYEN_PASSWORD=
 ```
@@ -120,6 +138,11 @@ Neon, relancez simplement la commande : le seed repart d’un état cohérent.
 | Chef de département | `chef.info@demo.test`    | `Amel`       |
 | Enseignant          | `teacher.info@demo.test` | `Yacine`     |
 | Étudiant            | `12345` (matricule)      | `Lina`       |
+| Étudiant endetté    | `12346` (matricule)      | `Yasmine`    |
+| Étudiant (décision) | `12349` (matricule)      | `Anis`       |
+
+Le seed choisit aussi un groupe libre à l’instant du chargement pour créer une séance « live »
+destinée à la démonstration du QR. Le groupe peut donc varier ; consultez son emploi du temps.
 
 Ces comptes sont réservés à la démonstration locale. Ne les utilisez pas en production. L’adresse du
 Doyen est stockée en minuscules par Better Auth ; la connexion avec `Doyen@gmail.com` fonctionne.
@@ -172,6 +195,9 @@ backend n’appelle aucun autre service.
    BETTER_AUTH_SECRET
    BETTER_AUTH_URL=https://<votre-projet>.vercel.app
    WEB_ORIGIN=https://<votre-projet>.vercel.app
+   # Facultatif : notifications e-mail.
+   RESEND_API_KEY
+   EMAIL_FROM
    ```
 
 3. Déployer (`npx vercel` puis `npx vercel --prod`, ou via Git).
@@ -212,19 +238,26 @@ Vercel.
 npm run typecheck
 npm run format:check
 npm run build
-npm run test:api   # tests Playwright API (15 tests)
-npm run test:e2e   # parcours navigateur par profil (3 tests)
+npm run test:api   # tests Playwright API (22 tests)
+npm run test:e2e   # parcours navigateur par profil (5 tests)
 npx playwright test tests/i18n.spec.ts   # FR/EN/AR, RTL et 360 px (2 tests)
 npm run db:check   # contenu de la base et comptes de démonstration
 ```
 
-Mesures relevées le 2026-12-04 sur le build de production local (`vite preview`, viewport 390 px,
-API et base Neon locales) : premier affichage `~156 ms` (FCP), page de connexion visible `~502 ms`,
-`/api/timetable` `~0,24 s`, `/api/attendance/me` `~0,24 s`, `/api/materials` `~0,40 s`. Ces
-mesures sont indicatives et dépendent du réseau et de la base.
+Les tests Playwright exécutent le seed de démonstration avant la suite locale (`tests/global-setup.ts`),
+sauf si `E2E_NO_SEED=1` ou si `API_URL` n’est pas localhost. Ne lancez donc pas la suite contre une base
+de production.
 
-Les tests Playwright supposent que l’application tourne et que le seed a été exécuté. Le test de
-conflit échoue volontairement sans créer de séance. Une base de test dédiée reste à mettre en place.
+Mesures relevées le 2026-12-04 sur le build de production local (`vite preview`, viewport 1280×800,
+API et base Neon locales) : FCP `~156 ms`, page de connexion visible `~508 ms`, tableau de bord
+affiché `~0,98 s` après le clic de connexion (données complètes `~1,8 s`), navigation emploi du temps
+`~0,12 s`, examens `~0,08 s`, `/api/student/overview` `~0,36–0,41 s`, `/api/timetable` `~0,23 s`.
+Le bundle principal est `498 kB` (`156 kB` gzip) ; la page QR (`@zxing`) est chargée uniquement à la
+demande (`482 kB`, `127 kB` gzip). Ces mesures sont indicatives et dépendent du réseau et de la base.
+
+Sur Vercel, les fonctions serverless ne maintiennent pas de WebSocket : le client bascule
+automatiquement sur le polling REST et recharge les notifications manquées. En local/auto-hébergé, le
+WebSocket `/api/notifications/ws` est actif.
 
 ## Documentation
 

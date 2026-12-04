@@ -11,6 +11,9 @@ import { useAppContext } from '@/lib/app-context';
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'));
+const DebtsPage = lazy(() => import('@/pages/DebtsPage'));
+const DecisionsPage = lazy(() => import('@/pages/DecisionsPage'));
+const ExamsPage = lazy(() => import('@/pages/ExamsPage'));
 const GradesPage = lazy(() => import('@/pages/GradesPage'));
 const JustificationsPage = lazy(() => import('@/pages/JustificationsPage'));
 const MaterialsPage = lazy(() => import('@/pages/MaterialsPage'));
@@ -44,6 +47,9 @@ export default function App() {
             <Route index element={<HomeRedirect />} />
             <Route path="tableau-de-bord" element={<StudentDashboardPage />} />
             <Route path="emploi-du-temps" element={<TimetablePage />} />
+            <Route path="examens" element={<ExamsPage />} />
+            <Route path="dettes" element={<DebtsPage />} />
+            <Route path="decisions" element={<DecisionsPage />} />
             <Route path="presences" element={<AttendancePage />} />
             <Route path="pointage" element={<StudentScanPage />} />
             <Route path="supports" element={<MaterialsPage />} />

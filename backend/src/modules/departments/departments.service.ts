@@ -51,6 +51,7 @@ export async function addDepartment(actor: Actor, name: string): Promise<Departm
   return {
     id: created.id,
     name: created.name,
+    faculty: created.faculty,
     chefId: null,
     chefName: null,
     groups: [],

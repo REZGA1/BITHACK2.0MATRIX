@@ -1,76 +1,18 @@
-import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { HttpError } from '../../shared/http-error.js';
 import { s3, UPLOADS_BUCKET } from '../../shared/storage.js';
-import { findProfileImage, updateProfileImage, type UserProfile } from './profile.repository.js';
+import { findProfileImage } from './profile.repository.js';
 
-export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-
-type AvatarContentType = 'image/jpeg' | 'image/png' | 'image/webp';
-
-function detectImageType(buffer: Buffer): AvatarContentType | null {
-  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
-    return 'image/jpeg';
-  }
-  if (
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47
-  ) {
-    return 'image/png';
-  }
-  if (
-    buffer.length >= 12 &&
-    buffer.toString('ascii', 0, 4) === 'RIFF' &&
-    buffer.toString('ascii', 8, 12) === 'WEBP'
-  ) {
-    return 'image/webp';
-  }
-  return null;
-}
-
-// One predictable key per user: replacing the picture overwrites the old object.
+// Profile pictures are read-only by product rule. The seed assigns a fixed
+// portrait URL; no user role may upload or replace it.
 function avatarKey(userId: string): string {
   return `avatars/${userId}`;
-}
-
-export async function saveAvatar(userId: string, body: Buffer): Promise<UserProfile> {
-  if (body.length === 0) {
-    throw new HttpError(400, 'INVALID_FILE', 'The uploaded file is empty');
-  }
-  if (body.length > MAX_AVATAR_BYTES) {
-    throw new HttpError(413, 'FILE_TOO_LARGE', 'Profile pictures must be 2 MB or smaller');
-  }
-
-  const contentType = detectImageType(body);
-  if (!contentType) {
-    throw new HttpError(400, 'INVALID_FILE_TYPE', 'Only JPEG, PNG or WebP images are allowed');
-  }
-
-  await s3.send(
-    new PutObjectCommand({
-      Bucket: UPLOADS_BUCKET,
-      Key: avatarKey(userId),
-      Body: body,
-      ContentType: contentType,
-    }),
-  );
-
-  // Cache-busting version so the browser shows the new picture immediately.
-  const image = `/api/profile/avatar?v=${Date.now()}`;
-  const updated = await updateProfileImage(userId, image);
-  if (!updated) {
-    throw new HttpError(404, 'USER_NOT_FOUND', 'User not found');
-  }
-
-  return updated;
 }
 
 export async function readAvatar(userId: string): Promise<{ body: Buffer; contentType: string }> {
   const image = await findProfileImage(userId);
   if (!image) {
-    throw new HttpError(404, 'AVATAR_NOT_FOUND', 'No profile picture has been uploaded');
+    throw new HttpError(404, 'AVATAR_NOT_FOUND', 'No profile picture is available');
   }
 
   const object = await s3.send(
@@ -78,7 +20,7 @@ export async function readAvatar(userId: string): Promise<{ body: Buffer; conten
   );
 
   if (!object.Body) {
-    throw new HttpError(404, 'AVATAR_NOT_FOUND', 'No profile picture has been uploaded');
+    throw new HttpError(404, 'AVATAR_NOT_FOUND', 'No profile picture is available');
   }
 
   return {

@@ -3,6 +3,7 @@ import { JUSTIFICATION_STATUSES } from '../auth/auth.constants.js';
 
 export const uploadJustificationQuerySchema = z.object({
   fileName: z.string().trim().min(1, 'A file name is required').max(200, 'This name is too long'),
+  reason: z.string().trim().max(1000).optional(),
 });
 
 export const reviewJustificationSchema = z.object({

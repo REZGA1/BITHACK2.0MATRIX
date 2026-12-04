@@ -12,12 +12,36 @@ import {
   findJustificationById,
   findJustificationByAttendanceId,
   listJustificationsForReview,
+  listJustificationsForStudent,
   replaceRejectedJustification,
   reviewJustificationRecord,
   type JustificationRow,
 } from './justifications.repository.js';
 
 export const MAX_JUSTIFICATION_BYTES = 10 * 1024 * 1024;
+
+// The justification must be submitted within three working days after the
+// session. Weekends are skipped; public holidays are not modelled in the
+// deadline and remain an administrative decision.
+export function justificationDeadline(sessionStartsAt: Date): Date {
+  // UTC day arithmetic keeps the deadline stable on a UTC server (Vercel) and
+  // on a locally hosted server. Campus sessions are daytime, so the UTC date
+  // matches the academic calendar date.
+  const cursor = new Date(sessionStartsAt);
+  cursor.setUTCHours(0, 0, 0, 0);
+  let remaining = 3;
+  while (remaining > 0) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const day = cursor.getUTCDay();
+    if (day !== 0 && day !== 6) {
+      remaining -= 1;
+    }
+  }
+  cursor.setUTCHours(23, 59, 59, 999);
+  return cursor;
+}
+
+export type StudentJustification = JustificationRow & { deadline: Date };
 
 const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
@@ -91,6 +115,7 @@ export async function submitJustification(
   fileName: string,
   declaredContentType: string,
   body: Buffer,
+  studentReason?: string,
 ): Promise<JustificationRow> {
   if (actor.role !== 'STUDENT') {
     throw new HttpError(403, 'FORBIDDEN', 'Seul l’étudiant concerné peut déposer un justificatif.');
@@ -105,6 +130,15 @@ export async function submitJustification(
   }
   if (attendance.status !== 'ABSENT') {
     throw new HttpError(409, 'NOT_ABSENT', 'Cette séance n’est pas enregistrée comme absence.');
+  }
+
+  const deadline = justificationDeadline(attendance.startsAt);
+  if (Date.now() > deadline.getTime()) {
+    throw new HttpError(
+      409,
+      'JUSTIFICATION_DEADLINE_PASSED',
+      `Le délai de dépôt est dépassé (3 jours ouvrables, échéance le ${deadline.toLocaleDateString('fr-FR')}).`,
+    );
   }
 
   if (body.length === 0) {
@@ -141,6 +175,7 @@ export async function submitJustification(
         fileName: fileName.slice(0, 200),
         contentType,
         size: body.length,
+        studentReason: studentReason?.trim() || null,
       });
       await deleteObject(existing.objectKey);
       const updated = await findJustificationById(existing.id);
@@ -156,6 +191,7 @@ export async function submitJustification(
         fileName: fileName.slice(0, 200),
         contentType,
         size: body.length,
+        studentReason: studentReason?.trim() || null,
       });
     }
   } catch (error) {
@@ -171,6 +207,18 @@ export async function submitJustification(
   });
 
   return justification;
+}
+
+export async function getMyJustifications(actor: Actor): Promise<StudentJustification[]> {
+  if (actor.role !== 'STUDENT') {
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'Seul l’étudiant concerné peut consulter ses justificatifs.',
+    );
+  }
+  const rows = await listJustificationsForStudent(actor.id);
+  return rows.map((row) => ({ ...row, deadline: justificationDeadline(row.sessionStartsAt) }));
 }
 
 export async function getJustificationsForReview(

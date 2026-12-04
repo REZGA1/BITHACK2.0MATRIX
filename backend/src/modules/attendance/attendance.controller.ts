@@ -4,6 +4,7 @@ import { parse } from '../../shared/validate.js';
 import { toActor } from '../auth/auth.actor.js';
 import { getCurrentUser } from '../auth/auth.middleware.js';
 import {
+  closeAttendance,
   generateAttendanceQr,
   getMyAbsenceRate,
   getMyAttendance,
@@ -103,6 +104,20 @@ export async function postQrToken(req: Request, res: Response, next: NextFunctio
     const actor = toActor(getCurrentUser(req));
     const data = await generateAttendanceQr(actor, sessionId(req));
     res.status(201).json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postCloseAttendance(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const data = await closeAttendance(actor, sessionId(req));
+    res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);
   }
