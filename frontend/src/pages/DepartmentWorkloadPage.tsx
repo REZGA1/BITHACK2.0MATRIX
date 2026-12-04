@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
@@ -132,11 +132,11 @@ function teacherLabel(teacher: Teacher): string {
 }
 
 function courseLabel(course: Course): string {
-  return [course.code, course.name].filter(Boolean).join(' â€” ') || course.id;
+  return [course.code, course.name].filter(Boolean).join(' — ') || course.id;
 }
 
 function formatDate(value?: string): string {
-  if (!value) return 'â€”';
+  if (!value) return '—';
 
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
@@ -204,7 +204,7 @@ export default function DepartmentWorkloadPage() {
   );
 
   const [campaignForm, setCampaignForm] = useState({
-    title: 'RÃ©partition des charges pÃ©dagogiques',
+    title: 'Répartition des charges pédagogiques',
     semester: 'S1',
     startsAt: '',
     closesAt: '',
@@ -353,7 +353,7 @@ export default function DepartmentWorkloadPage() {
     event.preventDefault();
 
     if (!campaignForm.startsAt || !campaignForm.closesAt) {
-      setError('Veuillez renseigner les dates de dÃ©but et de clÃ´ture.');
+      setError('Veuillez renseigner les dates de début et de clôture.');
       return;
     }
 
@@ -368,19 +368,19 @@ export default function DepartmentWorkloadPage() {
             closesAt: new Date(campaignForm.closesAt).toISOString(),
           },
         }),
-      'Campagne crÃ©Ã©e.',
+      'Campagne créée.',
     );
 
     setCampaignForm((current) => ({
       ...current,
-      title: 'RÃ©partition des charges pÃ©dagogiques',
+      title: 'Répartition des charges pédagogiques',
     }));
   }
 
   async function closeCampaign() {
     if (!selectedCampaignId) return;
 
-    if (!window.confirm('ClÃ´turer cette campagne de prÃ©fÃ©rences ?')) return;
+    if (!window.confirm('Clôturer cette campagne de préférences ?')) return;
 
     await runAction(
       () =>
@@ -388,7 +388,7 @@ export default function DepartmentWorkloadPage() {
           `/api/workload/campaigns/${selectedCampaignId}/close`,
           { method: 'POST' },
         ),
-      'Campagne clÃ´turÃ©e.',
+      'Campagne clôturée.',
     );
   }
 
@@ -396,7 +396,7 @@ export default function DepartmentWorkloadPage() {
     event.preventDefault();
 
     if (!selectedCampaignId) {
-      setError('CrÃ©ez ou sÃ©lectionnez une campagne avant dâ€™ajouter un besoin.');
+      setError('Créez ou sélectionnez une campagne avant d’ajouter un besoin.');
       return;
     }
 
@@ -414,7 +414,7 @@ export default function DepartmentWorkloadPage() {
             notes: needForm.notes || undefined,
           },
         }),
-      'Besoin pÃ©dagogique ajoutÃ©.',
+      'Besoin pédagogique ajouté.',
     );
 
     setNeedForm((current) => ({
@@ -444,7 +444,7 @@ export default function DepartmentWorkloadPage() {
             },
           },
         ),
-      'Affectation enregistrÃ©e.',
+      'Affectation enregistrée.',
     );
 
     setAllocationForm({
@@ -476,7 +476,7 @@ export default function DepartmentWorkloadPage() {
             ),
           },
         }),
-      'ParamÃ¨tres de charge enregistrÃ©s.',
+      'Paramètres de charge enregistrés.',
     );
   }
 
@@ -497,7 +497,7 @@ export default function DepartmentWorkloadPage() {
                 : Number(teacherProfileForm.referenceHours),
           },
         }),
-      'Profil enseignant enregistrÃ©.',
+      'Profil enseignant enregistré.',
     );
 
     setTeacherProfileForm({
@@ -513,7 +513,7 @@ export default function DepartmentWorkloadPage() {
 
     if (
       !window.confirm(
-        'Valider dÃ©finitivement les affectations de cette campagne ?',
+        'Valider définitivement les affectations de cette campagne ?',
       )
     ) {
       return;
@@ -525,7 +525,7 @@ export default function DepartmentWorkloadPage() {
           `/api/workload/campaigns/${selectedCampaignId}/validate`,
           { method: 'POST' },
         ),
-      'Affectations validÃ©es.',
+      'Affectations validées.',
     );
   }
 
@@ -533,7 +533,7 @@ export default function DepartmentWorkloadPage() {
     return (
       <div className="flex min-h-64 items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="h-5 w-5 animate-spin" />
-        Chargement de lâ€™espace dÃ©partement...
+        Chargement de l’espace département...
       </div>
     );
   }
@@ -546,10 +546,10 @@ export default function DepartmentWorkloadPage() {
             ESPACE RESPONSABLE
           </p>
           <h1 className="text-2xl font-bold tracking-tight">
-            Gestion de la charge pÃ©dagogique
+            Gestion de la charge pédagogique
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Campagnes, besoins pÃ©dagogiques, prÃ©fÃ©rences et affectations des enseignants.
+            Campagnes, besoins pédagogiques, préférences et affectations des enseignants.
           </p>
         </div>
 
@@ -602,7 +602,7 @@ export default function DepartmentWorkloadPage() {
             icon: <Users className="h-5 w-5" />,
           },
           {
-            label: 'Besoins pÃ©dagogiques',
+            label: 'Besoins pédagogiques',
             value: needs.length,
             icon: <BookOpen className="h-5 w-5" />,
           },
@@ -626,24 +626,24 @@ export default function DepartmentWorkloadPage() {
       </div>
 
       <SectionCard
-        title="Campagnes de prÃ©fÃ©rences"
-        description="CrÃ©ez une campagne, suivez son Ã©tat et clÃ´turez la collecte des prÃ©fÃ©rences."
+        title="Campagnes de préférences"
+        description="Créez une campagne, suivez son état et clôturez la collecte des préférences."
         icon={<CalendarDays className="h-5 w-5" />}
       >
         <div className="mb-5">
           <label className="mb-1 block text-sm font-medium">
-            Campagne sÃ©lectionnÃ©e
+            Campagne sélectionnée
           </label>
           <select
             className={inputClass}
             value={selectedCampaignId}
             onChange={(event) => setSelectedCampaignId(event.target.value)}
           >
-            <option value="">SÃ©lectionner une campagne</option>
+            <option value="">Sélectionner une campagne</option>
             {campaigns.map((campaign) => (
               <option key={campaign.id} value={campaign.id}>
-                {campaign.title || 'Campagne'} â€” {campaign.semester || 'Semestre'} â€”{' '}
-                {campaign.status || 'Ã‰tat inconnu'}
+                {campaign.title || 'Campagne'} — {campaign.semester || 'Semestre'} —{' '}
+                {campaign.status || 'État inconnu'}
               </option>
             ))}
           </select>
@@ -654,12 +654,12 @@ export default function DepartmentWorkloadPage() {
             <div>
               <p className="font-semibold">{selectedCampaign.title}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {selectedCampaign.semester} Â· DÃ©but :{' '}
-                {formatDate(selectedCampaign.startsAt)} Â· ClÃ´ture :{' '}
+                {selectedCampaign.semester} · Début :{' '}
+                {formatDate(selectedCampaign.startsAt)} · Clôture :{' '}
                 {formatDate(selectedCampaign.closesAt)}
               </p>
               <p className="mt-1 text-sm">
-                Ã‰tat : <strong>{selectedCampaign.status || 'Inconnu'}</strong>
+                État : <strong>{selectedCampaign.status || 'Inconnu'}</strong>
               </p>
             </div>
 
@@ -671,19 +671,19 @@ export default function DepartmentWorkloadPage() {
                 onClick={() => void closeCampaign()}
                 disabled={busy}
               >
-                ClÃ´turer la campagne
+                Clôturer la campagne
               </button>
             ) : null}
           </div>
         ) : (
           <p className="mb-5 text-sm text-muted-foreground">
-            Aucune campagne disponible. CrÃ©ez-en une ci-dessous.
+            Aucune campagne disponible. Créez-en une ci-dessous.
           </p>
         )}
 
         <form onSubmit={createCampaign} className="grid gap-3 md:grid-cols-2">
           <div className="md:col-span-2">
-            <h3 className="font-medium">CrÃ©er une campagne</h3>
+            <h3 className="font-medium">Créer une campagne</h3>
           </div>
 
           <input
@@ -712,7 +712,7 @@ export default function DepartmentWorkloadPage() {
 
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">
-              DÃ©but de campagne
+              Début de campagne
             </label>
             <input
               className={inputClass}
@@ -730,7 +730,7 @@ export default function DepartmentWorkloadPage() {
 
           <div>
             <label className="mb-1 block text-xs text-muted-foreground">
-              ClÃ´ture de campagne
+              Clôture de campagne
             </label>
             <input
               className={inputClass}
@@ -749,15 +749,15 @@ export default function DepartmentWorkloadPage() {
           <div className="md:col-span-2">
             <button className={buttonClass} type="submit" disabled={busy}>
               <Plus className="h-4 w-4" />
-              CrÃ©er la campagne
+              Créer la campagne
             </button>
           </div>
         </form>
       </SectionCard>
 
       <SectionCard
-        title="Besoins pÃ©dagogiques"
-        description="DÃ©finissez les cours, types de sÃ©ances et volumes Ã  couvrir pour la campagne sÃ©lectionnÃ©e."
+        title="Besoins pédagogiques"
+        description="Définissez les cours, types de séances et volumes à couvrir pour la campagne sélectionnée."
         icon={<BookOpen className="h-5 w-5" />}
       >
         <form onSubmit={createNeed} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -769,7 +769,7 @@ export default function DepartmentWorkloadPage() {
             }
             required
           >
-            <option value="">Choisir une matiÃ¨re</option>
+            <option value="">Choisir une matière</option>
             {courses.map((course) => (
               <option key={course.id} value={course.id}>
                 {courseLabel(course)}
@@ -791,7 +791,7 @@ export default function DepartmentWorkloadPage() {
 
           <input
             className={inputClass}
-            placeholder="SpÃ©cialitÃ©"
+            placeholder="Spécialité"
             value={needForm.specialization}
             onChange={(event) =>
               setNeedForm({
@@ -854,12 +854,12 @@ export default function DepartmentWorkloadPage() {
             </button>
             {!selectedCampaignId ? (
               <p className="mt-2 text-xs text-muted-foreground">
-                SÃ©lectionnez une campagne avant dâ€™ajouter un besoin.
+                Sélectionnez une campagne avant d’ajouter un besoin.
               </p>
             ) : null}
             {courses.length === 0 ? (
               <p className="mt-2 text-xs text-muted-foreground">
-                Aucune matiÃ¨re disponible dans le catalogue.
+                Aucune matière disponible dans le catalogue.
               </p>
             ) : null}
           </div>
@@ -869,11 +869,11 @@ export default function DepartmentWorkloadPage() {
           <table className="w-full min-w-[650px] text-left text-sm">
             <thead className="border-b text-muted-foreground">
               <tr>
-                <th className="py-2 pr-3">MatiÃ¨re</th>
+                <th className="py-2 pr-3">Matière</th>
                 <th className="py-2 pr-3">Type</th>
-                <th className="py-2 pr-3">SpÃ©cialitÃ©</th>
+                <th className="py-2 pr-3">Spécialité</th>
                 <th className="py-2 pr-3">Niveau / Section</th>
-                <th className="py-2">QuantitÃ©</th>
+                <th className="py-2">Quantité</th>
               </tr>
             </thead>
             <tbody>
@@ -883,12 +883,12 @@ export default function DepartmentWorkloadPage() {
                     {need.courseName ||
                       courses.find((course) => course.id === need.courseId)?.name ||
                       need.courseId ||
-                      'â€”'}
+                      '—'}
                   </td>
-                  <td className="py-3 pr-3">{need.sessionType || 'â€”'}</td>
-                  <td className="py-3 pr-3">{need.specialization || 'â€”'}</td>
+                  <td className="py-3 pr-3">{need.sessionType || '—'}</td>
+                  <td className="py-3 pr-3">{need.specialization || '—'}</td>
                   <td className="py-3 pr-3">
-                    {[need.level, need.section].filter(Boolean).join(' / ') || 'â€”'}
+                    {[need.level, need.section].filter(Boolean).join(' / ') || '—'}
                   </td>
                   <td className="py-3">{need.quantity ?? 1}</td>
                 </tr>
@@ -899,7 +899,7 @@ export default function DepartmentWorkloadPage() {
                     colSpan={5}
                     className="py-5 text-center text-muted-foreground"
                   >
-                    Aucun besoin enregistrÃ© pour cette campagne.
+                    Aucun besoin enregistré pour cette campagne.
                   </td>
                 </tr>
               ) : null}
@@ -909,8 +909,8 @@ export default function DepartmentWorkloadPage() {
       </SectionCard>
 
       <SectionCard
-        title="PrÃ©fÃ©rences des enseignants"
-        description="Consultez les choix transmis par les enseignants pour la campagne sÃ©lectionnÃ©e."
+        title="Préférences des enseignants"
+        description="Consultez les choix transmis par les enseignants pour la campagne sélectionnée."
         icon={<ClipboardList className="h-5 w-5" />}
       >
         <div className="overflow-x-auto">
@@ -918,7 +918,7 @@ export default function DepartmentWorkloadPage() {
             <thead className="border-b text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3">Enseignant</th>
-                <th className="py-2 pr-3">MatiÃ¨re</th>
+                <th className="py-2 pr-3">Matière</th>
                 <th className="py-2 pr-3">Type</th>
                 <th className="py-2 pr-3">Rang</th>
                 <th className="py-2">Remarques</th>
@@ -933,16 +933,16 @@ export default function DepartmentWorkloadPage() {
                       'Enseignant'}
                   </td>
                   <td className="py-3 pr-3">
-                    {preference.courseName || 'â€”'}
+                    {preference.courseName || '—'}
                   </td>
                   <td className="py-3 pr-3">
-                    {preference.sessionType || 'â€”'}
+                    {preference.sessionType || '—'}
                   </td>
                   <td className="py-3 pr-3">
-                    {preference.rank ?? 'â€”'}
+                    {preference.rank ?? '—'}
                   </td>
                   <td className="py-3">
-                    {preference.remarks || 'â€”'}
+                    {preference.remarks || '—'}
                   </td>
                 </tr>
               ))}
@@ -952,7 +952,7 @@ export default function DepartmentWorkloadPage() {
                     colSpan={5}
                     className="py-5 text-center text-muted-foreground"
                   >
-                    Aucune prÃ©fÃ©rence reÃ§ue pour cette campagne.
+                    Aucune préférence reçue pour cette campagne.
                   </td>
                 </tr>
               ) : null}
@@ -986,8 +986,8 @@ export default function DepartmentWorkloadPage() {
               <option key={need.id} value={need.id}>
                 {need.courseName ||
                   courses.find((course) => course.id === need.courseId)?.name ||
-                  'MatiÃ¨re'}{' '}
-                â€” {need.sessionType} â€” {need.specialization} â€” {need.level}
+                  'Matière'}{' '}
+                — {need.sessionType} — {need.specialization} — {need.level}
               </option>
             ))}
           </select>
@@ -1023,7 +1023,7 @@ export default function DepartmentWorkloadPage() {
               })
             }
             required
-            aria-label="Nombre de besoins affectÃ©s"
+            aria-label="Nombre de besoins affectés"
           />
 
           <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
@@ -1052,7 +1052,7 @@ export default function DepartmentWorkloadPage() {
               }
             >
               <Plus className="h-4 w-4" />
-              Enregistrer lâ€™affectation
+              Enregistrer l’affectation
             </button>
           </div>
         </form>
@@ -1062,7 +1062,7 @@ export default function DepartmentWorkloadPage() {
             <thead className="border-b text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3">Enseignant</th>
-                <th className="py-2 pr-3">MatiÃ¨re</th>
+                <th className="py-2 pr-3">Matière</th>
                 <th className="py-2 pr-3">Nombre</th>
                 <th className="py-2 pr-3">Statut</th>
                 <th className="py-2">Validation</th>
@@ -1081,13 +1081,13 @@ export default function DepartmentWorkloadPage() {
                               (teacher) => teacher.id === allocation.teacherId,
                             )!,
                           )
-                        : allocation.teacherId || 'â€”'}
+                        : allocation.teacherId || '—'}
                   </td>
                   <td className="py-3 pr-3">
                     {allocation.courseName ||
                       needs.find((need) => need.id === allocation.needId)
                         ?.courseName ||
-                      'â€”'}
+                      '—'}
                   </td>
                   <td className="py-3 pr-3">
                     {allocation.assignedCount ?? 1}
@@ -1109,7 +1109,7 @@ export default function DepartmentWorkloadPage() {
                     colSpan={5}
                     className="py-5 text-center text-muted-foreground"
                   >
-                    Aucune affectation enregistrÃ©e.
+                    Aucune affectation enregistrée.
                   </td>
                 </tr>
               ) : null}
@@ -1136,8 +1136,8 @@ export default function DepartmentWorkloadPage() {
       </SectionCard>
 
       <SectionCard
-        title="ParamÃ¨tres de charge pÃ©dagogique"
-        description="Configurez les coefficients TD/TP et la durÃ©e de rÃ©fÃ©rence dâ€™une sÃ©ance."
+        title="Paramètres de charge pédagogique"
+        description="Configurez les coefficients TD/TP et la durée de référence d’une séance."
         icon={<BriefcaseBusiness className="h-5 w-5" />}
       >
         <form onSubmit={saveSettings} className="grid gap-3 md:grid-cols-3">
@@ -1157,7 +1157,7 @@ export default function DepartmentWorkloadPage() {
                   tdWeight: event.target.value,
                 })
               }
-              placeholder="Ã€ configurer"
+              placeholder="À configurer"
             />
           </div>
 
@@ -1177,13 +1177,13 @@ export default function DepartmentWorkloadPage() {
                   tpWeight: event.target.value,
                 })
               }
-              placeholder="Ã€ configurer"
+              placeholder="À configurer"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium">
-              DurÃ©e dâ€™une sÃ©ance (heures)
+              Durée d’une séance (heures)
             </label>
             <input
               className={inputClass}
@@ -1203,15 +1203,15 @@ export default function DepartmentWorkloadPage() {
 
           <div className="md:col-span-3">
             <button type="submit" className={buttonClass} disabled={busy}>
-              Enregistrer les paramÃ¨tres
+              Enregistrer les paramètres
             </button>
           </div>
         </form>
       </SectionCard>
 
       <SectionCard
-        title="RÃ©fÃ©rences de charge des enseignants"
-        description="DÃ©finissez le grade, le statut et le volume horaire de rÃ©fÃ©rence de chaque enseignant."
+        title="Références de charge des enseignants"
+        description="Définissez le grade, le statut et le volume horaire de référence de chaque enseignant."
         icon={<Users className="h-5 w-5" />}
       >
         <form
@@ -1269,7 +1269,7 @@ export default function DepartmentWorkloadPage() {
             type="number"
             min="0"
             step="0.5"
-            placeholder="Heures de rÃ©fÃ©rence"
+            placeholder="Heures de référence"
             value={teacherProfileForm.referenceHours}
             onChange={(event) =>
               setTeacherProfileForm({
