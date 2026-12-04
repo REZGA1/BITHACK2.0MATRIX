@@ -1,4 +1,10 @@
-export const ROLES = ['DOYEN', 'CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT'] as const;
+export const ROLES = [
+  'DOYEN',
+  'CHEF_DE_DEPARTEMENT',
+  'STAFF',
+  'TEACHER',
+  'STUDENT',
+] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -55,6 +61,10 @@ export const NOTIFICATION_TYPES = [
   'JUSTIFICATION_ACCEPTED',
   'JUSTIFICATION_REJECTED',
   'ABSENCE_THRESHOLD',
+  'WORKLOAD_CAMPAIGN_OPENED',
+  'WORKLOAD_PREFERENCES_SUBMITTED',
+  'WORKLOAD_REMINDER',
+  'WORKLOAD_ALLOCATED',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

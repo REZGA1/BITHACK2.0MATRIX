@@ -1,3 +1,4 @@
+
 import { Loader2, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -54,12 +55,12 @@ function navigationFor(user: AppUser): NavItem[] {
     ];
   }
 
-  return [
-    { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
-    { to: 'supports', labelKey: 'nav.materialsAdmin' },
-    { to: 'notifications', labelKey: 'nav.notifications' },
-    { to: 'profil', labelKey: 'nav.profile' },
-  ];
+  if (user.role === 'STAFF') {
+    // A3 ATS: timetable consultation for logistical support only.
+    return [{ to: 'emploi-du-temps', labelKey: 'nav.timetable' }];
+  }
+
+  return [];
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
@@ -115,9 +116,6 @@ export default function AppLayout() {
     try {
       await authClient.signOut();
     } finally {
-      // A full reload discards any cached session state; navigating inside the
-      // SPA could race with the session hook and bounce the user back into the
-      // authenticated layout.
       window.location.assign('/connexion');
     }
   }
@@ -226,7 +224,7 @@ export default function AppLayout() {
           <Notice>{t('shell.missingAssignment')}</Notice>
         ) : null}
 
-        {me.role === 'STAFF' && me.permissions.length === 0 ? (
+        {me.role === 'STAFF' && !me.permissions.includes('timetable.read') ? (
           <Notice>{t('shell.noPermissions')}</Notice>
         ) : null}
 

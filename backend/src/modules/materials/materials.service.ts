@@ -1,3 +1,4 @@
+
 import path from 'node:path';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { HttpError } from '../../shared/http-error.js';
@@ -104,20 +105,23 @@ async function canReadMaterial(actor: Actor, material: MaterialBase): Promise<bo
   switch (actor.role) {
     case 'DOYEN':
       return true;
+
     case 'CHEF_DE_DEPARTEMENT':
-    case 'STAFF':
       return Boolean(actor.departmentId && actor.departmentId === material.departmentId);
+
     case 'TEACHER':
       return teacherTeaches(actor.id, material.courseId, material.groupId);
+
     case 'STUDENT': {
       if (!actor.groupId || actor.groupId !== material.groupId) {
         return false;
       }
-      // The student must also be enrolled in the module. Enrollment is derived
-      // from the group's scheduled sessions, which come from PROGRES.
+
+      // Students must belong to the material's group and be enrolled in its course.
       const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
       return enrolledCourseIds.includes(material.courseId);
     }
+
     default:
       return false;
   }
@@ -125,7 +129,11 @@ async function canReadMaterial(actor: Actor, material: MaterialBase): Promise<bo
 
 async function assertCanRead(actor: Actor, material: MaterialBase): Promise<void> {
   if (!(await canReadMaterial(actor, material))) {
-    throw new HttpError(403, 'FORBIDDEN', 'Vous ne pouvez pas accéder à ce support de cours.');
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'You cannot access pedagogical resources',
+    );
   }
 }
 
@@ -134,6 +142,7 @@ function withVersions(
   versions: Awaited<ReturnType<typeof listVersionsForMaterials>>,
 ): MaterialWithVersions[] {
   const byMaterial = new Map<string, typeof versions>();
+
   for (const version of versions) {
     const list = byMaterial.get(version.materialId) ?? [];
     list.push(version);
@@ -157,10 +166,12 @@ export async function getMaterials(
       throw new HttpError(
         409,
         'NO_GROUP_ASSIGNED',
-        'Votre groupe académique n’est pas encore renseigné. Contactez l’administration.',
+        'Your academic group has not been assigned yet. Contact the administration.',
       );
     }
+
     const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
+
     materials = await listMaterials({
       groupId: actor.groupId,
       courseId: filters.courseId,
@@ -170,18 +181,25 @@ export async function getMaterials(
   } else if (actor.role === 'TEACHER') {
     const pairs = await listTeacherTeachingPairs(actor.id);
     const allowedPairs = new Set(pairs.map((pair) => `${pair.courseId}:${pair.groupId}`));
+
     const candidates = await listMaterials({
       groupId: filters.groupId,
       courseId: filters.courseId,
       category: filters.category,
     });
+
     materials = candidates.filter((entry) =>
       allowedPairs.has(`${entry.courseId}:${entry.groupId}`),
     );
   } else if (actor.role === 'CHEF_DE_DEPARTEMENT') {
     if (!actor.departmentId) {
-      throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+      throw new HttpError(
+        403,
+        'FORBIDDEN',
+        'You are not assigned to a department',
+      );
     }
+
     materials = await listMaterials({
       departmentId: actor.departmentId,
       groupId: filters.groupId,
@@ -195,15 +213,11 @@ export async function getMaterials(
       category: filters.category,
     });
   } else {
-    if (!actor.departmentId) {
-      throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
-    }
-    materials = await listMaterials({
-      departmentId: actor.departmentId,
-      groupId: filters.groupId,
-      courseId: filters.courseId,
-      category: filters.category,
-    });
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'You cannot access pedagogical resources',
+    );
   }
 
   const versions = await listVersionsForMaterials(materials.map((entry) => entry.id));
@@ -212,8 +226,13 @@ export async function getMaterials(
 
 export async function getTeachablePairs(actor: Actor) {
   if (actor.role !== 'TEACHER') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can publish course materials');
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'Only teachers can publish course materials',
+    );
   }
+
   return listTeacherTeachingPairs(actor.id);
 }
 
@@ -222,7 +241,11 @@ export async function createMaterial(
   input: CreateMaterialInput,
 ): Promise<MaterialWithVersions> {
   if (actor.role !== 'TEACHER') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can publish course materials');
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'Only teachers can publish course materials',
+    );
   }
 
   const [courseEntry, group] = await Promise.all([
@@ -233,9 +256,11 @@ export async function createMaterial(
   if (!courseEntry) {
     throw new HttpError(400, 'INVALID_COURSE', 'The selected course does not exist');
   }
+
   if (!group) {
     throw new HttpError(400, 'INVALID_GROUP', 'The selected group does not exist');
   }
+
   if (group.departmentId !== courseEntry.departmentId) {
     throw new HttpError(
       400,
@@ -243,8 +268,13 @@ export async function createMaterial(
       'The selected group does not belong to the course department',
     );
   }
+
   if (!(await teacherTeaches(actor.id, input.courseId, input.groupId))) {
-    throw new HttpError(403, 'FORBIDDEN', 'You do not teach this course to this group');
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'You do not teach this course to this group',
+    );
   }
 
   const created = await createMaterialRecord({
@@ -261,6 +291,7 @@ export async function createMaterial(
   }
 
   const materialEntry = await findMaterialById(created.id);
+
   if (!materialEntry) {
     throw new Error('Created material could not be read');
   }
@@ -276,25 +307,37 @@ export async function uploadMaterialVersion(
   body: Buffer,
 ) {
   if (actor.role !== 'TEACHER') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can publish course materials');
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'Only teachers can publish course materials',
+    );
   }
 
   const materialEntry = await findMaterialById(materialId);
+
   if (!materialEntry) {
     throw new HttpError(404, 'MATERIAL_NOT_FOUND', 'Course material not found');
   }
+
   if (!(await teacherTeaches(actor.id, materialEntry.courseId, materialEntry.groupId))) {
-    throw new HttpError(403, 'FORBIDDEN', 'You do not teach this course to this group');
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'You do not teach this course to this group',
+    );
   }
 
   if (body.length === 0) {
     throw new HttpError(400, 'INVALID_FILE', 'The uploaded file is empty');
   }
+
   if (body.length > MAX_MATERIAL_BYTES) {
     throw new HttpError(413, 'FILE_TOO_LARGE', 'Course materials must be 15 MB or smaller');
   }
 
   const contentType = normalizeContentType(declaredContentType);
+
   if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
     throw new HttpError(
       400,
@@ -302,6 +345,7 @@ export async function uploadMaterialVersion(
       'Allowed file types are PDF, DOCX, PPTX, ZIP, images and text',
     );
   }
+
   assertFileSignature(body, contentType);
 
   const version = await nextVersionNumber(materialId);
@@ -339,34 +383,47 @@ export async function uploadMaterialVersion(
         'Another version was uploaded at the same time. Please try again.',
       );
     }
+
     throw error;
   }
 }
 
 export async function getMaterialVersions(actor: Actor, materialId: string) {
   const materialEntry = await findMaterialById(materialId);
+
   if (!materialEntry) {
     throw new HttpError(404, 'MATERIAL_NOT_FOUND', 'Course material not found');
   }
+
   await assertCanRead(actor, materialEntry);
 
   return listVersions(materialId);
 }
 
-export async function downloadMaterialVersion(actor: Actor, materialId: string, version: number) {
+export async function downloadMaterialVersion(
+  actor: Actor,
+  materialId: string,
+  version: number,
+) {
   const materialEntry = await findMaterialById(materialId);
+
   if (!materialEntry) {
     throw new HttpError(404, 'MATERIAL_NOT_FOUND', 'Course material not found');
   }
+
   await assertCanRead(actor, materialEntry);
 
   const versionEntry = await findVersion(materialId, version);
+
   if (!versionEntry) {
     throw new HttpError(404, 'VERSION_NOT_FOUND', 'This version does not exist');
   }
 
   const object = await s3.send(
-    new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: versionEntry.objectKey }),
+    new GetObjectCommand({
+      Bucket: UPLOADS_BUCKET,
+      Key: versionEntry.objectKey,
+    }),
   );
 
   if (!object.Body) {

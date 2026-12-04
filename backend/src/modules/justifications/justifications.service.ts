@@ -1,3 +1,4 @@
+
 import path from 'node:path';
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { HttpError } from '../../shared/http-error.js';
@@ -6,7 +7,11 @@ import type { Actor } from '../auth/auth.actor.js';
 import type { JustificationStatus } from '../auth/auth.constants.js';
 import { findAttendanceForStudent } from '../attendance/attendance.repository.js';
 import { evaluateAbsenceThreshold } from '../attendance/absence-alerts.service.js';
-import { createNotificationsForUsers } from '../notifications/notifications.repository.js';
+import { recordAudit } from '../audit/audit.repository.js';
+import {
+  createNotificationsForUsers,
+  listChefsForDepartment,
+} from '../notifications/notifications.repository.js';
 import {
   createJustificationRecord,
   findJustificationById,
@@ -136,13 +141,23 @@ export async function submitJustification(
   let justification: JustificationRow;
   try {
     if (existing) {
-      await replaceRejectedJustification(existing.id, {
+      const replaced = await replaceRejectedJustification(existing.id, {
         objectKey,
         fileName: fileName.slice(0, 200),
         contentType,
         size: body.length,
       });
+
+      if (!replaced) {
+        throw new HttpError(
+          409,
+          'JUSTIFICATION_ALREADY_REVIEWED',
+          'Le justificatif a changé de statut. Actualisez la page et réessayez.',
+        );
+      }
+
       await deleteObject(existing.objectKey);
+
       const updated = await findJustificationById(existing.id);
       if (!updated) {
         throw new HttpError(500, 'JUSTIFICATION_NOT_FOUND', 'Justificatif introuvable.');
@@ -163,11 +178,33 @@ export async function submitJustification(
     throw error;
   }
 
+  const departmentReviewers = await listChefsForDepartment(justification.departmentId);
+
   await createNotificationsForUsers([actor.id], {
     type: 'JUSTIFICATION_SUBMITTED',
     title: 'Justificatif déposé',
     message: `Votre justificatif pour ${attendance.courseName} a bien été reçu le ${justification.submittedAt.toLocaleString('fr-FR')}. Statut : En attente.`,
     relatedEntityId: justification.id,
+  });
+
+  await createNotificationsForUsers(departmentReviewers, {
+    type: 'JUSTIFICATION_SUBMITTED',
+    title: 'Nouveau justificatif à examiner',
+    message: `${justification.studentName} a déposé un justificatif pour ${justification.courseName}.`,
+    relatedEntityId: justification.id,
+  });
+
+  await recordAudit({
+    actorId: actor.id,
+    targetUserId: actor.id,
+    action: 'JUSTIFICATION_SUBMITTED',
+    details: {
+      justificationId: justification.id,
+      attendanceId,
+      courseId: justification.courseId,
+      departmentId: justification.departmentId,
+      resubmission: Boolean(existing),
+    },
   });
 
   return justification;
@@ -217,10 +254,33 @@ export async function reviewJustification(
     );
   }
 
-  await reviewJustificationRecord(id, {
+  const normalizedReason = reason?.trim() || null;
+
+  const reviewed = await reviewJustificationRecord(id, {
     status,
-    reason: reason?.trim() || null,
+    reason: normalizedReason,
     reviewedById: actor.id,
+  });
+
+  if (!reviewed) {
+    throw new HttpError(
+      409,
+      'JUSTIFICATION_ALREADY_REVIEWED',
+      'Ce justificatif vient déjà d’être traité. Actualisez la page.',
+    );
+  }
+
+  await recordAudit({
+    actorId: actor.id,
+    targetUserId: justification.studentId,
+    action: status === 'ACCEPTED' ? 'JUSTIFICATION_ACCEPTED' : 'JUSTIFICATION_REJECTED',
+    details: {
+      justificationId: justification.id,
+      attendanceId: justification.attendanceId,
+      courseId: justification.courseId,
+      departmentId: justification.departmentId,
+      reason: normalizedReason,
+    },
   });
 
   await createNotificationsForUsers([justification.studentId], {
@@ -229,12 +289,10 @@ export async function reviewJustification(
     message:
       status === 'ACCEPTED'
         ? `Votre justificatif pour ${justification.courseName} a été accepté. L’absence est désormais justifiée.`
-        : `Votre justificatif pour ${justification.courseName} a été refusé. Motif : ${reason?.trim()}.`,
+        : `Votre justificatif pour ${justification.courseName} a été refusé. Motif : ${normalizedReason}.`,
     relatedEntityId: justification.id,
   });
 
-  // An accepted justification lowers the rate; a rejection may cross the
-  // module threshold. Re-evaluate in both cases.
   await evaluateAbsenceThreshold(
     justification.studentId,
     justification.courseId,
@@ -245,6 +303,7 @@ export async function reviewJustification(
   if (!updated) {
     throw new HttpError(404, 'JUSTIFICATION_NOT_FOUND', 'Justificatif introuvable.');
   }
+
   return updated;
 }
 
@@ -258,6 +317,7 @@ export async function downloadJustificationFile(actor: Actor, id: string) {
     (actor.role === 'STUDENT' && justification.studentId === actor.id) ||
     actor.role === 'DOYEN' ||
     (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId === justification.departmentId);
+
   if (!allowed) {
     throw new HttpError(403, 'FORBIDDEN', 'Vous ne pouvez pas accéder à ce justificatif.');
   }
@@ -265,6 +325,7 @@ export async function downloadJustificationFile(actor: Actor, id: string) {
   const object = await s3.send(
     new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: justification.objectKey }),
   );
+
   if (!object.Body) {
     throw new HttpError(404, 'FILE_NOT_FOUND', 'Le fichier n’est plus disponible.');
   }

@@ -1,3 +1,4 @@
+
 import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../shared/db.js';
@@ -90,14 +91,17 @@ export async function createJustificationRecord(input: {
   const rows = await db.insert(absenceJustification).values(input).returning({
     id: absenceJustification.id,
   });
+
   const created = rows[0];
   if (!created) {
     throw new Error('Created justification could not be read');
   }
+
   const result = await findJustificationById(created.id);
   if (!result) {
     throw new Error('Created justification could not be read');
   }
+
   return result;
 }
 
@@ -109,8 +113,8 @@ export async function replaceRejectedJustification(
     contentType: string;
     size: number;
   },
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(absenceJustification)
     .set({
       ...input,
@@ -120,14 +124,22 @@ export async function replaceRejectedJustification(
       reviewedAt: null,
       reviewedById: null,
     })
-    .where(eq(absenceJustification.id, id));
+    .where(
+      and(
+        eq(absenceJustification.id, id),
+        eq(absenceJustification.status, 'REJECTED'),
+      ),
+    )
+    .returning({ id: absenceJustification.id });
+
+  return rows.length > 0;
 }
 
 export async function reviewJustificationRecord(
   id: string,
   input: { status: JustificationStatus; reason: string | null; reviewedById: string },
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const rows = await db
     .update(absenceJustification)
     .set({
       status: input.status,
@@ -135,7 +147,15 @@ export async function reviewJustificationRecord(
       reviewedById: input.reviewedById,
       reviewedAt: new Date(),
     })
-    .where(eq(absenceJustification.id, id));
+    .where(
+      and(
+        eq(absenceJustification.id, id),
+        eq(absenceJustification.status, 'PENDING'),
+      ),
+    )
+    .returning({ id: absenceJustification.id });
+
+  return rows.length > 0;
 }
 
 export async function listJustificationsForReview(
@@ -143,9 +163,11 @@ export async function listJustificationsForReview(
   status?: JustificationStatus,
 ): Promise<JustificationRow[]> {
   const conditions: SQL[] = [];
+
   if (departmentId) {
     conditions.push(eq(course.departmentId, departmentId));
   }
+
   if (status) {
     conditions.push(eq(absenceJustification.status, status));
   }
