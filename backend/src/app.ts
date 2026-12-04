@@ -1,0 +1,37 @@
+import express, { type Express } from 'express';
+import { attendanceRouter } from './modules/attendance/attendance.routes.js';
+import { authHandler } from './modules/auth/auth.routes.js';
+import { departmentsRouter } from './modules/departments/departments.routes.js';
+import { gradesRouter } from './modules/grades/grades.routes.js';
+import { healthRouter } from './modules/health/health.routes.js';
+import { justificationsRouter } from './modules/justifications/justifications.routes.js';
+import { materialsRouter } from './modules/materials/materials.routes.js';
+import { notificationsRouter } from './modules/notifications/notifications.routes.js';
+import { profileRouter } from './modules/profile/profile.routes.js';
+import { timetableRouter } from './modules/timetable/timetable.routes.js';
+import { usersRouter } from './modules/users/users.routes.js';
+import { errorHandler } from './shared/error-handler.js';
+
+export function createApp(): Express {
+  const app = express();
+
+  // Mount Better Auth before any body parser: it reads the raw request stream
+  // itself.
+  app.all('/api/auth/*', authHandler);
+
+  app.use(express.json({ limit: '100kb' }));
+
+  app.use('/api', usersRouter);
+  app.use('/api', departmentsRouter);
+  app.use('/api', profileRouter);
+  app.use('/api', timetableRouter);
+  app.use('/api', attendanceRouter);
+  app.use('/api', justificationsRouter);
+  app.use('/api', notificationsRouter);
+  app.use('/api', materialsRouter);
+  app.use('/api', gradesRouter);
+  app.use('/health', healthRouter);
+  app.use(errorHandler);
+
+  return app;
+}

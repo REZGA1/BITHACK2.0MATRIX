@@ -6,23 +6,30 @@ feuilles de présence papier et l’envoi de supports de cours par e-mail.
 
 ## Fonctionnalités
 
-- **Emploi du temps** : séances par semaine, vues filtrées par rôle, création par le Chef ou le
-  Doyen, détection des conflits enseignant / salle / groupe avec message explicite et garantie en
-  base de données.
-- **Feuilles de présence numériques** : saisie par l’enseignant assigné, historique et taux de
-  présence pour l’étudiant, statistiques pour le Chef et le Doyen.
-- **Supports de cours versionnés** : upload de `v1`, `v2`, …, historique et téléchargement contrôlé
-  par groupe, département et affectation d’enseignement. Fichiers dans le bucket privé `uploads`.
+- **Emploi du temps étudiant** : emploi du temps publié du groupe, vues semaine et semestre, type
+  de séance, enseignant, salle, horaires et notifications de publication/modification. Détection
+  des conflits enseignant / salle / groupe avec garantie en base de données.
+- **Feuilles de présence numériques** : saisie par l’enseignant assigné, statistiques pour le Chef
+  et le Doyen.
+- **Pointage QR** : l’enseignant affiche un QR limité dans le temps ; l’étudiant le scanne depuis le
+  site avec la caméra de son téléphone. Un QR expiré ou appartenant à un autre groupe est refusé.
+- **Absences et justificatifs** : l’étudiant consulte ses absences, dépose un PDF ou une photo,
+  suit le statut et le motif de refus. Le Chef de département (N1) accepte ou refuse.
+- **Taux d’absence et seuils** : taux global et par module, seuil configurable par module, alerte
+  étudiante et départementale lorsqu’il est dépassé.
+- **Supports de cours versionnés** : catégories (cours, TD, annales, bibliographie), upload de
+  `v1`, `v2`, …, historique et téléchargement contrôlé par groupe, module et affectation
+  d’enseignement. Fichiers dans le bucket privé `uploads`.
 - **Notes PROGRES en lecture seule** : aucun formulaire ni route d’écriture. Le prototype affiche un
   miroir synthétique clairement identifié ; en production, l’import vient de PROGRES.
-- **Comptes et rôles** : inscription publique limitée à Étudiant/Enseignant, Doyen unique, Chef créé
-  par le Doyen, personnel géré par le Doyen ou son supérieur direct.
+- **Comptes et rôles** : aucune inscription publique. Les comptes étudiants et enseignants sont
+  provisionnés par l’administration ; l’étudiant se connecte avec son matricule.
 
 ## Stack
 
 | Domaine  | Choix                                                                             |
 | -------- | --------------------------------------------------------------------------------- |
-| Monorepo | npm workspaces (`apps/*`), un seul lockfile                                       |
+| Monorepo | npm workspaces (`backend`, `frontend`), un seul lockfile                          |
 | Frontend | React 19, Vite 8, TypeScript, Tailwind CSS 3, shadcn/ui, Zod, Axios, React Router |
 | Backend  | Node.js 24.23.0, Express 4, TypeScript, Zod                                       |
 | Auth     | Better Auth (email + mot de passe), Drizzle adapter                               |
@@ -32,7 +39,8 @@ feuilles de présence papier et l’envoi de supports de cours par e-mail.
 
 ## Prérequis
 
-- **Node.js `24.23.0`** (`.nvmrc` et `engines.node`) et npm `11.21.3`.
+- **Node.js `24.23.0`** (`.nvmrc`) et npm `11.21.3`. `engines.node` utilise `24.x` car Vercel
+  ne fournit que les versions majeures ; les deux restent sur Node 24.
 - Un compte Neon et la CLI (`npm i -g neon@latest`).
 - `nvm` sur Fedora/Linux, `nvm-windows` sur Windows.
 
@@ -82,7 +90,6 @@ PORT=3001
 
 # Facultatif : surcharge des comptes de démonstration du seed.
 DEMO_DOYEN_PASSWORD=
-DEMO_PASSWORD=
 ```
 
 Les secrets restent côté backend. Ne les exposez jamais via `VITE_*`.
@@ -90,8 +97,8 @@ Les secrets restent côté backend. Ne les exposez jamais via `VITE_*`.
 ## Base de données et données de démonstration
 
 ```bash
-npm run db:migrate -w apps/api   # applique les migrations (connexion directe)
-npm run db:seed -w apps/api      # recrée les données de démonstration
+npm run db:migrate -w backend   # applique les migrations (connexion directe)
+npm run db:seed -w backend      # recrée les données de démonstration
 ```
 
 Le seed est idempotent pour les comptes, départements, groupes, salles et cours. Il recrée les
@@ -100,15 +107,17 @@ Neon, relancez simplement la commande : le seed repart d’un état cohérent.
 
 ### Comptes de démonstration
 
-| Profil              | Adresse e-mail           | Mot de passe |
+| Profil              | Identifiant              | Mot de passe |
 | ------------------- | ------------------------ | ------------ |
 | Doyen               | `Doyen@gmail.com`        | `Doyen`      |
-| Chef de département | `chef.info@demo.test`    | `Demo1234!`  |
-| Enseignant          | `teacher.info@demo.test` | `Demo1234!`  |
-| Étudiant            | `student@demo.test`      | `Demo1234!`  |
+| Chef de département | `chef.info@demo.test`    | `Amel`       |
+| Enseignant          | `teacher.info@demo.test` | `Yacine`     |
+| Étudiant            | `12345` (matricule)      | `Lina`       |
 
 Ces comptes sont réservés à la démonstration locale. Ne les utilisez pas en production. L’adresse du
 Doyen est stockée en minuscules par Better Auth ; la connexion avec `Doyen@gmail.com` fonctionne.
+Les étudiants disposent d’un matricule unique stocké comme texte (zéros initiaux préservés) et d’un
+mot de passe initial égal à leur prénom. Better Auth stocke uniquement le hash du mot de passe.
 
 ## Lancer l’application
 
@@ -121,6 +130,42 @@ npm run dev:web
 
 Le web appelle l’API via le proxy Vite (`/api` → `localhost:3001`), ce qui garde le cookie de session
 en first-party.
+
+## Déploiement Vercel
+
+Le dépôt se déploie en **un seul projet Vercel** : le frontend statique et l’API Express dans une
+même fonction. Les requêtes `/api/*` restent donc sur la même origine que le frontend, et le cookie
+de session reste first-party (aucune configuration CORS nécessaire).
+
+Fichiers concernés :
+
+- `vercel.json` : build des deux workspaces, sortie `frontend/dist`, rewrites `/api/*`.
+- `api/index.ts` : adaptateur serverless qui exporte l’application Express compilée
+  (`backend/dist/app.js`).
+
+Étapes :
+
+1. Importer le dépôt dans Vercel (preset **Other**, pas de Root Directory personnalisé).
+2. Ajouter les variables d’environnement (Production **et** Preview) :
+
+   ```text
+   DATABASE_URL            # connexion Neon poolée
+   DATABASE_URL_UNPOOLED   # utile seulement pour lancer les migrations localement
+   AWS_ACCESS_KEY_ID
+   AWS_SECRET_ACCESS_KEY
+   AWS_ENDPOINT_URL_S3
+   AWS_REGION
+   BETTER_AUTH_SECRET
+   BETTER_AUTH_URL=https://<votre-projet>.vercel.app
+   WEB_ORIGIN=https://<votre-projet>.vercel.app
+   ```
+
+3. Déployer (`npx vercel` puis `npx vercel --prod`, ou via Git).
+
+`BETTER_AUTH_URL` et `WEB_ORIGIN` doivent correspondre exactement au domaine public, sinon Better
+Auth refuse l’origine. Les migrations et le seed ne sont pas exécutés par Vercel : lancez-les depuis
+la machine locale (`npm run db:migrate -w backend`, `npm run db:seed -w backend`) contre la base
+Neon utilisée en production.
 
 ## Vérifications
 
@@ -147,5 +192,9 @@ conflit échoue volontairement sans créer de séance. Une base de test dédiée
 - Les notes affichées sont un miroir PROGRES synthétique, pas une intégration réelle.
 - Les tests utilisent la base de développement seedée tant qu’une branche Neon de test n’est pas
   créée.
-- Certains réseaux locaux résolvent Neon en IPv6 d’abord ; `apps/api/src/shared/db.ts` force IPv4 et
+- Certains réseaux locaux résolvent Neon en IPv6 d’abord ; `backend/src/shared/db.ts` force IPv4 et
   désactive la sélection automatique d’adresses pour éviter les timeouts.
+- Le scan QR utilise la caméra du navigateur : il faut `localhost` en développement ou HTTPS en
+  production.
+- Aucun délai de trois jours n’est imposé pour déposer un justificatif : le PDF de référence ne le
+  prévoit pas.

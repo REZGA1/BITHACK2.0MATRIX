@@ -15,10 +15,15 @@ Les routes Better Auth (`/api/auth/*`) conservent leur propre format.
 
 ## Authentification
 
-Better Auth gère l’inscription, la connexion, la session et la déconnexion. Le cookie de session
-est vérifié côté serveur à chaque requête protégée. Aucun identifiant de rôle, de département ou de
-groupe fourni par le client n’est utilisé pour l’autorisation : le serveur relit ces valeurs depuis
-la session.
+Better Auth gère la connexion, la session et la déconnexion. **L’inscription publique est
+désactivée** (`disableSignUp`) : les comptes sont provisionnés par l’administration. Le cookie de
+session est vérifié côté serveur à chaque requête protégée. Aucun identifiant de rôle, de
+département ou de groupe fourni par le client n’est utilisé pour l’autorisation : le serveur relit
+ces valeurs depuis la session.
+
+Les étudiants se connectent avec leur **matricule** (stocké comme texte, unique) et leur mot de passe
+initial. Le client transforme le matricule en alias interne `matricule@students.local` pour Better
+Auth ; aucun endpoint d’inscription n’est exposé. Les autres rôles utilisent leur adresse e-mail.
 
 | Méthode | Route         | Accès                        |
 | ------- | ------------- | ---------------------------- |
@@ -38,7 +43,7 @@ la session.
 
 Règles principales :
 
-- L’inscription publique n’accepte que `STUDENT` et `TEACHER`.
+- Aucune inscription publique étudiante ou enseignante.
 - Un seul `DOYEN` peut exister (index partiel PostgreSQL).
 - Un seul Chef actif par département.
 - Le Doyen crée les Chefs de département et peut gérer tous les comptes.
@@ -56,19 +61,25 @@ Règles principales :
 
 ## Emploi du temps
 
-| Méthode | Route                                                            | Accès                      |
-| ------- | ---------------------------------------------------------------- | -------------------------- |
-| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=` | Session, filtré par rôle   |
-| POST    | `/api/sessions`                                                  | Chef de département, Doyen |
-| PATCH   | `/api/sessions/:id`                                              | Chef de département, Doyen |
-| DELETE  | `/api/sessions/:id`                                              | Chef de département, Doyen |
-| GET     | `/api/rooms`                                                     | Session                    |
-| POST    | `/api/rooms`                                                     | Chef de département, Doyen |
-| GET     | `/api/courses`                                                   | Session                    |
-| POST    | `/api/courses`                                                   | Chef de département, Doyen |
+| Méthode | Route                                                                      | Accès                      |
+| ------- | -------------------------------------------------------------------------- | -------------------------- |
+| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&semester=` | Session, filtré par rôle   |
+| POST    | `/api/sessions`                                                            | Chef de département, Doyen |
+| POST    | `/api/sessions/:id/publish`                                                | Chef de département, Doyen |
+| PATCH   | `/api/sessions/:id`                                                        | Chef de département, Doyen |
+| DELETE  | `/api/sessions/:id`                                                        | Chef de département, Doyen |
+| GET     | `/api/rooms`                                                               | Session                    |
+| POST    | `/api/rooms`                                                               | Chef de département, Doyen |
+| GET     | `/api/courses`                                                             | Session                    |
+| POST    | `/api/courses`                                                             | Chef de département, Doyen |
 
-Une séance contient : cours, enseignant, groupe, salle, début, fin et statut. Les dates sont
-envoyées en ISO 8601 et stockées en `timestamptz`.
+Une séance contient : cours, enseignant, groupe, salle, début, fin, type de séance
+(`LECTURE`, `TUTORIAL`, `PRACTICAL`), semestre (`S1`, `S2`), statut et état de publication. Les dates
+sont envoyées en ISO 8601 et stockées en `timestamptz`.
+
+Un étudiant ne reçoit que les séances **publiées** de son propre groupe ; le `groupId` fourni par le
+client est ignoré pour ce rôle. La publication d’une séance et la modification d’une séance déjà
+publiée créent des notifications pour les étudiants du groupe.
 
 Les conflits sur l’enseignant, la salle ou le groupe renvoient `409 TIMETABLE_CONFLICT`. Un contrôle
 applicatif fournit le détail lisible, puis des contraintes d’exclusion PostgreSQL empêchent la
@@ -97,11 +108,52 @@ Corps de `PUT /api/sessions/:id/attendance` :
 Statuts : `PRESENT`, `ABSENT`, `LATE`, `EXCUSED`. Le taux de présence est
 `(PRESENT + LATE) / total` ; les absences excusées sont affichées séparément.
 
+### Pointage QR
+
+| Méthode | Route                             | Accès              |
+| ------- | --------------------------------- | ------------------ |
+| POST    | `/api/sessions/:id/attendance/qr` | Enseignant assigné |
+| POST    | `/api/attendance/qr/scan`         | Étudiant           |
+| GET     | `/api/attendance/absence-rate`    | Étudiant           |
+
+L’enseignant génère un jeton aléatoire valable deux minutes. L’étudiant envoie uniquement
+`{ "token": "…" }` ; le serveur déduit son identité de la session, vérifie l’expiration, la séance,
+le groupe et enregistre `PRESENT` avec le mode `QR` et un horodatage. Un étudiant ne peut jamais
+transmettre l’identifiant d’un autre étudiant.
+
+### Absences et justificatifs
+
+| Méthode | Route                                                  | Accès                              |
+| ------- | ------------------------------------------------------ | ---------------------------------- |
+| GET     | `/api/attendance/me`                                   | Étudiant                           |
+| POST    | `/api/absences/:attendanceId/justification?fileName=…` | Étudiant propriétaire              |
+| GET     | `/api/justifications?status=`                          | Chef de département, Doyen         |
+| PATCH   | `/api/justifications/:id`                              | Chef de département, Doyen         |
+| GET     | `/api/justifications/:id/file`                         | Étudiant propriétaire, Chef, Doyen |
+
+Le corps du dépôt est le fichier brut (`application/pdf`, `image/jpeg`, `image/png` ou
+`image/webp`, 10 Mo maximum). Le dépôt crée le statut `PENDING`, enregistre `submittedAt` et
+notifie l’étudiant. Aucun délai de trois jours n’est appliqué.
+
+Corps de validation N1 :
+
+```json
+{ "status": "ACCEPTED", "reason": "Certificat médical vérifié" }
+```
+
+`REJECTED` exige un motif. Le statut passe à `ACCEPTED` ou `REJECTED`, l’étudiant est notifié et les
+taux sont recalculés.
+
+Le **taux d’absence** est calculé par module et globalement :
+`absences non justifiées / séances enregistrées`. Un justificatif `PENDING` ou `REJECTED` reste
+compté ; un justificatif `ACCEPTED` est exclu. Lorsque le taux dépasse le seuil configuré du module
+(`course.absence_threshold`), une alerte unique est créée pour l’étudiant et le Chef de département.
+
 ## Supports de cours
 
 | Méthode | Route                                           | Accès                           |
 | ------- | ----------------------------------------------- | ------------------------------- |
-| GET     | `/api/materials?courseId=&groupId=`             | Session, filtré par rôle/groupe |
+| GET     | `/api/materials?courseId=&groupId=&category=`   | Session, filtré par rôle/groupe |
 | GET     | `/api/materials/teachable`                      | Enseignant                      |
 | POST    | `/api/materials`                                | Enseignant                      |
 | GET     | `/api/materials/:id/versions`                   | Session autorisée               |
@@ -113,6 +165,22 @@ décrit le type, et `fileName` est passé en paramètre de requête. Les fichier
 bucket privé `uploads` sous `materials/<courseId>/<materialId>/v<n>/…`.
 
 Types acceptés : PDF, DOCX, PPTX, ZIP, JPEG, PNG, WebP, texte. Taille maximale : 15 Mo.
+
+Catégories : `COURSE`, `TUTORIAL`, `EXAM`, `BIBLIOGRAPHY`. Pour un étudiant, l’accès est limité aux
+supports de son groupe **et** aux modules effectivement suivis par ce groupe (séances planifiées).
+La vérification est faite côté serveur pour la liste, l’historique des versions et le
+téléchargement direct.
+
+## Notifications
+
+| Méthode | Route                         | Accès   |
+| ------- | ----------------------------- | ------- |
+| GET     | `/api/notifications/me`       | Session |
+| POST    | `/api/notifications/:id/read` | Session |
+| POST    | `/api/notifications/read-all` | Session |
+
+Chaque utilisateur ne voit que ses propres notifications in-app : publication/modification de
+l’emploi du temps, dépôt de justificatif, décision N1 et dépassement de seuil d’absence.
 
 ## Notes PROGRES
 

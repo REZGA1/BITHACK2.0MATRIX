@@ -58,20 +58,62 @@ hackathon, un miroir `progress_grade` est alimenté par le seed avec des donnée
 affiché avec un bandeau explicite. En production, seul un import depuis PROGRES doit alimenter ce
 miroir.
 
+## Comptes étudiants sans inscription publique
+
+Better Auth conserve la gestion des mots de passe, des sessions et des cookies, mais
+`emailAndPassword.disableSignUp` est activé. L’administration provisionne les comptes ; le seed joue
+ce rôle pour la démonstration. Chaque étudiant possède un matricule unique stocké en `text` (zéros
+initiaux préservés) et un mot de passe initial hashé par Better Auth.
+
+Better Auth identifie un compte par e-mail. Le matricule est donc associé côté provisionnement à un
+alias interne `matricule@students.local`. L’écran de connexion accepte un matricule ou une adresse
+e-mail et effectue cette correspondance ; aucun endpoint d’inscription n’est créé. L’utilisateur ne
+voit jamais cet alias comme un secret.
+
+## Emploi du temps publié
+
+Un étudiant ne lit que les séances `is_published = true` de son groupe. Le groupe est toujours relu
+depuis la session serveur. Les séances créées sont des brouillons ; le Chef ou le Doyen les publie.
+La publication et la modification d’une séance publiée génèrent des notifications in-app.
+
+## Taux d’absence et justificatifs
+
+Le PDF ne définit pas le traitement mathématique des absences justifiées. La règle retenue reste
+cohérente avec le modèle existant, où `EXCUSED` est un statut distinct : le taux d’absence est
+`absences non justifiées / séances enregistrées`, calculé par module et globalement. Un justificatif
+`ACCEPTED` est exclu ; `PENDING` et `REJECTED` restent comptés. Le taux est recalculé après chaque
+décision N1. Cette règle est affichée dans l’interface et documentée ici pour ne pas être implicite.
+
+Aucun délai de soumission n’est imposé : le PDF de référence ne mentionne pas de règle de trois
+jours.
+
+Le seuil est porté par le module (`course.absence_threshold`, modifiable dans l’administration). Une
+alerte unique par étudiant/module est créée lorsque le taux dépasse le seuil, avec une notification
+pour l’étudiant et le Chef de département. Un justificatif accepté peut faire baisser le taux, mais
+l’alerte historique n’est pas supprimée.
+
+## Pointage QR
+
+Chaque session peut porter un jeton QR aléatoire valable deux minutes. Le QR ne contient que ce
+jeton. Au scan, le serveur déduit l’étudiant de la session authentifiée, vérifie l’expiration et
+l’appartenance au groupe, puis écrit `PRESENT` avec le mode `QR` et l’horodatage. Le navigateur
+utilise `@zxing/browser` pour la caméra ; un champ de saisie manuelle reste disponible en secours.
+
 ## Rôles et hiérarchie
 
 - `DOYEN` : unique, autorité de création/modification des rôles.
 - `CHEF_DE_DEPARTEMENT` : un actif par département, créé par le Doyen.
 - `STAFF` : créé par le Doyen ou son supérieur direct ; permissions modifiables par ce supérieur.
-- `TEACHER` : inscription publique, activation par le Doyen.
-- `STUDENT` : inscription publique, affectation au groupe par l’administration.
+- `TEACHER` : compte provisionné par l’administration, activation par le Doyen.
+- `STUDENT` : compte provisionné par l’administration avec un matricule unique, affectation au
+  groupe et à la spécialité/niveau/section.
 
 Les identifiants de département, groupe et rôle sont relus depuis la session serveur ; le client ne
 peut pas les utiliser pour élargir son périmètre.
 
 ## Frontend
 
-- Client Axios central dans `apps/web/src/lib/api.ts`.
+- Client Axios central dans `frontend/src/lib/api.ts`.
 - React Router pour les routes `/connexion` et `/app/*`.
 - Better Auth reste utilisé pour la connexion, la session et la déconnexion.
 - Aucun jeton de session n’est stocké dans `localStorage` ou `sessionStorage`.
@@ -84,3 +126,13 @@ de présence ne modifie pas les statuts existants.
 
 La base de test dédiée exigée par `AGENTS.md` reste à créer. En attendant, les tests doivent être
 lancés sur la base de développement seedée, avec des identifiants de démonstration stables.
+
+## Déploiement
+
+- Un seul projet Vercel : le frontend Vite est servi statiquement et l’API Express tourne dans une
+  fonction (`api/index.ts`). Frontend et API partagent donc la même origine.
+- Conséquence : pas de CORS, cookie de session first-party, et `BETTER_AUTH_URL` / `WEB_ORIGIN`
+  doivent pointer vers le domaine public.
+- Les migrations et le seed restent exécutés localement contre Neon ; Vercel ne les lance pas.
+- `engines.node` est `24.x` (Vercel ne fournit que des majeures) ; `.nvmrc` garde la version exacte
+  `24.23.0` pour l’équipe.

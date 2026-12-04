@@ -210,9 +210,8 @@ Recommended baseline:
 
 ```text
 repository/
-  apps/
-    web/
-    api/
+  backend/
+  frontend/
   packages/
     shared/
   docs/
@@ -220,8 +219,8 @@ repository/
   README.md
 ```
 
-- `apps/web`: frontend only.
-- `apps/api`: Express, Better Auth server setup, database access and backend code.
+- `frontend`: frontend only.
+- `backend`: Express, Better Auth server setup, database access and backend code.
 - `packages/shared`: only contracts/types/Zod schemas genuinely used by both apps.
 - Never put secrets, database clients, repositories or Better Auth server configuration in `shared`.
 - Do not create shared code just to fill the folder.

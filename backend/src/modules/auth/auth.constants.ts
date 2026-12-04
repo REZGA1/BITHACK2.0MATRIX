@@ -1,0 +1,54 @@
+export const ROLES = ['DOYEN', 'CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT'] as const;
+
+export type Role = (typeof ROLES)[number];
+
+export const USER_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'INACTIVE'] as const;
+
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const PERMISSIONS = ['timetable.read', 'room_availability.read'] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const DEFAULT_STAFF_PERMISSIONS: Permission[] = ['timetable.read'];
+
+export const ADMIN_ROLES: Role[] = ['DOYEN', 'CHEF_DE_DEPARTEMENT'];
+
+export const SESSION_STATUSES = ['SCHEDULED', 'CANCELLED'] as const;
+
+export type SessionStatus = (typeof SESSION_STATUSES)[number];
+
+export const ATTENDANCE_STATUSES = ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] as const;
+
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
+
+export const SESSION_TYPES = ['LECTURE', 'TUTORIAL', 'PRACTICAL'] as const;
+
+export type SessionType = (typeof SESSION_TYPES)[number];
+
+export const SEMESTERS = ['S1', 'S2'] as const;
+
+export type Semester = (typeof SEMESTERS)[number];
+
+export const RESOURCE_CATEGORIES = ['COURSE', 'TUTORIAL', 'EXAM', 'BIBLIOGRAPHY'] as const;
+
+export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
+
+export const ATTENDANCE_MODES = ['MANUAL', 'QR'] as const;
+
+export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
+
+export const JUSTIFICATION_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED'] as const;
+
+export type JustificationStatus = (typeof JUSTIFICATION_STATUSES)[number];
+
+export const NOTIFICATION_TYPES = [
+  'TIMETABLE_PUBLISHED',
+  'TIMETABLE_CHANGED',
+  'JUSTIFICATION_SUBMITTED',
+  'JUSTIFICATION_ACCEPTED',
+  'JUSTIFICATION_REJECTED',
+  'ABSENCE_THRESHOLD',
+] as const;
+
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

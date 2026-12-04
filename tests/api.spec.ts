@@ -4,9 +4,9 @@ const API_URL = process.env.API_URL ?? 'http://localhost:3001';
 
 const accounts = {
   doyen: { email: 'Doyen@gmail.com', password: 'Doyen' },
-  chef: { email: 'chef.info@demo.test', password: 'Demo1234!' },
-  teacher: { email: 'teacher.info@demo.test', password: 'Demo1234!' },
-  student: { email: 'student@demo.test', password: 'Demo1234!' },
+  chef: { email: 'chef.info@demo.test', password: 'Amel' },
+  teacher: { email: 'teacher.info@demo.test', password: 'Yacine' },
+  student: { email: '12345@students.local', password: 'Lina' },
 };
 
 async function signedInRequest(account: {
@@ -29,6 +29,35 @@ test.describe('Authentification et rôles', () => {
     const body = await me.json();
     expect(body.data.user.role).toBe('DOYEN');
     await api.dispose();
+  });
+
+  test('l’inscription publique est désactivée', async () => {
+    const context = await request.newContext({ baseURL: API_URL });
+    const response = await context.post('/api/auth/sign-up/email', {
+      data: {
+        email: 'nouveau@demo.test',
+        password: 'MotDePasse123!',
+        name: 'Nouveau Compte',
+        firstName: 'Nouveau',
+        lastName: 'Compte',
+        role: 'STUDENT',
+      },
+    });
+    expect(response.ok()).toBeFalsy();
+    await context.dispose();
+  });
+
+  test('un étudiant se connecte avec son matricule', async () => {
+    const context = await request.newContext({ baseURL: API_URL });
+    const response = await context.post('/api/auth/sign-in/email', {
+      data: { email: '12345@students.local', password: 'Lina' },
+    });
+    expect(response.ok()).toBeTruthy();
+    const me = await context.get('/api/me');
+    const body = await me.json();
+    expect(body.data.user.role).toBe('STUDENT');
+    expect(body.data.user.registrationNumber).toBe('12345');
+    await context.dispose();
   });
 
   test('un étudiant ne peut pas créer une séance ni écrire des notes', async () => {
@@ -78,16 +107,96 @@ test.describe('Emploi du temps', () => {
     await api.dispose();
   });
 
-  test('un étudiant ne voit que les séances de son groupe', async () => {
+  test('un étudiant ne voit que les séances publiées de son groupe', async () => {
     const api = await signedInRequest(accounts.student);
-    const response = await api.get('/api/timetable');
+    const response = await api.get('/api/timetable?groupId=demo-group-l3b');
     expect(response.ok()).toBeTruthy();
     const body = await response.json();
     expect(body.data.sessions.length).toBeGreaterThan(0);
     for (const session of body.data.sessions) {
       expect(session.groupId).toBe('demo-group-l3a');
+      expect(session.isPublished).toBe(true);
     }
     await api.dispose();
+  });
+});
+
+test.describe('Absences et ressources', () => {
+  test('le taux d’absence est calculé par module et globalement', async () => {
+    const api = await signedInRequest(accounts.student);
+    const response = await api.get('/api/attendance/absence-rate');
+    expect(response.ok()).toBeTruthy();
+    const body = await response.json();
+    expect(Array.isArray(body.data.modules)).toBeTruthy();
+    expect(body.data.modules.length).toBeGreaterThan(0);
+    expect(body.data.overall.rate).toBeGreaterThanOrEqual(0);
+    expect(body.data.overall.rate).toBeLessThanOrEqual(100);
+    await api.dispose();
+  });
+
+  test('un étudiant ne peut pas déposer un justificatif pour un autre étudiant', async () => {
+    const api = await signedInRequest(accounts.student);
+    const teacher = await signedInRequest(accounts.teacher);
+    const sheet = await teacher.get('/api/sessions/demo-session-01/attendance');
+    const body = await sheet.json();
+    const other = body.data.records.find(
+      (entry: { studentId: string }) => entry.studentId !== 'demo-student',
+    );
+    expect(other).toBeTruthy();
+
+    const response = await api.post(
+      `/api/absences/${other.attendanceId}/justification?fileName=test.pdf`,
+      {
+        headers: { 'Content-Type': 'application/pdf' },
+        data: '%PDF-1.4\n',
+      },
+    );
+    expect([403, 404]).toContain(response.status());
+
+    await api.dispose();
+    await teacher.dispose();
+  });
+});
+
+test.describe('Pointage QR', () => {
+  test('un QR valide pointe l’étudiant, un autre groupe est refusé', async () => {
+    const teacher = await signedInRequest(accounts.teacher);
+    const student = await signedInRequest(accounts.student);
+
+    const ownQr = await teacher.post('/api/sessions/demo-session-01/attendance/qr');
+    expect(ownQr.ok()).toBeTruthy();
+    const ownBody = await ownQr.json();
+    const scan = await student.post('/api/attendance/qr/scan', {
+      data: { token: ownBody.data.token },
+    });
+    expect(scan.ok()).toBeTruthy();
+    const scanBody = await scan.json();
+    expect(scanBody.data.status).toBe('PRESENT');
+    expect(scanBody.data.mode).toBe('QR');
+
+    const otherQr = await teacher.post('/api/sessions/demo-session-03/attendance/qr');
+    expect(otherQr.ok()).toBeTruthy();
+    const otherBody = await otherQr.json();
+    const denied = await student.post('/api/attendance/qr/scan', {
+      data: { token: otherBody.data.token },
+    });
+    expect(denied.status()).toBe(403);
+    const deniedBody = await denied.json();
+    expect(deniedBody.error.code).toBe('WRONG_GROUP');
+
+    await teacher.dispose();
+    await student.dispose();
+  });
+
+  test('un jeton QR inconnu est refusé', async () => {
+    const student = await signedInRequest(accounts.student);
+    const response = await student.post('/api/attendance/qr/scan', {
+      data: { token: '000000000000000000000000000000000000000000000000' },
+    });
+    expect(response.status()).toBe(400);
+    const body = await response.json();
+    expect(body.error.code).toBe('INVALID_QR_CODE');
+    await student.dispose();
   });
 });
 

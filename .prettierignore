@@ -10,5 +10,5 @@ AGENTS.md
 playwright-report/
 test-results/
 .agents/
-apps/api/drizzle/
+backend/drizzle/
 opencode.jsonc
