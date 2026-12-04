@@ -39,3 +39,9 @@ export function createApp(): Express {
 
   return app;
 }
+
+// Vercel's Express runtime imports the compiled `app.js` as the function
+// handler and expects a default export. Local development uses `index.ts`,
+// which imports this same instance and calls `listen()`.
+const app = createApp();
+export default app;
