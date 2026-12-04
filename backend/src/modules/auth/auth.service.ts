@@ -19,12 +19,19 @@ const protectedUserFields = [
   'permissions',
 ];
 
+// Trust the configured public origin plus the URL Vercel assigns to this
+// deployment. This keeps preview/production sign-in working even when the
+// custom WEB_ORIGIN has not been set yet; it never trusts an arbitrary origin.
+const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
+  .filter((host): host is string => Boolean(host))
+  .map((host) => `https://${host}`);
+
 // Email + password login only. Better Auth owns password hashing, sessions,
 // cookies and their renewal; this config never re-implements those internals.
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: [env.WEB_ORIGIN],
+  trustedOrigins: Array.from(new Set([env.WEB_ORIGIN, ...vercelOrigins])),
   database: drizzleAdapter(db, { provider: 'pg', schema }),
   emailAndPassword: {
     enabled: true,

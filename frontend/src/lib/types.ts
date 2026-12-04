@@ -18,7 +18,7 @@ export type AttendanceMode = 'MANUAL' | 'QR';
 
 export type JustificationStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
 
-export type ResourceCategory = 'COURSE' | 'TUTORIAL' | 'EXAM' | 'BIBLIOGRAPHY';
+export type ResourceCategory = 'COURSE' | 'TUTORIAL' | 'PRACTICAL' | 'EXAM' | 'BIBLIOGRAPHY';
 
 export type NotificationType =
   | 'TIMETABLE_PUBLISHED'
@@ -74,6 +74,7 @@ export const JUSTIFICATION_STATUS_LABELS: Record<JustificationStatus, string> = 
 export const RESOURCE_CATEGORY_LABELS: Record<ResourceCategory, string> = {
   COURSE: 'Cours',
   TUTORIAL: 'Travaux dirigés',
+  PRACTICAL: 'Travaux pratiques',
   EXAM: 'Annales d’examen',
   BIBLIOGRAPHY: 'Bibliographie',
 };

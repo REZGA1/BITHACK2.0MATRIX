@@ -30,7 +30,13 @@ export const SEMESTERS = ['S1', 'S2'] as const;
 
 export type Semester = (typeof SEMESTERS)[number];
 
-export const RESOURCE_CATEGORIES = ['COURSE', 'TUTORIAL', 'EXAM', 'BIBLIOGRAPHY'] as const;
+export const RESOURCE_CATEGORIES = [
+  'COURSE',
+  'TUTORIAL',
+  'PRACTICAL',
+  'EXAM',
+  'BIBLIOGRAPHY',
+] as const;
 
 export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
 

@@ -736,7 +736,7 @@ type SeedMaterial = {
   groupId: string;
   title: string;
   description: string;
-  category: 'COURSE' | 'TUTORIAL' | 'EXAM' | 'BIBLIOGRAPHY';
+  category: 'COURSE' | 'TUTORIAL' | 'PRACTICAL' | 'EXAM' | 'BIBLIOGRAPHY';
   createdById: string;
   versions: number;
 };
@@ -780,6 +780,16 @@ const materials: SeedMaterial[] = [
     description: 'Feuille de travaux dirigés réservée au groupe L3 B.',
     category: 'TUTORIAL',
     createdById: 'demo-teacher-info',
+    versions: 1,
+  },
+  {
+    id: 'demo-material-05',
+    courseId: 'demo-course-inf302',
+    groupId: 'demo-group-l3a',
+    title: 'TP 1 — Requêtes SQL',
+    description: 'Énoncé du premier travaux pratiques sur les requêtes SQL.',
+    category: 'PRACTICAL',
+    createdById: 'demo-teacher2-info',
     versions: 1,
   },
 ];

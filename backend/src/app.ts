@@ -15,6 +15,10 @@ import { errorHandler } from './shared/error-handler.js';
 export function createApp(): Express {
   const app = express();
 
+  // Vercel terminates TLS in front of the function, so Express needs to trust
+  // the proxy to report the real protocol and host (secure cookies, origins).
+  app.set('trust proxy', 1);
+
   // Mount Better Auth before any body parser: it reads the raw request stream
   // itself.
   app.all('/api/auth/*', authHandler);

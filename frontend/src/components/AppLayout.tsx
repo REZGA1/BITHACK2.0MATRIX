@@ -1,6 +1,6 @@
 import { Loader2, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RoleBadge, StatusBadge } from '@/components/UserBadges';
@@ -72,7 +72,6 @@ export default function AppLayout() {
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -112,9 +111,11 @@ export default function AppLayout() {
     setIsSigningOut(true);
     try {
       await authClient.signOut();
-      navigate('/connexion', { replace: true });
     } finally {
-      setIsSigningOut(false);
+      // A full reload discards any cached session state; navigating inside the
+      // SPA could race with the session hook and bounce the user back into the
+      // authenticated layout.
+      window.location.assign('/connexion');
     }
   }
 

@@ -166,7 +166,7 @@ bucket privé `uploads` sous `materials/<courseId>/<materialId>/v<n>/…`.
 
 Types acceptés : PDF, DOCX, PPTX, ZIP, JPEG, PNG, WebP, texte. Taille maximale : 15 Mo.
 
-Catégories : `COURSE`, `TUTORIAL`, `EXAM`, `BIBLIOGRAPHY`. Pour un étudiant, l’accès est limité aux
+Catégories : `COURSE`, `TUTORIAL`, `PRACTICAL`, `EXAM`, `BIBLIOGRAPHY`. Pour un étudiant, l’accès est limité aux
 supports de son groupe **et** aux modules effectivement suivis par ce groupe (séances planifiées).
 La vérification est faite côté serveur pour la liste, l’historique des versions et le
 téléchargement direct.

@@ -16,6 +16,22 @@ for (const dir of envFileDirs) {
   loadDotenv({ path: path.join(dir, '.env') });
 }
 
+// On Vercel, fall back to the deployment URL so login works even before the
+// production BETTER_AUTH_URL / WEB_ORIGIN variables are set. Explicit env vars
+// always win, and local development keeps the localhost defaults.
+const vercelHost = process.env.VERCEL_URL ?? process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const vercelOrigin = vercelHost ? `https://${vercelHost}` : undefined;
+
+const optionalUrl = (fallback: string) =>
+  z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .url()
+      .transform((value) => value.replace(/\/+$/, ''))
+      .default(fallback),
+  );
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   AWS_ACCESS_KEY_ID: z.string().min(1, 'AWS_ACCESS_KEY_ID is required'),
@@ -23,8 +39,8 @@ const envSchema = z.object({
   AWS_ENDPOINT_URL_S3: z.string().url('AWS_ENDPOINT_URL_S3 must be a URL'),
   AWS_REGION: z.string().min(1, 'AWS_REGION is required'),
   BETTER_AUTH_SECRET: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters'),
-  BETTER_AUTH_URL: z.string().url().default('http://localhost:3001'),
-  WEB_ORIGIN: z.string().url().default('http://localhost:5173'),
+  BETTER_AUTH_URL: optionalUrl(vercelOrigin ?? 'http://localhost:3001'),
+  WEB_ORIGIN: optionalUrl(vercelOrigin ?? 'http://localhost:5173'),
   PORT: z.coerce.number().int().positive().max(65535).default(3001),
 });
 
