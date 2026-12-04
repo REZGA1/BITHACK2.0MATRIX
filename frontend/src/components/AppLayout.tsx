@@ -1,4 +1,3 @@
-
 import { Loader2, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -11,53 +10,69 @@ import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
-import { displayName, isAdminRole, type AppUser } from '@/lib/types';
+import { displayName, type AppUser } from '@/lib/types';
 
 type NavItem = {
   to: string;
-  labelKey: TranslationKey;
+  label: string;
+  labelKey?: TranslationKey;
 };
 
 function navigationFor(user: AppUser): NavItem[] {
   if (user.role === 'STUDENT') {
     return [
-      { to: 'tableau-de-bord', labelKey: 'nav.dashboard' },
-      { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
-      { to: 'presences', labelKey: 'nav.myAbsences' },
-      { to: 'pointage', labelKey: 'nav.qrScan' },
-      { to: 'supports', labelKey: 'nav.materials' },
-      { to: 'notes', labelKey: 'nav.grades' },
-      { to: 'notifications', labelKey: 'nav.notifications' },
-      { to: 'profil', labelKey: 'nav.profile' },
+      { to: 'tableau-de-bord', label: '', labelKey: 'nav.dashboard' },
+      { to: 'emploi-du-temps', label: '', labelKey: 'nav.timetable' },
+      { to: 'presences', label: '', labelKey: 'nav.myAbsences' },
+      { to: 'pointage', label: '', labelKey: 'nav.qrScan' },
+      { to: 'supports', label: '', labelKey: 'nav.materials' },
+      { to: 'notes', label: '', labelKey: 'nav.grades' },
+      { to: 'notifications', label: '', labelKey: 'nav.notifications' },
+      { to: 'profil', label: '', labelKey: 'nav.profile' },
     ];
   }
 
   if (user.role === 'TEACHER') {
     return [
-      { to: 'emploi-du-temps', labelKey: 'nav.myTimetable' },
-      { to: 'presences', labelKey: 'nav.attendance' },
-      { to: 'supports', labelKey: 'nav.myMaterials' },
-      { to: 'notifications', labelKey: 'nav.notifications' },
-      { to: 'profil', labelKey: 'nav.profile' },
+      { to: 'emploi-du-temps', label: '', labelKey: 'nav.myTimetable' },
+      { to: 'presences', label: '', labelKey: 'nav.attendance' },
+      { to: 'supports', label: '', labelKey: 'nav.myMaterials' },
+      { to: 'notifications', label: '', labelKey: 'nav.notifications' },
+      { to: 'profil', label: '', labelKey: 'nav.profile' },
     ];
   }
 
-  if (isAdminRole(user.role)) {
+  // Chef must be checked before the general admin roles.
+  if (user.role === 'CHEF_DE_DEPARTEMENT') {
     return [
-      { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
-      { to: 'presences', labelKey: 'nav.attendanceAdmin' },
-      { to: 'justificatifs', labelKey: 'nav.justifications' },
-      { to: 'supports', labelKey: 'nav.materialsAdmin' },
-      { to: 'notes', labelKey: 'nav.grades' },
-      { to: 'administration', labelKey: 'nav.admin' },
-      { to: 'notifications', labelKey: 'nav.notifications' },
-      { to: 'profil', labelKey: 'nav.profile' },
+      { to: 'charge-departement', label: 'Gestion du département' },
+      { to: 'emploi-du-temps', label: '', labelKey: 'nav.timetable' },
+      { to: 'presences', label: '', labelKey: 'nav.attendanceAdmin' },
+      { to: 'justificatifs', label: '', labelKey: 'nav.justifications' },
+      { to: 'supports', label: '', labelKey: 'nav.materialsAdmin' },
+      { to: 'notes', label: '', labelKey: 'nav.grades' },
+      { to: 'administration', label: '', labelKey: 'nav.admin' },
+      { to: 'notifications', label: '', labelKey: 'nav.notifications' },
+      { to: 'profil', label: '', labelKey: 'nav.profile' },
+    ];
+  }
+
+  if (user.role === 'DOYEN') {
+    return [
+      { to: 'emploi-du-temps', label: '', labelKey: 'nav.timetable' },
+      { to: 'presences', label: '', labelKey: 'nav.attendanceAdmin' },
+      { to: 'justificatifs', label: '', labelKey: 'nav.justifications' },
+      { to: 'supports', label: '', labelKey: 'nav.materialsAdmin' },
+      { to: 'notes', label: '', labelKey: 'nav.grades' },
+      { to: 'administration', label: '', labelKey: 'nav.admin' },
+      { to: 'notifications', label: '', labelKey: 'nav.notifications' },
+      { to: 'profil', label: '', labelKey: 'nav.profile' },
     ];
   }
 
   if (user.role === 'STAFF') {
     // A3 ATS: timetable consultation for logistical support only.
-    return [{ to: 'emploi-du-temps', labelKey: 'nav.timetable' }];
+    return [{ to: 'emploi-du-temps', label: '', labelKey: 'nav.timetable' }];
   }
 
   return [];
@@ -85,14 +100,20 @@ export default function AppLayout() {
     async function load() {
       setLoading(true);
       setError(null);
+
       try {
         const result = await apiRequest<{ user: AppUser }>('/api/me');
+
         if (!cancelled) {
           setMe(result.user);
         }
       } catch (loadError) {
         if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : t('common.error'));
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : t('common.error'),
+          );
         }
       } finally {
         if (!cancelled) {
@@ -102,6 +123,7 @@ export default function AppLayout() {
     }
 
     void load();
+
     return () => {
       cancelled = true;
     };
@@ -113,6 +135,7 @@ export default function AppLayout() {
 
   async function handleSignOut() {
     setIsSigningOut(true);
+
     try {
       await authClient.signOut();
     } finally {
@@ -123,7 +146,10 @@ export default function AppLayout() {
   if (loading && !me) {
     return (
       <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground" aria-label={t('common.loading')} />
+        <Loader2
+          className="animate-spin text-muted-foreground"
+          aria-label={t('common.loading')}
+        />
       </div>
     );
   }
@@ -133,12 +159,25 @@ export default function AppLayout() {
       <div className="flex min-h-screen items-center justify-center p-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-xl">{t('shell.accountUnavailable')}</CardTitle>
+            <CardTitle className="text-xl">
+              {t('shell.accountUnavailable')}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-destructive">{error ?? t('shell.reconnect')}</p>
-            <Button type="button" variant="outline" onClick={handleSignOut} disabled={isSigningOut}>
-              {isSigningOut ? <Loader2 className="animate-spin" /> : <LogOut />}
+            <p className="text-sm text-destructive">
+              {error ?? t('shell.reconnect')}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleSignOut}
+              disabled={isSigningOut}
+            >
+              {isSigningOut ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <LogOut />
+              )}
               {t('shell.logout')}
             </Button>
           </CardContent>
@@ -154,12 +193,16 @@ export default function AppLayout() {
       <a href="#main" className="skip-link">
         {t('shell.skipToContent')}
       </a>
+
       <div className="h-1 brand-gradient" aria-hidden="true" />
+
       <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <Brand />
+
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <LanguageSelector />
+
             <div className="hidden text-end md:block">
               <p className="text-sm font-medium">{displayName(me)}</p>
               <p className="text-xs text-muted-foreground">
@@ -168,12 +211,14 @@ export default function AppLayout() {
                   : me.email}
               </p>
             </div>
+
             <div className="flex items-center gap-1.5">
               <RoleBadge role={me.role} />
               <span className="hidden sm:inline-flex">
                 <StatusBadge status={me.status} />
               </span>
             </div>
+
             <Button
               type="button"
               variant="outline"
@@ -181,11 +226,16 @@ export default function AppLayout() {
               onClick={handleSignOut}
               disabled={isSigningOut}
             >
-              {isSigningOut ? <Loader2 className="animate-spin" /> : <LogOut />}
+              {isSigningOut ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <LogOut />
+              )}
               <span className="hidden sm:inline">{t('shell.quit')}</span>
             </Button>
           </div>
         </div>
+
         <nav
           className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2"
           aria-label={t('brand.space')}
@@ -202,7 +252,7 @@ export default function AppLayout() {
                 }`
               }
             >
-              {t(item.labelKey)}
+              {item.labelKey ? t(item.labelKey) : item.label}
             </NavLink>
           ))}
         </nav>
@@ -218,7 +268,9 @@ export default function AppLayout() {
           </div>
         ) : null}
 
-        {me.status === 'PENDING_APPROVAL' ? <Notice>{t('shell.pendingTeacher')}</Notice> : null}
+        {me.status === 'PENDING_APPROVAL' ? (
+          <Notice>{t('shell.pendingTeacher')}</Notice>
+        ) : null}
 
         {me.role === 'STUDENT' && (!me.departmentId || !me.groupId) ? (
           <Notice>{t('shell.missingAssignment')}</Notice>

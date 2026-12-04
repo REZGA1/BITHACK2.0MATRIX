@@ -3,7 +3,6 @@ import { HttpError } from '../../shared/http-error.js';
 import { db } from '../../shared/db.js';
 import { recordAudit } from '../audit/audit.repository.js';
 import {
-  createNotification,
   createNotificationsForUsers,
   listChefsForDepartment,
 } from '../notifications/notifications.repository.js';
@@ -11,7 +10,6 @@ import { user } from '../auth/auth.schema.js';
 import { course } from '../timetable/timetable.schema.js';
 import {
   academicGroup,
-  department,
 } from '../departments/departments.schema.js';
 import type { Actor } from '../auth/auth.actor.js';
 import {
