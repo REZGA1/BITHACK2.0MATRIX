@@ -30,15 +30,47 @@ const vercelOrigins = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUC
   .filter((host): host is string => Boolean(host))
   .map((host) => `https://${host}`);
 
-// `vite preview` serves the production build on 4173 for local verification.
+// `vite preview` serves the production build on 4173 for local verification,
+// and Vite may fall back to 5174+ when 5173 is already in use.
 const localPreviewOrigins = process.env.NODE_ENV === 'production' ? [] : ['http://localhost:4173'];
+
+const staticTrustedOrigins = Array.from(
+  new Set([env.WEB_ORIGIN, ...vercelOrigins, ...localPreviewOrigins]),
+);
+
+function localDevOriginFrom(request?: Request): string | null {
+  const raw = request?.headers.get('origin') ?? request?.headers.get('referer');
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' ||
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname === '[::1]')
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 // Email + password login only. Better Auth owns password hashing, sessions,
 // cookies and their renewal; this config never re-implements those internals.
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
-  trustedOrigins: Array.from(new Set([env.WEB_ORIGIN, ...vercelOrigins, ...localPreviewOrigins])),
+  trustedOrigins:
+    process.env.NODE_ENV === 'production'
+      ? staticTrustedOrigins
+      : (request) => {
+          const devOrigin = localDevOriginFrom(request);
+          return devOrigin ? [...staticTrustedOrigins, devOrigin] : staticTrustedOrigins;
+        },
   database: drizzleAdapter(db, { provider: 'pg', schema }),
   emailAndPassword: {
     enabled: true,

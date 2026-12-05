@@ -1,6 +1,7 @@
 import { Download, FileCheck2, Loader2, ShieldCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -17,7 +18,7 @@ type VerifyResult = {
   issuedAt?: string | null;
 };
 
-export default function DecisionsPage() {
+export default function DecisionsPanel() {
   const { me } = useAppContext();
   const { t } = useI18n();
   const [decisions, setDecisions] = useState<ExclusionDecision[]>([]);
@@ -103,14 +104,7 @@ export default function DecisionsPage() {
         <p className="text-sm text-muted-foreground">{t('decisions.subtitle')}</p>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      ) : null}
+      <ErrorAlert message={error} />
 
       {loading ? (
         <div className="flex justify-center py-16">

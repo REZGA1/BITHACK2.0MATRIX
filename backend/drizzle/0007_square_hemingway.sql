@@ -1,0 +1,1 @@
+ALTER TABLE "progress_grade" ADD COLUMN "coefficient" integer DEFAULT 1 NOT NULL;

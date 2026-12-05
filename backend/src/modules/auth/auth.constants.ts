@@ -1,10 +1,21 @@
-export const ROLES = ['DOYEN', 'CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT'] as const;
+export const ROLES = [
+  'DOYEN',
+  'CHEF_DE_DEPARTEMENT',
+  'STAFF',
+  'TEACHER',
+  'STUDENT',
+  'RECTORAT',
+] as const;
 
 export type Role = (typeof ROLES)[number];
 
 export const USER_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'INACTIVE'] as const;
 
 export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const TEACHER_STATUSES = ['PERMANENT', 'VACATAIRE'] as const;
+
+export type TeacherStatus = (typeof TEACHER_STATUSES)[number];
 
 export const PERMISSIONS = ['timetable.read', 'room_availability.read'] as const;
 
@@ -44,7 +55,7 @@ export const RESOURCE_CATEGORIES = [
 
 export type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
 
-export const ATTENDANCE_MODES = ['MANUAL', 'QR'] as const;
+export const ATTENDANCE_MODES = ['MANUAL', 'QR', 'CORRECTION'] as const;
 
 export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
 
@@ -67,6 +78,12 @@ export const NOTIFICATION_TYPES = [
   'JUSTIFICATION_REJECTED',
   'ABSENCE_THRESHOLD_WARNING',
   'ABSENCE_THRESHOLD_EXCEEDED',
+  'PREFERENCE_CAMPAIGN_OPENED',
+  'PREFERENCE_REMINDER',
+  'PREFERENCE_SUBMITTED',
+  'WORKLOAD_ASSIGNED',
+  'WORKLOAD_UPDATED',
+  'TEACHER_ABSENCE_TO_REGULARIZE',
   // Legacy value kept so existing rows remain readable.
   'ABSENCE_THRESHOLD',
   'EXCLUSION_DECISION',

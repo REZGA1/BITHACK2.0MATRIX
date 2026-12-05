@@ -70,7 +70,7 @@ export async function putPreferencesHandler(
   try {
     const actor = toActor(getCurrentUser(req));
     const input = parse(updateNotificationPreferencesSchema, req.body);
-    const data = await updatePreferences(actor, input.emailEnabled);
+    const data = await updatePreferences(actor, input);
     res.status(200).json({ success: true, data });
   } catch (error) {
     next(error);

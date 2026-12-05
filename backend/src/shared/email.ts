@@ -15,7 +15,7 @@ export async function sendEmail(input: {
     return;
   }
 
-  const response = await fetch('https://api.resend.com/emails', {
+  const response = await fetch(env.RESEND_API_URL, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${env.RESEND_API_KEY}`,

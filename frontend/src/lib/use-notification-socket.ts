@@ -36,7 +36,7 @@ export function notificationLink(notification: AppNotification): string {
     case 'ABSENCE_THRESHOLD_EXCEEDED':
       return '/app/presences';
     case 'EXCLUSION_DECISION':
-      return '/app/decisions';
+      return '/app/justificatifs';
     default:
       return '/app/notifications';
   }

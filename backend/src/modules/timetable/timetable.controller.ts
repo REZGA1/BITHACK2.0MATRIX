@@ -13,7 +13,9 @@ import {
   deleteSession,
   getCourses,
   getRooms,
-  getStudentIcal,
+  getMyCalendar,
+  getMyIcal,
+  getSessionTimeGrid,
   getTimetable,
   publishSession,
   rescheduleSession,
@@ -29,6 +31,7 @@ import {
   createSessionSchema,
   listTimetableQuerySchema,
   rescheduleSessionSchema,
+  timeGridQuerySchema,
   updateCourseSchema,
   updateSessionSchema,
 } from './timetable.validation.js';
@@ -51,6 +54,21 @@ export async function getTimetableHandler(
     const filters = parse(listTimetableQuerySchema, req.query);
     const result = await getTimetable(actor, filters);
     res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getTimeGridHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(timeGridQuerySchema, req.query);
+    const grid = await getSessionTimeGrid(actor, query);
+    res.status(200).json({ success: true, data: grid });
   } catch (error) {
     next(error);
   }
@@ -162,6 +180,23 @@ export async function postMakeup(req: Request, res: Response, next: NextFunction
   }
 }
 
+export async function getCalendarHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(listTimetableQuerySchema, req.query);
+    const from = query.from ? new Date(query.from) : undefined;
+    const to = query.to ? new Date(query.to) : undefined;
+    const calendar = await getMyCalendar(actor, { from, to });
+    res.status(200).json({ success: true, data: { calendar } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function getIcalHandler(
   req: Request,
   res: Response,
@@ -169,7 +204,7 @@ export async function getIcalHandler(
 ): Promise<void> {
   try {
     const actor = toActor(getCurrentUser(req));
-    const ics = await getStudentIcal(actor);
+    const ics = await getMyIcal(actor);
     res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="emploi-du-temps.ics"');
     res.setHeader('Cache-Control', 'private, no-store');

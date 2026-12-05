@@ -1,13 +1,15 @@
 import { Loader2 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
-import { dateInputValue, toIsoFromLocal } from '@/lib/format';
+import { dateInputValue, isTeachingDate, toIsoFromLocal } from '@/lib/format';
+import { NORMAL_SLOTS, slotFromKey, slotKey, type TimeSlot } from '@/lib/time-grid';
 import type { AppUser, Course, Department, Room, TimetableSession } from '@/lib/types';
 
 type SessionFormProps = {
@@ -43,8 +45,9 @@ export default function SessionForm({
   const [teacherId, setTeacherId] = useState('');
   const [roomId, setRoomId] = useState('');
   const [date, setDate] = useState(dateInputValue(defaultDate));
-  const [startTime, setStartTime] = useState('08:00');
-  const [endTime, setEndTime] = useState('10:00');
+  const [slot, setSlot] = useState('08:00-09:30');
+  const [slots, setSlots] = useState<TimeSlot[]>(NORMAL_SLOTS);
+  const [gridBlocked, setGridBlocked] = useState<string | null>(null);
   const [sessionType, setSessionType] = useState<(typeof SESSION_TYPES)[number]>('LECTURE');
   const [semester, setSemester] = useState<(typeof SEMESTERS)[number]>('S1');
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,49 @@ export default function SessionForm({
     [rooms, departmentId],
   );
 
+  useEffect(() => {
+    if (!departmentId) {
+      return;
+    }
+    let cancelled = false;
+    const params = new URLSearchParams({ date });
+    params.set('departmentId', departmentId);
+    void apiRequest<{
+      slots: TimeSlot[];
+      blocked: 'NON_TEACHING_DAY' | 'ACADEMIC_CALENDAR_BLOCKED' | null;
+      blockedName: string | null;
+    }>(`/api/timetable/grid?${params.toString()}`)
+      .then((grid) => {
+        if (cancelled) {
+          return;
+        }
+        setSlots(grid.slots);
+        setGridBlocked(
+          grid.blocked === 'NON_TEACHING_DAY'
+            ? t('sessionForm.nonTeachingDay')
+            : grid.blocked === 'ACADEMIC_CALENDAR_BLOCKED'
+              ? t('sessionForm.calendarBlocked', { name: grid.blockedName ?? '' })
+              : null,
+        );
+        setSlot((current) =>
+          grid.slots.some((entry) => slotKey(entry) === current)
+            ? current
+            : grid.slots[0]
+              ? slotKey(grid.slots[0])
+              : '',
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSlots(NORMAL_SLOTS);
+          setGridBlocked(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [departmentId, date, t]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -81,8 +127,17 @@ export default function SessionForm({
       setError(t('sessionForm.required'));
       return;
     }
-    if (endTime <= startTime) {
-      setError(t('sessionForm.endAfterStart'));
+    const selectedSlot = slotFromKey(slot);
+    if (!selectedSlot) {
+      setError(t('sessionForm.slotRequired'));
+      return;
+    }
+    if (!isTeachingDate(date)) {
+      setError(t('sessionForm.nonTeachingDay'));
+      return;
+    }
+    if (gridBlocked) {
+      setError(gridBlocked);
       return;
     }
 
@@ -95,8 +150,8 @@ export default function SessionForm({
           groupId,
           teacherId,
           roomId,
-          startsAt: toIsoFromLocal(date, startTime),
-          endsAt: toIsoFromLocal(date, endTime),
+          startsAt: toIsoFromLocal(date, selectedSlot.start),
+          endsAt: toIsoFromLocal(date, selectedSlot.end),
           sessionType,
           semester,
         },
@@ -118,13 +173,12 @@ export default function SessionForm({
         </Button>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
+      <ErrorAlert message={error} />
+
+      {gridBlocked ? (
+        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {gridBlocked}
+        </p>
       ) : null}
 
       {isDoyen ? (
@@ -262,7 +316,7 @@ export default function SessionForm({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor="session-date">{t('sessionForm.date')}</Label>
           <Input
@@ -271,34 +325,35 @@ export default function SessionForm({
             value={date}
             onChange={(event) => setDate(event.target.value)}
             required
+            aria-invalid={Boolean(gridBlocked)}
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="session-start">{t('sessionForm.start')}</Label>
-          <Input
-            id="session-start"
-            type="time"
-            value={startTime}
-            onChange={(event) => setStartTime(event.target.value)}
+          <Label htmlFor="session-slot">{t('sessionForm.slot')}</Label>
+          <Select
+            id="session-slot"
+            value={slot}
+            onChange={(event) => setSlot(event.target.value)}
+            disabled={slots.length === 0}
             required
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="session-end">{t('sessionForm.end')}</Label>
-          <Input
-            id="session-end"
-            type="time"
-            value={endTime}
-            onChange={(event) => setEndTime(event.target.value)}
-            required
-          />
+          >
+            {slots.map((entry) => {
+              const key = slotKey(entry);
+              return (
+                <option key={key} value={key}>
+                  {entry.start} — {entry.end}
+                </option>
+              );
+            })}
+          </Select>
         </div>
       </div>
 
-      <Button type="submit" disabled={isSubmitting}>
+      <Button type="submit" disabled={isSubmitting || Boolean(gridBlocked)}>
         {isSubmitting ? <Loader2 className="animate-spin" /> : null}
         {t('sessionForm.create')}
       </Button>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <p className="text-xs text-muted-foreground">{t('sessionForm.draftHint')}</p>
     </form>
   );

@@ -1,12 +1,17 @@
 import dns from 'node:dns';
-import { and, eq, inArray, like } from 'drizzle-orm';
+import { faker } from '@faker-js/faker';
+import { and, eq, inArray, like, notInArray } from 'drizzle-orm';
 import { hashPassword } from 'better-auth/crypto';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { db, pool } from '../shared/db.js';
 import { s3, UPLOADS_BUCKET } from '../shared/storage.js';
 import { account, user } from '../modules/auth/auth.schema.js';
 import type { Permission, Role, UserStatus } from '../modules/auth/auth.constants.js';
-import { academicGroup, department } from '../modules/departments/departments.schema.js';
+import {
+  academicGroup,
+  department,
+  departmentSettings,
+} from '../modules/departments/departments.schema.js';
 import { classSession, course, room } from '../modules/timetable/timetable.schema.js';
 import { absenceAlert, attendanceRecord } from '../modules/attendance/attendance.schema.js';
 import { evaluateAbsenceThreshold } from '../modules/attendance/absence-alerts.service.js';
@@ -17,7 +22,15 @@ import { progressGrade } from '../modules/grades/grades.schema.js';
 import { academicCalendarEntry } from '../modules/calendar/calendar.schema.js';
 import { debtSessionChoice, studentDebt } from '../modules/debts/debts.schema.js';
 import { exclusionDecision } from '../modules/decisions/decisions.schema.js';
-import { exam, examRoom } from '../modules/exams/exams.schema.js';
+import { exam, examInvigilator, examRoom } from '../modules/exams/exams.schema.js';
+import {
+  teachingAssignment,
+  teachingCampaign,
+  teachingNeed,
+  teachingPreference,
+  teachingPreferenceChoice,
+} from '../modules/teaching/teaching.schema.js';
+import { teacherAbsence } from '../modules/teacher-absences/teacher-absences.schema.js';
 import { createTextPdf } from '../shared/pdf.js';
 import type { WeekParity } from '../modules/auth/auth.constants.js';
 
@@ -43,6 +56,8 @@ type SeedUser = {
   supervisorId: string | null;
   permissions: Permission[];
   password: string;
+  teacherStatus?: 'PERMANENT' | 'VACATAIRE';
+  grade?: string | null;
 };
 
 const departments = [
@@ -50,32 +65,83 @@ const departments = [
   { id: 'demo-dept-math', name: 'Mathématiques', faculty: 'Faculté des Sciences' },
 ];
 
-const groups = [
+const groupSpecs = [
   {
-    id: 'demo-group-l3a',
     departmentId: 'demo-dept-info',
-    name: 'L3 Informatique A',
     specialization: 'Informatique',
     level: 'Licence 3',
     section: 'A',
+    ids: ['demo-group-l3a', 'demo-group-l3a2', 'demo-group-l3a3'],
+    names: ['L3 Informatique A', 'L3 Informatique A2', 'L3 Informatique A3'],
   },
   {
-    id: 'demo-group-l3b',
     departmentId: 'demo-dept-info',
-    name: 'L3 Informatique B',
     specialization: 'Informatique',
     level: 'Licence 3',
     section: 'B',
+    ids: ['demo-group-l3b', 'demo-group-l3b2', 'demo-group-l3b3'],
+    names: ['L3 Informatique B', 'L3 Informatique B2', 'L3 Informatique B3'],
   },
   {
-    id: 'demo-group-m1',
+    departmentId: 'demo-dept-info',
+    specialization: 'Génie logiciel',
+    level: 'Licence 3',
+    section: 'A',
+    ids: ['demo-group-gl3a1', 'demo-group-gl3a2', 'demo-group-gl3a3'],
+    names: ['L3 Génie logiciel A1', 'L3 Génie logiciel A2', 'L3 Génie logiciel A3'],
+  },
+  {
+    departmentId: 'demo-dept-info',
+    specialization: 'Génie logiciel',
+    level: 'Licence 3',
+    section: 'B',
+    ids: ['demo-group-gl3b1', 'demo-group-gl3b2', 'demo-group-gl3b3'],
+    names: ['L3 Génie logiciel B1', 'L3 Génie logiciel B2', 'L3 Génie logiciel B3'],
+  },
+  {
     departmentId: 'demo-dept-math',
-    name: 'M1 Mathématiques',
     specialization: 'Mathématiques',
     level: 'Master 1',
-    section: 'Unique',
+    section: 'A',
+    ids: ['demo-group-m1', 'demo-group-m1a2', 'demo-group-m1a3'],
+    names: ['M1 Mathématiques', 'M1 Mathématiques A2', 'M1 Mathématiques A3'],
+  },
+  {
+    departmentId: 'demo-dept-math',
+    specialization: 'Mathématiques',
+    level: 'Master 1',
+    section: 'B',
+    ids: ['demo-group-m1b1', 'demo-group-m1b2', 'demo-group-m1b3'],
+    names: ['M1 Mathématiques B1', 'M1 Mathématiques B2', 'M1 Mathématiques B3'],
+  },
+  {
+    departmentId: 'demo-dept-math',
+    specialization: 'Statistiques',
+    level: 'Master 1',
+    section: 'A',
+    ids: ['demo-group-st1a1', 'demo-group-st1a2', 'demo-group-st1a3'],
+    names: ['M1 Statistiques A1', 'M1 Statistiques A2', 'M1 Statistiques A3'],
+  },
+  {
+    departmentId: 'demo-dept-math',
+    specialization: 'Statistiques',
+    level: 'Master 1',
+    section: 'B',
+    ids: ['demo-group-st1b1', 'demo-group-st1b2', 'demo-group-st1b3'],
+    names: ['M1 Statistiques B1', 'M1 Statistiques B2', 'M1 Statistiques B3'],
   },
 ];
+
+const groups = groupSpecs.flatMap((spec) =>
+  spec.ids.map((id, index) => ({
+    id,
+    departmentId: spec.departmentId,
+    name: spec.names[index] ?? spec.names[0] ?? id,
+    specialization: spec.specialization,
+    level: spec.level,
+    section: spec.section,
+  })),
+);
 
 const rooms = [
   {
@@ -144,6 +210,19 @@ const courses = [
     departmentId: 'demo-dept-info',
   },
   {
+    // Sixth module of the kit: its absences are not counted, so the demo can
+    // show that an uncounted module never raises a threshold alert.
+    id: 'demo-course-inf304',
+    code: 'INF304',
+    name: 'Anglais technique',
+    level: 'Licence 3',
+    teachingHours: 24,
+    absenceThreshold: 5,
+    countAbsences: false,
+    countLectures: false,
+    departmentId: 'demo-dept-info',
+  },
+  {
     id: 'demo-course-mat201',
     code: 'MAT201',
     name: 'Analyse numérique',
@@ -180,6 +259,20 @@ const users: SeedUser[] = [
     supervisorId: null,
     permissions: [],
     password: demoDoyenPassword,
+  },
+  {
+    id: 'demo-rectorat',
+    firstName: 'Leïla',
+    lastName: 'Mansour',
+    email: 'rectorat@demo.test',
+    role: 'RECTORAT',
+    status: 'ACTIVE',
+    departmentId: null,
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Rectorat',
+    grade: null,
   },
   {
     id: 'demo-chef-info',
@@ -232,6 +325,8 @@ const users: SeedUser[] = [
     supervisorId: null,
     permissions: [],
     password: 'Yacine',
+    teacherStatus: 'PERMANENT',
+    grade: 'Maître de conférences',
   },
   {
     id: 'demo-teacher2-info',
@@ -245,6 +340,8 @@ const users: SeedUser[] = [
     supervisorId: null,
     permissions: [],
     password: 'Nadia',
+    teacherStatus: 'PERMANENT',
+    grade: 'Assistante',
   },
   {
     id: 'demo-teacher-math',
@@ -258,6 +355,115 @@ const users: SeedUser[] = [
     supervisorId: null,
     permissions: [],
     password: 'Omar',
+    teacherStatus: 'VACATAIRE',
+    grade: null,
+  },
+  {
+    // Cross-department teacher: primary department is Mathematics, but she also
+    // has a validated assignment in Computer Science (M0/RG-18).
+    id: 'demo-teacher-cross',
+    firstName: 'Ines',
+    lastName: 'Trabelsi',
+    email: 'teacher.cross@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-math',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Ines',
+    teacherStatus: 'PERMANENT',
+    grade: 'Maître-assistante',
+  },
+  {
+    id: 'demo-teacher3-info',
+    firstName: 'Sofiane',
+    lastName: 'Benkhelifa',
+    email: 'teacher3.info@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-info',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Sofiane',
+    teacherStatus: 'PERMANENT',
+    grade: 'Maître-assistant',
+  },
+  {
+    id: 'demo-teacher4-info',
+    firstName: 'Samira',
+    lastName: 'Boudiaf',
+    email: 'teacher4.info@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-info',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Samira',
+    teacherStatus: 'PERMANENT',
+    grade: 'Assistante',
+  },
+  {
+    id: 'demo-teacher5-info',
+    firstName: 'Rachid',
+    lastName: 'Khelifi',
+    email: 'teacher5.info@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-info',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Rachid',
+    teacherStatus: 'PERMANENT',
+    grade: 'Maître de conférences',
+  },
+  {
+    id: 'demo-teacher3-math',
+    firstName: 'Farida',
+    lastName: 'Belaïd',
+    email: 'teacher3.math@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-math',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Farida',
+    teacherStatus: 'PERMANENT',
+    grade: 'Maître-assistante',
+  },
+  {
+    id: 'demo-teacher4-math',
+    firstName: 'Hocine',
+    lastName: 'Meziane',
+    email: 'teacher4.math@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-math',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Hocine',
+    teacherStatus: 'PERMANENT',
+    grade: 'Professeur',
+  },
+  {
+    id: 'demo-teacher2-math',
+    firstName: 'Noura',
+    lastName: 'Saadi',
+    email: 'teacher2.math@demo.test',
+    role: 'TEACHER',
+    status: 'ACTIVE',
+    departmentId: 'demo-dept-math',
+    groupId: null,
+    supervisorId: null,
+    permissions: [],
+    password: 'Noura',
+    teacherStatus: 'VACATAIRE',
+    grade: null,
   },
   {
     id: 'demo-student',
@@ -421,6 +627,7 @@ const users: SeedUser[] = [
 // set. Avatars are read-only for every role; the seed is the only writer.
 const seedAvatars: Record<string, string> = {
   'demo-doyen': 'https://randomuser.me/api/portraits/men/32.jpg',
+  'demo-rectorat': 'https://randomuser.me/api/portraits/women/50.jpg',
   'demo-chef-info': 'https://randomuser.me/api/portraits/women/44.jpg',
   'demo-chef-math': 'https://randomuser.me/api/portraits/men/45.jpg',
   'demo-staff-info': 'https://randomuser.me/api/portraits/women/68.jpg',
@@ -442,9 +649,8 @@ const seedAvatars: Record<string, string> = {
 
 function startOfWeek(now: Date): Date {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const day = date.getDay();
-  const offset = day === 0 ? -6 : 1 - day;
-  date.setDate(date.getDate() + offset);
+  // M1: the teaching week starts on Sunday and ends on Thursday.
+  date.setDate(date.getDate() - date.getDay());
   date.setHours(0, 0, 0, 0);
   return date;
 }
@@ -476,6 +682,8 @@ async function seedUsers(): Promise<void> {
         subgroup: entry.subgroup ?? null,
         supervisorId: entry.supervisorId,
         permissions: entry.permissions,
+        teacherStatus: entry.teacherStatus ?? 'PERMANENT',
+        grade: entry.grade ?? null,
       })
       .onConflictDoUpdate({
         target: user.id,
@@ -494,6 +702,8 @@ async function seedUsers(): Promise<void> {
           subgroup: entry.subgroup ?? null,
           supervisorId: entry.supervisorId,
           permissions: entry.permissions,
+          teacherStatus: entry.teacherStatus ?? 'PERMANENT',
+          grade: entry.grade ?? null,
           updatedAt: new Date(),
         },
       });
@@ -526,6 +736,55 @@ async function seedUsers(): Promise<void> {
 // The database allows exactly one Doyen. If an older dev Doyen already exists,
 // reuse that account instead of deleting data, and apply the demo credentials
 // requested for the presentation.
+async function seedKitStudents(): Promise<void> {
+  await db.delete(user).where(like(user.id, 'demo-kit-student-%'));
+
+  const namedByGroup = new Map<string, number>();
+  for (const entry of users) {
+    if (entry.role === 'STUDENT' && entry.groupId) {
+      namedByGroup.set(entry.groupId, (namedByGroup.get(entry.groupId) ?? 0) + 1);
+    }
+  }
+
+  faker.seed(20261205);
+  const rows: (typeof user.$inferInsert)[] = [];
+  let counter = 0;
+  for (const group of groups) {
+    const named = namedByGroup.get(group.id) ?? 0;
+    const fillerCount = Math.max(0, 30 - named);
+    for (let index = 0; index < fillerCount; index += 1) {
+      counter += 1;
+      const firstName = faker.person.firstName();
+      const lastName = faker.person.lastName();
+      rows.push({
+        id: `demo-kit-student-${counter}`,
+        name: `${firstName} ${lastName}`,
+        firstName,
+        lastName,
+        email: `kit.${counter}@students.local`,
+        registrationNumber: `KIT${String(counter).padStart(4, '0')}`,
+        emailVerified: true,
+        image: null,
+        role: 'STUDENT',
+        status: 'ACTIVE',
+        departmentId: group.departmentId,
+        groupId: group.id,
+        subgroup: null,
+        supervisorId: null,
+        permissions: [],
+        teacherStatus: 'PERMANENT',
+        grade: null,
+      });
+    }
+  }
+
+  // Bulk insert without Better Auth accounts: these are roster students for
+  // the CDC kit, not demo login accounts. The named demo students keep theirs.
+  for (let index = 0; index < rows.length; index += 200) {
+    await db.insert(user).values(rows.slice(index, index + 200));
+  }
+}
+
 async function resolveDoyenIdentity(): Promise<void> {
   const existing = await db
     .select({ id: user.id, email: user.email })
@@ -562,6 +821,18 @@ async function seedAcademicData(): Promise<void> {
         set: { name: entry.name, faculty: entry.faculty },
       });
   }
+
+  // Remove stale demo groups from older kit versions; user-created groups use
+  // random UUIDs and are not touched.
+  await db.delete(academicGroup).where(
+    and(
+      like(academicGroup.id, 'demo-group-%'),
+      notInArray(
+        academicGroup.id,
+        groups.map((entry) => entry.id),
+      ),
+    ),
+  );
 
   for (const entry of groups) {
     await db
@@ -630,6 +901,7 @@ type SeedSession = {
   subgroup?: string | null;
   replacementTeacherId?: string | null;
   originalSessionId?: string | null;
+  semester?: 'S1' | 'S2';
 };
 
 const sessions: SeedSession[] = [
@@ -640,7 +912,7 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b12',
     startsAt: at(weekStart, 0, 8, 0),
-    endsAt: at(weekStart, 0, 10, 0),
+    endsAt: at(weekStart, 0, 9, 30),
   },
   {
     id: 'demo-session-02',
@@ -648,8 +920,8 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher2-info',
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b14',
-    startsAt: at(weekStart, 0, 10, 15),
-    endsAt: at(weekStart, 0, 12, 15),
+    startsAt: at(weekStart, 0, 9, 40),
+    endsAt: at(weekStart, 0, 11, 10),
   },
   {
     id: 'demo-session-03',
@@ -658,7 +930,7 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3b',
     roomId: 'demo-room-b12',
     startsAt: at(weekStart, 1, 8, 0),
-    endsAt: at(weekStart, 1, 10, 0),
+    endsAt: at(weekStart, 1, 9, 30),
   },
   {
     id: 'demo-session-04',
@@ -666,8 +938,8 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher-info',
     groupId: 'demo-group-l3b',
     roomId: 'demo-room-a101',
-    startsAt: at(weekStart, 1, 10, 15),
-    endsAt: at(weekStart, 1, 12, 15),
+    startsAt: at(weekStart, 1, 9, 40),
+    endsAt: at(weekStart, 1, 11, 10),
   },
   {
     id: 'demo-session-05',
@@ -676,7 +948,7 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-m1',
     roomId: 'demo-room-c201',
     startsAt: at(weekStart, 2, 8, 0),
-    endsAt: at(weekStart, 2, 10, 0),
+    endsAt: at(weekStart, 2, 9, 30),
   },
   {
     id: 'demo-session-06',
@@ -684,8 +956,8 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher-math',
     groupId: 'demo-group-m1',
     roomId: 'demo-room-c201',
-    startsAt: at(weekStart, 2, 10, 15),
-    endsAt: at(weekStart, 2, 12, 15),
+    startsAt: at(weekStart, 2, 9, 40),
+    endsAt: at(weekStart, 2, 11, 10),
   },
   {
     id: 'demo-session-07',
@@ -694,7 +966,7 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b14',
     startsAt: at(weekStart, 3, 8, 0),
-    endsAt: at(weekStart, 3, 10, 0),
+    endsAt: at(weekStart, 3, 9, 30),
   },
   {
     id: 'demo-session-08',
@@ -702,8 +974,8 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher-info',
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-a101',
-    startsAt: at(weekStart, 3, 10, 15),
-    endsAt: at(weekStart, 3, 12, 15),
+    startsAt: at(weekStart, 3, 9, 40),
+    endsAt: at(weekStart, 3, 11, 10),
     replacementTeacherId: 'demo-teacher2-info',
   },
   {
@@ -713,7 +985,7 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b12',
     startsAt: at(weekStart, 4, 8, 0),
-    endsAt: at(weekStart, 4, 10, 0),
+    endsAt: at(weekStart, 4, 9, 30),
   },
   {
     id: 'demo-session-10',
@@ -721,8 +993,8 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher-math',
     groupId: 'demo-group-m1',
     roomId: 'demo-room-c201',
-    startsAt: at(weekStart, 4, 10, 15),
-    endsAt: at(weekStart, 4, 12, 15),
+    startsAt: at(weekStart, 4, 9, 40),
+    endsAt: at(weekStart, 4, 11, 10),
   },
   // Six historical INF302 sessions carry the demo absence counter above the
   // default threshold of 5 so the pre-warning and exceeded alerts can be shown.
@@ -732,9 +1004,55 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher2-info',
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b14',
-    startsAt: at(weekStart, -7 * (index + 1), 14, 0),
-    endsAt: at(weekStart, -7 * (index + 1), 16, 0),
+    startsAt: at(weekStart, -7 * (index + 1), 14, 40),
+    endsAt: at(weekStart, -7 * (index + 1), 16, 10),
   })),
+  // Demo kit absence history (CDC §7), targeted per student:
+  // - 6 INF301 TD sessions: Sami 4 absences, Imane 5, Anis 6 (counted module);
+  // - 7 INF304 sessions: Rania 7 absences in an uncounted module;
+  // - 3 INF303 CM + 3 TD: Walid absent 6 times, only the 3 TD are counted.
+  ...Array.from({ length: 6 }, (_, index): SeedSession => ({
+    id: `demo-session-kit-inf301-td-${index + 1}`,
+    courseId: 'demo-course-inf301',
+    teacherId: 'demo-teacher-info',
+    groupId: 'demo-group-l3a',
+    roomId: 'demo-room-b14',
+    startsAt: at(weekStart, -7 * (index + 1) + 2, 8, 0),
+    endsAt: at(weekStart, -7 * (index + 1) + 2, 9, 30),
+    sessionType: 'TUTORIAL',
+  })),
+  ...Array.from({ length: 7 }, (_, index): SeedSession => ({
+    id: `demo-session-kit-inf304-${index + 1}`,
+    courseId: 'demo-course-inf304',
+    teacherId: 'demo-teacher-cross',
+    groupId: 'demo-group-l3a',
+    roomId: 'demo-room-b12',
+    startsAt: at(weekStart, -7 * (index + 1) + 1, 10, 0),
+    endsAt: at(weekStart, -7 * (index + 1) + 1, 11, 30),
+    sessionType: 'LECTURE',
+  })),
+  ...Array.from({ length: 3 }, (_, index): SeedSession[] => [
+    {
+      id: `demo-session-kit-inf303-cm-${index + 1}`,
+      courseId: 'demo-course-inf303',
+      teacherId: 'demo-teacher2-info',
+      groupId: 'demo-group-l3b',
+      roomId: 'demo-room-a101',
+      startsAt: at(weekStart, -7 * (index + 1) + 2, 8, 0),
+      endsAt: at(weekStart, -7 * (index + 1) + 2, 9, 30),
+      sessionType: 'LECTURE',
+    },
+    {
+      id: `demo-session-kit-inf303-td-${index + 1}`,
+      courseId: 'demo-course-inf303',
+      teacherId: 'demo-teacher2-info',
+      groupId: 'demo-group-l3b',
+      roomId: 'demo-room-a101',
+      startsAt: at(weekStart, -7 * (index + 1) + 2, 9, 40),
+      endsAt: at(weekStart, -7 * (index + 1) + 2, 11, 10),
+      sessionType: 'TUTORIAL',
+    },
+  ]).flat(),
   // TP sub-group session (Bonus: advanced session formats).
   {
     id: 'demo-session-subgroup-a',
@@ -742,8 +1060,8 @@ const sessions: SeedSession[] = [
     teacherId: 'demo-teacher-info',
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b12',
-    startsAt: at(weekStart, 4, 14, 0),
-    endsAt: at(weekStart, 4, 17, 0),
+    startsAt: at(weekStart, 4, 14, 40),
+    endsAt: at(weekStart, 4, 16, 10),
     sessionType: 'PRACTICAL',
     subgroup: 'A',
   },
@@ -756,7 +1074,29 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3b',
     roomId: 'demo-room-b14',
     startsAt: at(weekStart, 0, 8, 0),
-    endsAt: at(weekStart, 0, 10, 0),
+    endsAt: at(weekStart, 0, 9, 30),
+    sessionType: 'TUTORIAL',
+  },
+  // Two non-overlapping debt sessions: the kit requires 3 indebted students,
+  // only one of whom has a timetable conflict.
+  {
+    id: 'demo-session-debt-02',
+    courseId: 'demo-course-inf302',
+    teacherId: 'demo-teacher2-info',
+    groupId: 'demo-group-l3b',
+    roomId: 'demo-room-b14',
+    startsAt: at(weekStart, 1, 11, 20),
+    endsAt: at(weekStart, 1, 12, 50),
+    sessionType: 'TUTORIAL',
+  },
+  {
+    id: 'demo-session-debt-03',
+    courseId: 'demo-course-inf302',
+    teacherId: 'demo-teacher2-info',
+    groupId: 'demo-group-l3b',
+    roomId: 'demo-room-b14',
+    startsAt: at(weekStart, 1, 13, 0),
+    endsAt: at(weekStart, 1, 14, 30),
     sessionType: 'TUTORIAL',
   },
   // Cancelled session and its validated make-up session (Bonus).
@@ -767,7 +1107,7 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b12',
     startsAt: at(weekStart, -4, 8, 0),
-    endsAt: at(weekStart, -4, 10, 0),
+    endsAt: at(weekStart, -4, 9, 30),
     status: 'CANCELLED',
   },
   {
@@ -777,8 +1117,54 @@ const sessions: SeedSession[] = [
     groupId: 'demo-group-l3a',
     roomId: 'demo-room-b12',
     startsAt: at(weekStart, 11, 8, 0),
-    endsAt: at(weekStart, 11, 10, 0),
+    endsAt: at(weekStart, 11, 9, 30),
     originalSessionId: 'demo-session-cancelled',
+  },
+  // Past session whose attendance was never opened: supports the automatic
+  // "teacher presumed absent" history (AE-02).
+  {
+    id: 'demo-session-absence-presumed',
+    courseId: 'demo-course-inf303',
+    teacherId: 'demo-teacher2-info',
+    groupId: 'demo-group-l3b',
+    roomId: 'demo-room-b14',
+    startsAt: at(weekStart, -14, 8, 0),
+    endsAt: at(weekStart, -14, 9, 30),
+  },
+  // M1/RG-20 demo: dated sessions inside the Ramadan period follow the
+  // department's Ramadan grid (S2). The student can see them in February.
+  {
+    id: 'demo-session-ramadan-01',
+    courseId: 'demo-course-inf301',
+    teacherId: 'demo-teacher-info',
+    groupId: 'demo-group-l3a',
+    roomId: 'demo-room-b12',
+    startsAt: new Date('2027-02-23T09:00:00+01:00'),
+    endsAt: new Date('2027-02-23T10:30:00+01:00'),
+    sessionType: 'LECTURE',
+    semester: 'S2',
+  },
+  {
+    id: 'demo-session-ramadan-02',
+    courseId: 'demo-course-inf302',
+    teacherId: 'demo-teacher2-info',
+    groupId: 'demo-group-l3a',
+    roomId: 'demo-room-b14',
+    startsAt: new Date('2027-02-23T10:40:00+01:00'),
+    endsAt: new Date('2027-02-23T12:10:00+01:00'),
+    sessionType: 'TUTORIAL',
+    semester: 'S2',
+  },
+  {
+    id: 'demo-session-ramadan-03',
+    courseId: 'demo-course-inf303',
+    teacherId: 'demo-teacher-info',
+    groupId: 'demo-group-l3b',
+    roomId: 'demo-room-a101',
+    startsAt: new Date('2027-02-24T09:00:00+01:00'),
+    endsAt: new Date('2027-02-24T10:30:00+01:00'),
+    sessionType: 'LECTURE',
+    semester: 'S2',
   },
 ];
 
@@ -800,16 +1186,20 @@ async function seedSessions(): Promise<void> {
         status: entry.status ?? ('SCHEDULED' as const),
         sessionType:
           entry.sessionType ?? (['LECTURE', 'TUTORIAL', 'PRACTICAL'] as const)[index % 3],
-        semester: 'S1' as const,
+        semester: entry.semester ?? ('S1' as const),
         weekParity: entry.weekParity ?? ('ALL' as const),
         subgroup: entry.subgroup ?? null,
         replacementTeacherId: entry.replacementTeacherId ?? null,
         originalSessionId: entry.originalSessionId ?? null,
         isPublished: true,
         // Seeded past sessions were "opened" by their teacher so the
-        // teacher-presence sweep does not flag the whole demo timetable.
-        attendanceOpenedAt: past ? entry.startsAt : null,
-        attendanceClosedAt: past ? closedAt : null,
+        // teacher-presence sweep does not flag the whole demo timetable. The
+        // dedicated presumed-absence session stays unopened on purpose.
+        attendanceOpenedAt:
+          past && entry.id !== 'demo-session-absence-presumed' ? entry.startsAt : null,
+        attendanceClosedAt: past && entry.id !== 'demo-session-absence-presumed' ? closedAt : null,
+        teacherAbsencePresumedAt:
+          entry.id === 'demo-session-absence-presumed' ? at(weekStart, -14, 8, 16) : null,
       };
     }),
   );
@@ -817,6 +1207,13 @@ async function seedSessions(): Promise<void> {
   // A live session for the QR demonstration. It is inserted separately so a
   // conflict at the current time does not fail the whole seed. The first group
   // whose group/teacher/room are free is used.
+  // M1: Friday and Saturday are not teaching days, so no live session is
+  // created on those days.
+  const liveDay = new Date().getDay();
+  if (liveDay === 5 || liveDay === 6) {
+    console.warn('Live QR demo session skipped (weekend).');
+    return;
+  }
   const liveStartsAt = new Date(now.getTime() - 5 * 60 * 1000);
   const liveEndsAt = new Date(now.getTime() + 115 * 60 * 1000);
   const candidates = [
@@ -912,6 +1309,10 @@ async function seedAttendance(): Promise<void> {
     if (session.status === 'CANCELLED') {
       return;
     }
+    // The CDC kit history is seeded explicitly per student below.
+    if (session.id.startsWith('demo-session-kit-')) {
+      return;
+    }
 
     const students = studentsByGroup.get(session.groupId) ?? [];
     students.forEach((student, index) => {
@@ -941,6 +1342,69 @@ async function seedAttendance(): Promise<void> {
       });
     });
   });
+
+  if (records.length > 0) {
+    await db.insert(attendanceRecord).values(records);
+  }
+}
+
+// Deterministic absence history required by the CDC demo kit. It is inserted
+// separately so the generic attendance pattern cannot dilute the exact counts.
+async function seedAbsenceHistory(): Promise<void> {
+  const now = new Date();
+  const absentBySession = new Map<string, Set<string>>();
+  const target = (sessionId: string): Set<string> => {
+    const current = absentBySession.get(sessionId) ?? new Set<string>();
+    absentBySession.set(sessionId, current);
+    return current;
+  };
+
+  for (let index = 0; index < 6; index += 1) {
+    const absent = target(`demo-session-kit-inf301-td-${index + 1}`);
+    if (index < 4) {
+      absent.add('demo-student-3'); // Sami: 4 absences
+    }
+    if (index < 5) {
+      absent.add('demo-student-4'); // Imane: 5 absences
+    }
+    absent.add('demo-student-5'); // Anis: 6 absences
+  }
+  for (let index = 0; index < 7; index += 1) {
+    target(`demo-session-kit-inf304-${index + 1}`).add('demo-student-6'); // Rania: 7
+  }
+  for (let index = 0; index < 3; index += 1) {
+    target(`demo-session-kit-inf303-cm-${index + 1}`).add('demo-student-7'); // Walid: 3 CM
+    target(`demo-session-kit-inf303-td-${index + 1}`).add('demo-student-7'); // Walid: 3 TD
+  }
+
+  const records: {
+    sessionId: string;
+    studentId: string;
+    status: 'PRESENT' | 'ABSENT';
+    mode: 'MANUAL';
+    recordedById: string;
+    recordedAt: Date;
+  }[] = [];
+
+  for (const session of sessions) {
+    if (!session.id.startsWith('demo-session-kit-')) {
+      continue;
+    }
+    if (session.startsAt.getTime() > now.getTime()) {
+      continue;
+    }
+    const absent = absentBySession.get(session.id) ?? new Set<string>();
+    for (const student of studentsByGroup.get(session.groupId) ?? []) {
+      records.push({
+        sessionId: session.id,
+        studentId: student.id,
+        status: absent.has(student.id) ? 'ABSENT' : 'PRESENT',
+        mode: 'MANUAL',
+        recordedById: session.teacherId,
+        recordedAt: session.endsAt,
+      });
+    }
+  }
 
   if (records.length > 0) {
     await db.insert(attendanceRecord).values(records);
@@ -1091,6 +1555,7 @@ async function seedGrades(): Promise<void> {
         courseCode: courseEntry.code,
         courseName: courseEntry.name,
         grade: grade.toFixed(2),
+        coefficient: courseIndex === 0 ? 3 : 2,
         credits: courseIndex === 0 ? 6 : 5,
         semester,
         academicYear,
@@ -1105,6 +1570,22 @@ async function seedGrades(): Promise<void> {
 }
 
 const calendarEntries = [
+  {
+    id: 'demo-calendar-semester-s1',
+    departmentId: null,
+    name: 'Semestre 1',
+    type: 'SEMESTER' as const,
+    startsAt: new Date('2026-09-01T00:00:00+01:00'),
+    endsAt: new Date('2027-01-31T23:59:59+01:00'),
+  },
+  {
+    id: 'demo-calendar-semester-s2',
+    departmentId: null,
+    name: 'Semestre 2',
+    type: 'SEMESTER' as const,
+    startsAt: new Date('2027-02-01T00:00:00+01:00'),
+    endsAt: new Date('2027-06-30T23:59:59+01:00'),
+  },
   {
     id: 'demo-calendar-ramadan',
     departmentId: null,
@@ -1128,6 +1609,23 @@ const calendarEntries = [
     type: 'HOLIDAY' as const,
     startsAt: new Date('2026-12-15T00:00:00+01:00'),
     endsAt: new Date('2026-12-15T23:59:59+01:00'),
+  },
+  // CDC kit: two public holidays within the first six weeks of semester 1.
+  {
+    id: 'demo-calendar-holiday-1',
+    departmentId: null,
+    name: 'Jour férié — Commémoration',
+    type: 'HOLIDAY' as const,
+    startsAt: new Date('2026-09-22T00:00:00+01:00'),
+    endsAt: new Date('2026-09-22T23:59:59+01:00'),
+  },
+  {
+    id: 'demo-calendar-holiday-2',
+    departmentId: null,
+    name: 'Jour férié — Commémoration',
+    type: 'HOLIDAY' as const,
+    startsAt: new Date('2026-10-06T00:00:00+01:00'),
+    endsAt: new Date('2026-10-06T23:59:59+01:00'),
   },
 ];
 
@@ -1213,19 +1711,407 @@ async function seedExams(): Promise<void> {
   await db.insert(examRoom).values(examRooms);
 }
 
-async function seedDebts(): Promise<void> {
-  await db.delete(studentDebt).where(inArray(studentDebt.id, ['demo-debt-01']));
-  await db.insert(studentDebt).values({
-    id: 'demo-debt-01',
-    studentId: 'demo-student-2',
+const settingsSeed: {
+  departmentId: string;
+  tdWeight: number;
+  tpWeight: number;
+  referenceWorkloadByGrade: Record<string, number>;
+  teacherAbsenceGraceMinutes: number;
+  preferenceReminderDays: number;
+  ramadanSlots: { start: string; end: string }[];
+}[] = [
+  {
+    departmentId: 'demo-dept-info',
+    tdWeight: 1.5,
+    tpWeight: 2,
+    referenceWorkloadByGrade: { 'Maître de conférences': 12, Assistante: 14 },
+    teacherAbsenceGraceMinutes: 15,
+    preferenceReminderDays: 2,
+    ramadanSlots: [
+      { start: '09:00', end: '10:30' },
+      { start: '10:40', end: '12:10' },
+      { start: '13:00', end: '14:30' },
+    ],
+  },
+  {
+    departmentId: 'demo-dept-math',
+    tdWeight: 1.5,
+    tpWeight: 1.5,
+    referenceWorkloadByGrade: { 'Maître-assistante': 12 },
+    teacherAbsenceGraceMinutes: 15,
+    preferenceReminderDays: 2,
+    ramadanSlots: [
+      { start: '09:00', end: '10:30' },
+      { start: '10:40', end: '12:10' },
+      { start: '13:00', end: '14:30' },
+    ],
+  },
+];
+
+const campaignSeed = [
+  {
+    id: 'demo-campaign-info-s1',
+    departmentId: 'demo-dept-info',
+    semester: 'S1' as const,
+    label: 'Vœux pédagogiques — Semestre 1',
+    status: 'OPEN' as const,
+    createdById: 'demo-chef-info',
+  },
+  {
+    id: 'demo-campaign-math-s1',
+    departmentId: 'demo-dept-math',
+    semester: 'S1' as const,
+    label: 'Vœux pédagogiques — Semestre 1',
+    status: 'OPEN' as const,
+    createdById: 'demo-chef-math',
+  },
+];
+
+const needSeed = [
+  {
+    id: 'demo-need-01',
+    campaignId: 'demo-campaign-info-s1',
+    courseId: 'demo-course-inf301',
+    groupId: 'demo-group-l3a',
+    sessionType: 'LECTURE' as const,
+    expectedCount: 1,
+  },
+  {
+    id: 'demo-need-02',
+    campaignId: 'demo-campaign-info-s1',
+    courseId: 'demo-course-inf302',
+    groupId: 'demo-group-l3a',
+    sessionType: 'TUTORIAL' as const,
+    expectedCount: 2,
+  },
+  {
+    id: 'demo-need-03',
+    campaignId: 'demo-campaign-info-s1',
     courseId: 'demo-course-inf303',
     groupId: 'demo-group-l3b',
-    semester: 'S1',
-    status: 'ACTIVE',
-  });
+    sessionType: 'PRACTICAL' as const,
+    expectedCount: 2,
+  },
+  {
+    id: 'demo-need-04',
+    campaignId: 'demo-campaign-math-s1',
+    courseId: 'demo-course-mat201',
+    groupId: 'demo-group-m1',
+    sessionType: 'TUTORIAL' as const,
+    expectedCount: 1,
+  },
+];
+
+const preferenceSeed = [
+  {
+    id: 'demo-preference-teacher-info',
+    campaignId: 'demo-campaign-info-s1',
+    teacherId: 'demo-teacher-info',
+  },
+];
+
+const preferenceChoiceSeed = [
+  {
+    id: 'demo-choice-01',
+    preferenceId: 'demo-preference-teacher-info',
+    rank: 1,
+    courseId: 'demo-course-inf301',
+    specialization: 'Développement Web',
+    level: 'Licence 3',
+    sessionType: 'LECTURE' as const,
+    preferredSlots: ['Lundi 08:00-10:00', 'Mercredi 10:15-12:15'],
+    unavailableSlots: ['Vendredi après-midi'],
+    remarks: 'Préférence pour les groupes L3 A.',
+  },
+  {
+    id: 'demo-choice-02',
+    preferenceId: 'demo-preference-teacher-info',
+    rank: 2,
+    courseId: 'demo-course-inf303',
+    specialization: 'Algorithmique',
+    level: 'Licence 3',
+    sessionType: 'PRACTICAL' as const,
+    preferredSlots: ['Jeudi 08:00-10:00'],
+    unavailableSlots: [],
+    remarks: null,
+  },
+  {
+    id: 'demo-choice-03',
+    preferenceId: 'demo-preference-teacher-info',
+    rank: 3,
+    courseId: 'demo-course-inf302',
+    specialization: 'Bases de données',
+    level: 'Licence 3',
+    sessionType: 'TUTORIAL' as const,
+    preferredSlots: ['Mardi 10:15-12:15'],
+    unavailableSlots: ['Lundi matin'],
+    remarks: null,
+  },
+];
+
+const assignmentSeed = [
+  {
+    id: 'demo-assignment-01',
+    campaignId: 'demo-campaign-info-s1',
+    teacherId: 'demo-teacher-info',
+    courseId: 'demo-course-inf301',
+    groupId: 'demo-group-l3a',
+    departmentId: 'demo-dept-info',
+    sessionType: 'LECTURE' as const,
+    origin: 'PREFERENCE' as const,
+  },
+  {
+    id: 'demo-assignment-02',
+    campaignId: 'demo-campaign-info-s1',
+    teacherId: 'demo-teacher-info',
+    courseId: 'demo-course-inf303',
+    groupId: 'demo-group-l3b',
+    departmentId: 'demo-dept-info',
+    sessionType: 'LECTURE' as const,
+    origin: 'PREFERENCE' as const,
+  },
+  {
+    id: 'demo-assignment-03',
+    campaignId: 'demo-campaign-info-s1',
+    teacherId: 'demo-teacher2-info',
+    courseId: 'demo-course-inf302',
+    groupId: 'demo-group-l3a',
+    departmentId: 'demo-dept-info',
+    sessionType: 'LECTURE' as const,
+    origin: 'PREFERENCE' as const,
+  },
+  {
+    id: 'demo-assignment-04',
+    campaignId: 'demo-campaign-info-s1',
+    teacherId: 'demo-teacher2-info',
+    courseId: 'demo-course-inf303',
+    groupId: 'demo-group-l3b',
+    departmentId: 'demo-dept-info',
+    sessionType: 'TUTORIAL' as const,
+    origin: 'DIRECT' as const,
+  },
+  {
+    id: 'demo-assignment-05',
+    campaignId: 'demo-campaign-math-s1',
+    teacherId: 'demo-teacher-math',
+    courseId: 'demo-course-mat201',
+    groupId: 'demo-group-m1',
+    departmentId: 'demo-dept-math',
+    sessionType: 'LECTURE' as const,
+    origin: 'PREFERENCE' as const,
+  },
+  {
+    id: 'demo-assignment-06',
+    campaignId: 'demo-campaign-math-s1',
+    teacherId: 'demo-teacher-cross',
+    courseId: 'demo-course-mat201',
+    groupId: 'demo-group-m1',
+    departmentId: 'demo-dept-math',
+    sessionType: 'TUTORIAL' as const,
+    origin: 'PREFERENCE' as const,
+  },
+  {
+    // Cross-department assignment: primary department is Mathematics.
+    id: 'demo-assignment-07',
+    campaignId: 'demo-campaign-info-s1',
+    teacherId: 'demo-teacher-cross',
+    courseId: 'demo-course-inf303',
+    groupId: 'demo-group-l3a',
+    departmentId: 'demo-dept-info',
+    sessionType: 'TUTORIAL' as const,
+    origin: 'DIRECT' as const,
+  },
+];
+
+const absenceSeed = [
+  {
+    id: 'demo-teacher-absence-declared',
+    sessionId: 'demo-session-cancelled',
+    teacherId: 'demo-teacher-info',
+    origin: 'DECLARED' as const,
+    status: 'CONFIRMED' as const,
+    declaredReason: 'Maladie — certificat médical transmis au département.',
+    regularizationReason: null,
+    declaredAt: at(weekStart, -4, 7, 0),
+    detectedAt: null,
+    regularizedAt: null,
+    decidedById: 'demo-chef-info',
+    decidedAt: at(weekStart, -4, 9, 0),
+    decisionReason: 'Absence justifiée.',
+  },
+  {
+    id: 'demo-teacher-absence-presumed',
+    sessionId: 'demo-session-absence-presumed',
+    teacherId: 'demo-teacher2-info',
+    origin: 'DETECTED' as const,
+    status: 'PRESUMED' as const,
+    declaredReason: null,
+    regularizationReason: null,
+    declaredAt: null,
+    detectedAt: at(weekStart, -14, 8, 16),
+    regularizedAt: null,
+    decidedById: null,
+    decidedAt: null,
+    decisionReason: null,
+  },
+];
+
+const invigilatorSeed = [
+  {
+    id: 'demo-invigilator-01',
+    examId: 'demo-exam-inf301',
+    teacherId: 'demo-teacher-info',
+    roomId: 'demo-room-b12',
+  },
+  {
+    id: 'demo-invigilator-02',
+    examId: 'demo-exam-inf301',
+    teacherId: 'demo-teacher2-info',
+    roomId: 'demo-room-b14',
+  },
+  {
+    id: 'demo-invigilator-03',
+    examId: 'demo-exam-inf302',
+    teacherId: 'demo-teacher2-info',
+    roomId: 'demo-room-a101',
+  },
+  {
+    id: 'demo-invigilator-04',
+    examId: 'demo-exam-inf303',
+    teacherId: 'demo-teacher-info',
+    roomId: 'demo-room-b12',
+  },
+  {
+    id: 'demo-invigilator-05',
+    examId: 'demo-exam-mat201',
+    teacherId: 'demo-teacher-math',
+    roomId: 'demo-room-c201',
+  },
+  {
+    id: 'demo-invigilator-06',
+    examId: 'demo-exam-mat201',
+    teacherId: 'demo-teacher-cross',
+    roomId: 'demo-room-c201',
+  },
+];
+
+async function seedTeaching(): Promise<void> {
+  const now = Date.now();
+  const opensAt = new Date(now - 10 * 24 * 3600 * 1000);
+  const closesAt = new Date(now + 5 * 24 * 3600 * 1000);
+
+  await db.delete(teacherAbsence).where(
+    inArray(
+      teacherAbsence.id,
+      absenceSeed.map((entry) => entry.id),
+    ),
+  );
+  await db.delete(teachingAssignment).where(
+    inArray(
+      teachingAssignment.id,
+      assignmentSeed.map((entry) => entry.id),
+    ),
+  );
+  await db.delete(teachingPreferenceChoice).where(
+    inArray(
+      teachingPreferenceChoice.id,
+      preferenceChoiceSeed.map((entry) => entry.id),
+    ),
+  );
+  await db.delete(teachingPreference).where(
+    inArray(
+      teachingPreference.id,
+      preferenceSeed.map((entry) => entry.id),
+    ),
+  );
+  await db.delete(teachingNeed).where(
+    inArray(
+      teachingNeed.id,
+      needSeed.map((entry) => entry.id),
+    ),
+  );
+  await db.delete(teachingCampaign).where(
+    inArray(
+      teachingCampaign.id,
+      campaignSeed.map((entry) => entry.id),
+    ),
+  );
+  await db.delete(departmentSettings).where(
+    inArray(
+      departmentSettings.departmentId,
+      settingsSeed.map((entry) => entry.departmentId),
+    ),
+  );
+  await db.delete(examInvigilator).where(
+    inArray(
+      examInvigilator.id,
+      invigilatorSeed.map((entry) => entry.id),
+    ),
+  );
+
+  await db.insert(departmentSettings).values(settingsSeed);
+  await db.insert(teachingCampaign).values(
+    campaignSeed.map((entry) => ({
+      ...entry,
+      opensAt,
+      closesAt,
+      reminderSentAt: null,
+    })),
+  );
+  await db.insert(teachingNeed).values(needSeed);
+  await db.insert(teachingPreference).values(
+    preferenceSeed.map((entry) => ({
+      ...entry,
+      submittedAt: new Date(now - 2 * 24 * 3600 * 1000),
+      updatedAt: new Date(now - 2 * 24 * 3600 * 1000),
+    })),
+  );
+  await db.insert(teachingPreferenceChoice).values(preferenceChoiceSeed);
+  await db.insert(teachingAssignment).values(
+    assignmentSeed.map((entry) => ({
+      ...entry,
+      status: 'VALIDATED' as const,
+      createdById: entry.departmentId === 'demo-dept-math' ? 'demo-chef-math' : 'demo-chef-info',
+    })),
+  );
+  await db.insert(teacherAbsence).values(absenceSeed);
+  await db.insert(examInvigilator).values(invigilatorSeed);
+}
+
+async function seedDebts(): Promise<void> {
+  const debtIds = ['demo-debt-01', 'demo-debt-02', 'demo-debt-03'];
+  await db.delete(studentDebt).where(inArray(studentDebt.id, debtIds));
+  await db.insert(studentDebt).values([
+    {
+      id: 'demo-debt-01',
+      studentId: 'demo-student-2',
+      courseId: 'demo-course-inf303',
+      groupId: 'demo-group-l3b',
+      semester: 'S1',
+      status: 'ACTIVE',
+    },
+    // Two additional indebted students from the kit; these debts do not
+    // overlap their home timetable.
+    {
+      id: 'demo-debt-02',
+      studentId: 'demo-student-3',
+      courseId: 'demo-course-inf302',
+      groupId: 'demo-group-l3b',
+      semester: 'S1',
+      status: 'ACTIVE',
+    },
+    {
+      id: 'demo-debt-03',
+      studentId: 'demo-student-4',
+      courseId: 'demo-course-inf302',
+      groupId: 'demo-group-l3b',
+      semester: 'S1',
+      status: 'ACTIVE',
+    },
+  ]);
   // No session choice yet: the Student must choose in the UI before scanning a
   // conflicting debt session.
-  await db.delete(debtSessionChoice).where(eq(debtSessionChoice.debtId, 'demo-debt-01'));
+  await db.delete(debtSessionChoice).where(inArray(debtSessionChoice.debtId, debtIds));
 }
 
 async function seedDecision(): Promise<void> {
@@ -1331,6 +2217,42 @@ async function seedNotifications(): Promise<void> {
       'Une décision officielle concernant votre assiduité est disponible dans « Décisions ».',
     relatedEntityId: 'demo-decision-01',
   });
+
+  // A2 — teacher-facing events (M4 table).
+  await createNotificationsForUsers(['demo-teacher-info', 'demo-teacher2-info'], {
+    type: 'PREFERENCE_CAMPAIGN_OPENED',
+    title: 'Campagne de vœux ouverte',
+    message: 'La campagne de vœux du semestre 1 est ouverte. Déposez votre fiche avant la clôture.',
+    relatedEntityId: 'demo-campaign-info-s1',
+  });
+  await createNotificationsForUsers(['demo-teacher2-info'], {
+    type: 'PREFERENCE_REMINDER',
+    title: 'Relance : fiche de vœux non soumise',
+    message: 'Votre fiche de vœux du semestre 1 n’a pas encore été déposée.',
+    relatedEntityId: 'demo-campaign-info-s1',
+  });
+  await createNotificationsForUsers(['demo-teacher-info'], {
+    type: 'WORKLOAD_ASSIGNED',
+    title: 'Charge d’enseignement affectée',
+    message: 'Les affectations validées du semestre 1 sont disponibles dans « Enseignement ».',
+    relatedEntityId: 'demo-assignment-01',
+  });
+  await createNotificationsForUsers(['demo-teacher2-info'], {
+    type: 'TEACHER_ABSENCE_TO_REGULARIZE',
+    title: 'Absence présumée à régulariser',
+    message: 'Une absence présumée a été détectée. Régularisez-la depuis « Mes absences ».',
+    relatedEntityId: 'demo-teacher-absence-presumed',
+  });
+  await createNotificationsForUsers(
+    ['demo-teacher-info', 'demo-teacher2-info', 'demo-teacher-math', 'demo-teacher-cross'],
+    {
+      type: 'EXAM_SCHEDULE_PUBLISHED',
+      title: 'Planning des examens publié',
+      message:
+        'Le planning EMD du semestre 1 est publié. Consultez vos surveillances dans « Surveillances EMD ».',
+      relatedEntityId: 'demo-exam-inf301',
+    },
+  );
 }
 
 try {
@@ -1339,23 +2261,44 @@ try {
   await seedAcademicData();
   await resolveDoyenIdentity();
   await seedUsers();
+  await seedKitStudents();
   await seedSessions();
   await seedAttendance();
+  await seedAbsenceHistory();
   await seedMaterials();
   await seedGrades();
   await seedCalendar();
   await seedExams();
+  await seedTeaching();
   await seedDebts();
   await seedDecision();
   // The seeded absences already exceed INF302's configured threshold, so the
   // demonstration starts with the expected student and department alerts.
   await evaluateAbsenceThreshold('demo-student', 'demo-course-inf302', 'demo-session-02');
+  // Kit history: Imane reaches the threshold (pre-warning), Anis exceeds it,
+  // Rania stays silent in the uncounted module.
+  await evaluateAbsenceThreshold(
+    'demo-student-4',
+    'demo-course-inf301',
+    'demo-session-kit-inf301-td-6',
+  );
+  await evaluateAbsenceThreshold(
+    'demo-student-5',
+    'demo-course-inf301',
+    'demo-session-kit-inf301-td-6',
+  );
+  await evaluateAbsenceThreshold(
+    'demo-student-6',
+    'demo-course-inf304',
+    'demo-session-kit-inf304-7',
+  );
   await seedNotifications();
 
   console.log('Demo data seeded.');
   console.log('');
   console.log('Demo accounts:');
   console.log(`  Doyen      : Doyen@gmail.com / ${demoDoyenPassword}`);
+  console.log('  Rectorat   : rectorat@demo.test / Rectorat');
   console.log('  Chef       : chef.info@demo.test / Amel');
   console.log('  Enseignant : teacher.info@demo.test / Yacine');
   console.log('  Étudiant   : 12345 / Lina');

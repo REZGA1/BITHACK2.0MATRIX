@@ -225,9 +225,6 @@ export async function getJustificationsForReview(
   actor: Actor,
   status?: JustificationStatus,
 ): Promise<JustificationRow[]> {
-  if (actor.role === 'DOYEN') {
-    return listJustificationsForReview(undefined, status);
-  }
   if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId) {
     return listJustificationsForReview(actor.departmentId, status);
   }
@@ -240,7 +237,7 @@ export async function reviewJustification(
   status: 'ACCEPTED' | 'REJECTED',
   reason: string | undefined,
 ): Promise<JustificationRow> {
-  if (actor.role !== 'DOYEN' && actor.role !== 'CHEF_DE_DEPARTEMENT') {
+  if (actor.role !== 'CHEF_DE_DEPARTEMENT') {
     throw new HttpError(403, 'FORBIDDEN', 'Seul le responsable de département peut valider.');
   }
 
@@ -304,7 +301,6 @@ export async function downloadJustificationFile(actor: Actor, id: string) {
 
   const allowed =
     (actor.role === 'STUDENT' && justification.studentId === actor.id) ||
-    actor.role === 'DOYEN' ||
     (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId === justification.departmentId);
   if (!allowed) {
     throw new HttpError(403, 'FORBIDDEN', 'Vous ne pouvez pas accéder à ce justificatif.');

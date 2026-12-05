@@ -5,18 +5,29 @@ import {
   isUniqueViolation,
   uniqueViolationConstraint,
 } from '../../shared/db-errors.js';
+import { recordAudit } from '../audit/audit.repository.js';
 import type { Actor } from '../auth/auth.actor.js';
 import type { WeekParity } from '../auth/auth.constants.js';
 import { listCalendarEntries } from '../calendar/calendar.repository.js';
 import { getMyDebts } from '../debts/debts.service.js';
 import { listStudentsForCourseGroup } from '../debts/debts.repository.js';
 import { findDepartmentById, findGroupById } from '../departments/departments.repository.js';
-import { getMyExams } from '../exams/exams.service.js';
+import { getMyExams, getMyTeacherExams } from '../exams/exams.service.js';
+import { createNotificationsForUsers } from '../notifications/notifications.repository.js';
 import {
-  createNotificationsForUsers,
-  listChefsForDepartment,
-} from '../notifications/notifications.repository.js';
+  getDepartmentSettings,
+  teacherTeachesInDepartment,
+} from '../teaching/teaching.repository.js';
+import { detectTeacherAbsences } from '../teacher-absences/teacher-absences.service.js';
 import { findUserById } from '../users/users.repository.js';
+import {
+  dayBounds,
+  formatSlots,
+  isGridSlot,
+  isTeachingDay,
+  NORMAL_SLOTS,
+  type TimeSlot,
+} from './timetable.grid.js';
 import {
   createCourseRecord,
   createRoomRecord,
@@ -29,7 +40,6 @@ import {
   listCourses,
   listRooms,
   listSessions,
-  listSessionsAwaitingTeacherPresence,
   listStudentSessions,
   updateCourseRecord,
   updateSessionRecord,
@@ -44,6 +54,7 @@ import type {
   ListTimetableQuery,
   UpdateCourseInput,
   UpdateSessionInput,
+  TimeGridQuery,
 } from './timetable.validation.js';
 
 type SessionInput = {
@@ -71,7 +82,7 @@ export type StudentTimetableSession = TimetableSession & {
 export type CalendarEntry = {
   id: string;
   name: string;
-  type: 'HOLIDAY' | 'VACATION' | 'RAMADAN';
+  type: 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN';
   startsAt: Date;
   endsAt: Date;
   departmentId: string | null;
@@ -114,6 +125,27 @@ function formatSessionTime(session: TimetableSession): string {
   });
 }
 
+async function notifySessionTeachers(
+  teacherIds: (string | null | undefined)[],
+  input: {
+    type:
+      | 'TIMETABLE_PUBLISHED'
+      | 'TIMETABLE_CHANGED'
+      | 'SESSION_CANCELLED'
+      | 'REPLACEMENT_ASSIGNED'
+      | 'MAKEUP_SESSION';
+    title: string;
+    message: string;
+    relatedEntityId: string;
+  },
+): Promise<void> {
+  const ids = teacherIds.filter((id): id is string => Boolean(id));
+  if (ids.length === 0) {
+    return;
+  }
+  await createNotificationsForUsers(ids, input);
+}
+
 function describeConflicts(
   conflicts: TimetableSession[],
   input: Pick<SessionInput, 'teacherId' | 'roomId' | 'groupId'>,
@@ -154,7 +186,47 @@ function handleSessionConstraintError(error: unknown): never {
   throw error;
 }
 
-async function validateSessionInput(actor: Actor, input: SessionInput): Promise<void> {
+// M1: no Friday/Saturday sessions, even when an API client bypasses the UI.
+function assertTeachingDay(startsAt: Date): void {
+  if (!isTeachingDay(startsAt)) {
+    throw new HttpError(
+      400,
+      'NON_TEACHING_DAY',
+      'Les séances ne peuvent pas être planifiées le vendredi ou le samedi (semaine du dimanche au jeudi).',
+    );
+  }
+}
+
+// M1: vacation periods and public holidays block the whole day. Ramadan only
+// changes the active grid.
+async function resolveSessionSlots(
+  departmentId: string,
+  startsAt: Date,
+): Promise<{ slots: TimeSlot[] }> {
+  const { from, to } = dayBounds(startsAt);
+  const entries = await listCalendarEntries({ departmentId, from, to });
+  const blocked = entries.find((entry) => entry.type === 'HOLIDAY' || entry.type === 'VACATION');
+  if (blocked) {
+    throw new HttpError(
+      409,
+      'ACADEMIC_CALENDAR_BLOCKED',
+      `La date sélectionnée est bloquée par le calendrier universitaire : ${blocked.name}.`,
+    );
+  }
+
+  const ramadan = entries.some((entry) => entry.type === 'RAMADAN');
+  const settings = await getDepartmentSettings(departmentId);
+  const configured = settings?.ramadanSlots ?? [];
+  return {
+    slots: ramadan && configured.length > 0 ? configured : NORMAL_SLOTS,
+  };
+}
+
+async function validateSessionInput(
+  actor: Actor,
+  input: SessionInput,
+  options: { enforceGrid?: boolean } = {},
+): Promise<void> {
   const [course, group, room, teacher] = await Promise.all([
     findCourseById(input.courseId),
     findGroupById(input.groupId),
@@ -185,6 +257,18 @@ async function validateSessionInput(actor: Actor, input: SessionInput): Promise<
     throw new HttpError(400, 'INVALID_TIME_RANGE', 'The end time must be after the start time');
   }
 
+  if (options.enforceGrid !== false) {
+    assertTeachingDay(input.startsAt);
+    const { slots } = await resolveSessionSlots(course.departmentId, input.startsAt);
+    if (!isGridSlot(input.startsAt, input.endsAt, slots)) {
+      throw new HttpError(
+        400,
+        'INVALID_TIME_SLOT',
+        `Le créneau sélectionné ne correspond pas à la grille horaire. Créneaux autorisés : ${formatSlots(slots)}.`,
+      );
+    }
+  }
+
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {
     const departmentId = requireActorDepartment(actor);
     if (course.departmentId !== departmentId) {
@@ -193,7 +277,10 @@ async function validateSessionInput(actor: Actor, input: SessionInput): Promise<
     if (group.departmentId !== departmentId) {
       throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
     }
-    if (teacher.departmentId !== departmentId) {
+    if (
+      teacher.departmentId !== departmentId &&
+      !(await teacherTeachesInDepartment(teacher.id, departmentId))
+    ) {
       throw new HttpError(403, 'FORBIDDEN', 'The teacher is not in your department');
     }
     if (room.departmentId && room.departmentId !== departmentId) {
@@ -216,7 +303,8 @@ async function assertNoConflicts(input: SessionInput, excludeSessionId?: string)
 function defaultWeekRange(): { from: Date; to: Date } {
   const now = new Date();
   const day = now.getUTCDay();
-  const offset = day === 0 ? -6 : 1 - day;
+  // M1: the teaching week runs Sunday to Thursday.
+  const offset = -day;
   const from = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset),
   );
@@ -349,6 +437,7 @@ export async function getTimetable(
 
   switch (actor.role) {
     case 'DOYEN':
+    case 'RECTORAT':
       query.groupId = filters.groupId;
       query.teacherId = filters.teacherId;
       query.roomId = filters.roomId;
@@ -392,7 +481,14 @@ export async function getTimetable(
       throw new HttpError(403, 'FORBIDDEN', 'You cannot read the timetable');
   }
 
-  const sessions = await listSessions(query);
+  const [sessions, calendar] = await Promise.all([
+    listSessions(query),
+    listCalendarEntries({
+      departmentId: actor.departmentId,
+      from: query.from,
+      to: query.to,
+    }),
+  ]);
   return {
     sessions: sessions.map((session) => ({
       ...session,
@@ -402,7 +498,94 @@ export async function getTimetable(
       requiresChoice: false,
       selected: true,
     })),
-    calendar: [],
+    calendar: calendar.map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      type: entry.type,
+      startsAt: entry.startsAt,
+      endsAt: entry.endsAt,
+      departmentId: entry.departmentId,
+    })),
+  };
+}
+
+// M1: read-only academic calendar for the authenticated user (Teacher scope).
+export async function getMyCalendar(
+  actor: Actor,
+  range: { from?: Date; to?: Date },
+): Promise<CalendarEntry[]> {
+  if (
+    !['TEACHER', 'STUDENT', 'CHEF_DE_DEPARTEMENT', 'DOYEN', 'STAFF', 'RECTORAT'].includes(
+      actor.role,
+    )
+  ) {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot read the academic calendar');
+  }
+  const from = range.from ?? new Date(Date.now() - 30 * 24 * 3600 * 1000);
+  const to = range.to ?? new Date(Date.now() + 180 * 24 * 3600 * 1000);
+  const entries = await listCalendarEntries({
+    departmentId: actor.departmentId,
+    from,
+    to,
+  });
+  return entries.map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    type: entry.type,
+    startsAt: entry.startsAt,
+    endsAt: entry.endsAt,
+    departmentId: entry.departmentId,
+  }));
+}
+
+// M1: the planning UI asks which grid applies to the selected date. A Chef is
+// always scoped to their own department; a Doyen must choose one.
+export async function getSessionTimeGrid(actor: Actor, query: TimeGridQuery) {
+  assertCanManage(actor);
+
+  const departmentId =
+    actor.role === 'CHEF_DE_DEPARTEMENT'
+      ? requireActorDepartment(actor)
+      : (query.departmentId ?? null);
+
+  const settings = departmentId ? await getDepartmentSettings(departmentId) : undefined;
+  const configured = settings?.ramadanSlots ?? [];
+  const ramadanSlots = configured.length > 0 ? configured : NORMAL_SLOTS;
+
+  const base = {
+    normalSlots: NORMAL_SLOTS,
+    ramadanSlots,
+    slots: NORMAL_SLOTS,
+    ramadan: false,
+    blocked: null as 'NON_TEACHING_DAY' | 'ACADEMIC_CALENDAR_BLOCKED' | null,
+    blockedName: null as string | null,
+  };
+
+  if (!departmentId || !query.date) {
+    return base;
+  }
+
+  const date = parseDate(query.date, 'date');
+  if (!isTeachingDay(date)) {
+    return { ...base, blocked: 'NON_TEACHING_DAY' as const };
+  }
+
+  const { from, to } = dayBounds(date);
+  const entries = await listCalendarEntries({ departmentId, from, to });
+  const blocked = entries.find((entry) => entry.type === 'HOLIDAY' || entry.type === 'VACATION');
+  if (blocked) {
+    return {
+      ...base,
+      blocked: 'ACADEMIC_CALENDAR_BLOCKED' as const,
+      blockedName: blocked.name,
+    };
+  }
+
+  const ramadan = entries.some((entry) => entry.type === 'RAMADAN');
+  return {
+    ...base,
+    slots: ramadan ? ramadanSlots : NORMAL_SLOTS,
+    ramadan,
   };
 }
 
@@ -483,7 +666,7 @@ export async function updateSession(
     status: input.status ?? existing.status,
   };
 
-  await validateSessionInput(actor, next);
+  await validateSessionInput(actor, next, { enforceGrid: Boolean(input.startsAt || input.endsAt) });
   await assertNoConflicts(next, sessionId);
 
   try {
@@ -525,11 +708,26 @@ export async function publishSession(actor: Actor, sessionId: string): Promise<T
     message: `La séance ${existing.courseName} du ${formatSessionTime(existing)} est publiée.`,
     relatedEntityId: existing.id,
   });
+  await notifySessionTeachers([existing.teacherId, existing.replacementTeacherId], {
+    type: 'TIMETABLE_PUBLISHED',
+    title: 'Séance publiée',
+    message: `Votre séance ${existing.courseName} du ${formatSessionTime(existing)} est publiée (salle ${existing.roomName}).`,
+    relatedEntityId: existing.id,
+  });
 
   const updated = await findSessionById(sessionId);
   if (!updated) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
   }
+  await recordAudit({
+    actorId: actor.id,
+    action: 'TIMETABLE_SESSION_PUBLISHED',
+    details: {
+      sessionId,
+      before: { isPublished: existing.isPublished },
+      after: { isPublished: updated.isPublished },
+    },
+  });
   return updated;
 }
 
@@ -620,6 +818,39 @@ export async function rescheduleSession(
     message: `La séance ${updated.courseName} est déplacée au ${formatSessionTime(updated)} (salle ${updated.roomName}).`,
     relatedEntityId: updated.id,
   });
+  await notifySessionTeachers(
+    [
+      existing.teacherId,
+      existing.replacementTeacherId,
+      updated.teacherId,
+      updated.replacementTeacherId,
+    ],
+    {
+      type: 'TIMETABLE_CHANGED',
+      title: 'Séance déplacée',
+      message: `Votre séance ${updated.courseName} est déplacée au ${formatSessionTime(updated)} (salle ${updated.roomName}).`,
+      relatedEntityId: updated.id,
+    },
+  );
+  await recordAudit({
+    actorId: actor.id,
+    action: 'TIMETABLE_SESSION_RESCHEDULED',
+    details: {
+      sessionId,
+      before: {
+        startsAt: existing.startsAt,
+        endsAt: existing.endsAt,
+        roomId: existing.roomId,
+        teacherId: existing.teacherId,
+      },
+      after: {
+        startsAt: updated.startsAt,
+        endsAt: updated.endsAt,
+        roomId: updated.roomId,
+        teacherId: updated.teacherId,
+      },
+    },
+  });
   return updated;
 }
 
@@ -656,11 +887,27 @@ export async function cancelSessionForTeacherAbsence(
     message: `La séance ${existing.courseName} du ${formatSessionTime(existing)} est annulée.${reason ? ` Motif : ${reason}` : ''}`,
     relatedEntityId: existing.id,
   });
+  await notifySessionTeachers([existing.teacherId, existing.replacementTeacherId], {
+    type: 'SESSION_CANCELLED',
+    title: 'Séance annulée',
+    message: `La séance ${existing.courseName} du ${formatSessionTime(existing)} est annulée.${reason ? ` Motif : ${reason}` : ''}`,
+    relatedEntityId: existing.id,
+  });
 
   const updated = await findSessionById(sessionId);
   if (!updated) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
   }
+  await recordAudit({
+    actorId: actor.id,
+    action: 'TIMETABLE_SESSION_CANCELLED',
+    details: {
+      sessionId,
+      reason: reason ?? null,
+      before: { status: existing.status },
+      after: { status: updated.status },
+    },
+  });
   return updated;
 }
 
@@ -687,8 +934,14 @@ export async function assignReplacementTeacher(
   if (!teacher || teacher.role !== 'TEACHER' || teacher.status !== 'ACTIVE') {
     throw new HttpError(400, 'INVALID_TEACHER', 'The replacement teacher is not active');
   }
-  if (actor.role === 'CHEF_DE_DEPARTEMENT' && teacher.departmentId !== actor.departmentId) {
-    throw new HttpError(403, 'FORBIDDEN', 'The replacement teacher is not in your department');
+  if (actor.role === 'CHEF_DE_DEPARTEMENT') {
+    const departmentId = requireActorDepartment(actor);
+    if (
+      teacher.departmentId !== departmentId &&
+      !(await teacherTeachesInDepartment(teacher.id, departmentId))
+    ) {
+      throw new HttpError(403, 'FORBIDDEN', 'The replacement teacher is not in your department');
+    }
   }
 
   await assertNoConflicts(
@@ -721,11 +974,33 @@ export async function assignReplacementTeacher(
     message: `La séance ${existing.courseName} du ${formatSessionTime(existing)} sera assurée par ${teacher.name}.`,
     relatedEntityId: existing.id,
   });
+  await notifySessionTeachers([teacherId], {
+    type: 'REPLACEMENT_ASSIGNED',
+    title: 'Remplacement affecté',
+    message: `Vous assurerez la séance ${existing.courseName} du ${formatSessionTime(existing)} (salle ${existing.roomName}).`,
+    relatedEntityId: existing.id,
+  });
+  await notifySessionTeachers([existing.teacherId], {
+    type: 'REPLACEMENT_ASSIGNED',
+    title: 'Remplacement désigné',
+    message: `La séance ${existing.courseName} du ${formatSessionTime(existing)} sera assurée par ${teacher.name}.`,
+    relatedEntityId: existing.id,
+  });
 
   const updated = await findSessionById(sessionId);
   if (!updated) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
   }
+  await recordAudit({
+    actorId: actor.id,
+    targetUserId: teacherId,
+    action: 'TIMETABLE_REPLACEMENT_ASSIGNED',
+    details: {
+      sessionId,
+      before: { replacementTeacherId: existing.replacementTeacherId },
+      after: { replacementTeacherId: updated.replacementTeacherId },
+    },
+  });
   return updated;
 }
 
@@ -779,43 +1054,41 @@ export async function createMakeupSession(
       : 'Une séance de rattrapage a été publiée.',
     relatedEntityId: id,
   });
+  if (created) {
+    await notifySessionTeachers([created.teacherId, created.replacementTeacherId], {
+      type: 'MAKEUP_SESSION',
+      title: 'Séance de rattrapage',
+      message: `Une séance de rattrapage de ${created.courseName} vous est affectée le ${formatSessionTime(created)} (salle ${created.roomName}).`,
+      relatedEntityId: id,
+    });
+  }
 
   if (!created) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Created session not found');
   }
+  await recordAudit({
+    actorId: actor.id,
+    action: 'TIMETABLE_MAKEUP_CREATED',
+    details: {
+      sessionId: created.id,
+      originalSessionId,
+      after: {
+        startsAt: created.startsAt,
+        endsAt: created.endsAt,
+        teacherId: created.teacherId,
+        roomId: created.roomId,
+      },
+    },
+  });
   return created;
 }
 
-// Called periodically by the API server. It marks sessions whose attendance was
-// never opened 15 minutes after the start and warns the Students and the Chef.
+// Called periodically by the API server. The persisted teacher-absence module
+// owns the RG-14 detection (N1-configurable grace, idempotent records,
+// notifications and audit); this wrapper keeps the existing scheduler entry
+// point stable.
 export async function sweepTeacherPresence(now = new Date()): Promise<number> {
-  const candidates = await listSessionsAwaitingTeacherPresence(now);
-  let updated = 0;
-
-  for (const candidate of candidates) {
-    await updateSessionRecord(candidate.id, { teacherAbsencePresumedAt: now });
-    const studentIds = await listStudentsForCourseGroup(candidate.courseId, candidate.groupId);
-    await createNotificationsForUsers(studentIds, {
-      type: 'TEACHER_ABSENCE',
-      title: 'Enseignant présumé absent',
-      message:
-        'La présence n’a pas été ouverte dans les 15 minutes suivant le début de la séance. Le Chef de département a été informé.',
-      relatedEntityId: candidate.id,
-    });
-    const course = await findCourseById(candidate.courseId);
-    if (course) {
-      const chefIds = await listChefsForDepartment(course.departmentId);
-      await createNotificationsForUsers(chefIds, {
-        type: 'TEACHER_ABSENCE',
-        title: 'Enseignant présumé absent',
-        message: `Aucune présence n’a été ouverte 15 minutes après le début de la séance ${course.code} — ${course.name}.`,
-        relatedEntityId: candidate.id,
-      });
-    }
-    updated += 1;
-  }
-
-  return updated;
+  return detectTeacherAbsences(now);
 }
 
 export async function getRooms(actor: Actor) {
@@ -961,30 +1234,67 @@ function foldIcalLine(line: string): string {
   return chunks.join('\r\n ');
 }
 
-// Personal iCal export (Bonus E-15). Only the authenticated Student's own
-// published sessions and examinations are exported.
-export async function getStudentIcal(actor: Actor): Promise<string> {
-  if (actor.role !== 'STUDENT' || !actor.groupId) {
-    throw new HttpError(403, 'FORBIDDEN', 'Only students can export their timetable');
-  }
-
+// Personal iCal export (Bonus E-15). Only the authenticated Student's or
+// Teacher's own published sessions and examinations are exported.
+export async function getMyIcal(actor: Actor): Promise<string> {
   const from = new Date(Date.now() - 30 * 24 * 3600 * 1000);
   const to = new Date(Date.now() + 180 * 24 * 3600 * 1000);
-  const [sessions, exams] = await Promise.all([
-    listStudentSessions({
-      studentId: actor.id,
-      groupId: actor.groupId,
-      from,
-      to,
-      subgroup: actor.subgroup,
-    }),
-    getMyExams(actor, { from: from.toISOString(), to: to.toISOString() }),
-  ]);
+
+  let sessions: TimetableSession[];
+  let exams: {
+    id: string;
+    startsAt: Date;
+    endsAt: Date;
+    courseCode: string;
+    courseName: string;
+    roomName: string | null;
+  }[];
+
+  if (actor.role === 'STUDENT') {
+    if (!actor.groupId) {
+      throw new HttpError(403, 'FORBIDDEN', 'Your academic group is not set');
+    }
+    const [studentSessions, studentExams] = await Promise.all([
+      listStudentSessions({
+        studentId: actor.id,
+        groupId: actor.groupId,
+        from,
+        to,
+        subgroup: actor.subgroup,
+      }),
+      getMyExams(actor, { from: from.toISOString(), to: to.toISOString() }),
+    ]);
+    sessions = studentSessions;
+    exams = studentExams.map((entry) => ({
+      id: entry.id,
+      startsAt: new Date(entry.startsAt),
+      endsAt: new Date(entry.endsAt),
+      courseCode: entry.courseCode,
+      courseName: entry.courseName,
+      roomName: entry.roomName,
+    }));
+  } else if (actor.role === 'TEACHER') {
+    const [teacherSessions, teacherExams] = await Promise.all([
+      listSessions({ teacherId: actor.id, from, to, publishedOnly: true }),
+      getMyTeacherExams(actor, { from: from.toISOString(), to: to.toISOString() }),
+    ]);
+    sessions = teacherSessions;
+    exams = teacherExams.map((entry) => ({
+      id: entry.id,
+      startsAt: new Date(entry.startsAt),
+      endsAt: new Date(entry.endsAt),
+      courseCode: entry.courseCode,
+      courseName: entry.courseName,
+      roomName: entry.invigilationRooms[0]?.roomName ?? entry.rooms[0]?.roomName ?? null,
+    }));
+  } else {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot export a personal calendar');
+  }
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//R2 Pedagogie//Student timetable//FR',
+    'PRODID:-//R2 Pedagogie//Personal calendar//FR',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];

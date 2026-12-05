@@ -85,7 +85,8 @@ export default function DebtsPage() {
           />
         </div>
       ) : debts.length === 0 ? (
-        <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
+        <p className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-6 text-center text-sm font-medium text-emerald-800">
+          <CheckCircle2 size={16} className="shrink-0" />
           {t('debts.noDebt')}
         </p>
       ) : (

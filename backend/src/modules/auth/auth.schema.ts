@@ -9,7 +9,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { academicGroup, department } from '../departments/departments.schema.js';
-import type { Permission, Role, UserStatus } from './auth.constants.js';
+import type { Permission, Role, TeacherStatus, UserStatus } from './auth.constants.js';
 
 export const user = pgTable(
   'user',
@@ -25,6 +25,9 @@ export const user = pgTable(
     image: text('image'),
     role: text('role').$type<Role>().notNull().default('STUDENT'),
     status: text('status').$type<UserStatus>().notNull().default('ACTIVE'),
+    // Teacher-only profile. Non-teacher rows keep the neutral default.
+    teacherStatus: text('teacher_status').$type<TeacherStatus>().notNull().default('PERMANENT'),
+    grade: text('grade'),
     departmentId: text('department_id').references(() => department.id, {
       onDelete: 'set null',
     }),

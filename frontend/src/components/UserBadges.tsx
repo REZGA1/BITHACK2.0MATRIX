@@ -9,6 +9,7 @@ const roleClasses: Record<Role, string> = {
   STAFF: 'border-slate-200 bg-slate-100 text-slate-700',
   TEACHER: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   STUDENT: 'border-amber-200 bg-amber-50 text-amber-800',
+  RECTORAT: 'border-purple-200 bg-purple-50 text-purple-800',
 };
 
 const statusClasses: Record<UserStatus, string> = {

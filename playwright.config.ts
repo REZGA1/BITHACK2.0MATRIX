@@ -3,7 +3,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
   globalSetup: './tests/global-setup.ts',
-  timeout: 30_000,
+  // The suites run against a remote Neon branch: a test that performs several
+  // sequential round-trips can exceed 30 s when the network is slow.
+  timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
   // The suites share the seeded database and mutate attendance/justifications;

@@ -1,6 +1,8 @@
 import { Check, Download, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import DecisionsPanel from '@/components/decisions/DecisionsPanel';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -95,14 +97,7 @@ export default function JustificationsPage() {
         </p>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      ) : null}
+      <ErrorAlert message={error} />
 
       {!isStudent ? (
         <div className="flex items-end gap-3 rounded-lg border bg-card p-3">
@@ -159,6 +154,21 @@ export default function JustificationsPage() {
 
               {isStudent && item.studentReason ? (
                 <p className="rounded-md bg-muted/40 p-2 text-sm">{item.studentReason}</p>
+              ) : null}
+
+              {isStudent && item.status !== 'PENDING' ? (
+                <div className="rounded-md border bg-muted/20 p-2 text-sm">
+                  <p className="font-medium">
+                    {t('justifications.decision')} :{' '}
+                    {t(`justificationStatus.${item.status}` as TranslationKey)}
+                  </p>
+                  {item.reason ? <p className="text-muted-foreground">{item.reason}</p> : null}
+                  {item.reviewedByName ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t('justifications.by', { name: item.reviewedByName })}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
 
               <Button type="button" variant="outline" size="sm" onClick={() => download(item)}>
@@ -219,6 +229,8 @@ export default function JustificationsPage() {
           ) : null}
         </div>
       )}
+
+      {isStudent ? <DecisionsPanel /> : null}
     </div>
   );
 }

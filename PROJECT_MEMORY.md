@@ -1,7 +1,7 @@
 ---
 project: BITHACK2.0MATRIX
-memory_token: sha256:7cbf5398866fd797
-updated_at: 2026-12-04
+memory_token: sha256:2db48a0c72e7f3d4
+updated_at: 2026-12-05
 base_commit: 0a58f97
 verified_checks:
   - npm run typecheck
@@ -19,14 +19,18 @@ verified_checks:
 
 ## 1. What this project is
 
-Prototype PUI **R2 Pédagogie** for the hackathon. It serves three primary profiles — Student,
-Teacher, Department Head (`CHEF_DE_DEPARTEMENT`) — plus Doyen and Staff administration.
+Prototype PUI **R2 Pédagogie** for the hackathon. It serves the six profiles of the reference
+specification — A1 student, A2 teacher, A3 ATS staff, N1 department head, N2 faculty, N3 rectorate —
+plus the legacy Doyen/Staff/Teacher/Student administration. The per-role specification lives in
+`docs/roles/00-index.md` and one file per role (`A1`…`N3`); read only the file of the role being
+worked on.
 
 Implemented:
 
 - Better Auth email/password sessions, no public registration, student login by registration number.
-- Role and department administration (Doyen, Chef, Staff, Teacher, Student).
-- Weekly/semester timetable with publication, notifications and conflict detection.
+- Role and department administration (Doyen, Chef, Staff, Teacher, Student; Rectorat seeded).
+- University calendar CRUD for the Rectorat, N1/N2/N3 dashboard, weekly/semester timetable with
+  publication, notifications and conflict detection.
 - QR attendance, absences, justifications, per-module absence rate and configurable thresholds.
 - In-app notifications for timetable, justification and threshold events.
 - Versioned course materials (categories, versions) in the private `uploads` bucket.
@@ -86,31 +90,48 @@ Replace the placeholder names with the real team names.
 
 ## 4. Completed tasks
 
-| Date       | Owner | Completed task                                                                | Evidence                                                                 |
-| ---------- | ----- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 2026-12-03 | Team  | Monorepo foundation, pinned Node.js/npm, cross-platform docs                  | root `package.json`, `.nvmrc`, `README.md`                               |
-| 2026-12-03 | Team  | Better Auth, profile page and private avatar storage                          | `backend/src/modules/auth/*`, `profile/*`                                |
-| 2026-12-03 | Team  | Roles, departments, groups, account administration and audit                  | `users/*`, `departments/*`, migration `0001`                             |
-| 2026-12-03 | Team  | Timetable, attendance, materials, read-only grades and French UI              | `timetable/*`, `attendance/*`, `materials/*`, `grades/*`, `frontend`     |
-| 2026-12-03 | Team  | Migration `0002` with conflict exclusion constraints and demo seed            | `backend/drizzle/0002_*.sql`, `backend/src/scripts/seed.ts`              |
-| 2026-12-03 | Team  | Axios client, React Router and role-based navigation                          | `frontend/src/lib/api.ts`, `App.tsx`, `components/AppLayout.tsx`         |
-| 2026-12-03 | Team  | Playwright API/E2E specs and French documentation                             | `tests/*`, `docs/API.md`, `docs/decisions.md`                            |
-| 2026-12-04 | Team  | Student MVP: registration login, timetable, resources, QR, absences           | migration `0003`, `attendance/*`, `justifications/*`, `notifications/*`  |
-| 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                 |
-| 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests |
+| Date       | Owner | Completed task                                                                | Evidence                                                                                                                 |
+| ---------- | ----- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-03 | Team  | Monorepo foundation, pinned Node.js/npm, cross-platform docs                  | root `package.json`, `.nvmrc`, `README.md`                                                                               |
+| 2026-12-03 | Team  | Better Auth, profile page and private avatar storage                          | `backend/src/modules/auth/*`, `profile/*`                                                                                |
+| 2026-12-03 | Team  | Roles, departments, groups, account administration and audit                  | `users/*`, `departments/*`, migration `0001`                                                                             |
+| 2026-12-03 | Team  | Timetable, attendance, materials, read-only grades and French UI              | `timetable/*`, `attendance/*`, `materials/*`, `grades/*`, `frontend`                                                     |
+| 2026-12-03 | Team  | Migration `0002` with conflict exclusion constraints and demo seed            | `backend/drizzle/0002_*.sql`, `backend/src/scripts/seed.ts`                                                              |
+| 2026-12-03 | Team  | Axios client, React Router and role-based navigation                          | `frontend/src/lib/api.ts`, `App.tsx`, `components/AppLayout.tsx`                                                         |
+| 2026-12-03 | Team  | Playwright API/E2E specs and French documentation                             | `tests/*`, `docs/API.md`, `docs/decisions.md`                                                                            |
+| 2026-12-04 | Team  | Student MVP: registration login, timetable, resources, QR, absences           | migration `0003`, `attendance/*`, `justifications/*`, `notifications/*`                                                  |
+| 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                                                                 |
+| 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests                                                 |
+| 2026-12-04 | Team  | Complete Teacher (A2): preferences, workload, absences, attendance, EMD, PDFs | migration `0006`, `teaching/*`, `teacher-absences/*`, `teacher-documents/*`, tests API 29 / E2E 6 / i18n 2               |
+| 2026-12-05 | Team  | M1 timetable rules: Sunday–Thursday, normal/Ramadan grid, holidays blocked    | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests |
+| 2026-12-05 | Team  | Error visibility and Student navigation cleanup                               | shared `ErrorAlert`, QR/scanner inline errors, justifications + decisions merged, `DecisionsPage.tsx` removed            |
+| 2026-12-05 | Team  | Six-role specification split and A2 docs folded                               | `docs/roles/00-index.md`, `A1`…`N3`, `README.md`, `docs/decisions.md`                                                    |
+| 2026-12-05 | Team  | Student e-mail notifications (N-03/N-04) and A1 kit seed                      | migration `0009`, `notifications/*`, `NotificationsPage.tsx`, `seed.ts`, API/E2E tests                                   |
+| 2026-12-05 | Team  | N3 rectorate, calendar CRUD, N1/N2/N3 dashboard, privacy and expanded kit     | `calendar/*`, `dashboard/*`, `RECTORAT`, `DashboardPage.tsx`, `CalendarPage.tsx`, `seed.ts`, API/E2E tests               |
 
 ## 5. Current state and next work
 
 **Current state**
 
-- The R2 Pédagogie MVP and the **complete Student (A1) role** are implemented in the working tree.
-- Migrations `0002`–`0005` have been applied to the linked Neon branch and demo data seeded.
+- The R2 Pédagogie MVP and the **complete Student (A1) and Teacher (A2) roles** are implemented in the
+  working tree.
+- Migrations `0002`–`0009` have been applied to the linked Neon branch and demo data seeded.
 - Demo Doyen login: `Doyen@gmail.com` / `Doyen` (Better Auth stores the e-mail in lowercase).
-- Demo Chef: `chef.info@demo.test` / `Amel`; Teacher: `teacher.info@demo.test` / `Yacine`.
+- Demo Chef: `chef.info@demo.test` / `Amel`; Teacher: `teacher.info@demo.test` / `Yacine`;
+  vacataire `teacher.math@demo.test` / `Omar`; cross-department `teacher.cross@demo.test` / `Ines`.
 - Demo student: registration `12345` / `Lina`; indebted student `12346` / `Yasmine`; decision
   student `12349` / `Anis`.
-- Playwright API (22 tests), browser E2E (5 tests) and i18n/RTL (2 tests) pass against the dev
-  server. The API suite includes a real WebSocket delivery assertion.
+- Playwright API (37 tests), browser E2E (11 tests) and i18n/RTL (2 tests) pass against the dev
+  server. The API suite includes a real WebSocket delivery assertion and A2 permission checks.
+- A2 adds `teaching`, `teacher-absences` and `teacher-documents` modules, teacher attendance
+  corrections/offline sync/PDF, teacher exams/calendar/iCal, and FR/EN/AR UI pages.
+- N3 (`RECTORAT`) is implemented: `rectorat@demo.test` / `Rectorat`, calendar CRUD, global timetable
+  read and the global dashboard. `GET /api/dashboard` also serves N1 (department scope) and N2
+  (university scope). Justifications are now visible only to the student and the Chef.
+- The demo kit now has 24 groups (2 specialties × 2 sections × 3 groups), 8 permanent + 2 vacataire
+  teachers, 6 modules (1 uncounted) and 30 students per group. Extra students are roster rows without
+  Better Auth accounts; the named demo accounts remain the only logins. Ramadan grids and three
+  February 2027 sessions are seeded.
 - Material upload (v3), version listing and download were exercised manually against Neon Object
   Storage.
 - The seed deletes and recreates demo sessions/materials/grades on each run. On a flaky network,
@@ -122,6 +143,11 @@ Replace the placeholder names with the real team names.
   on all other routes.
 - Multilingual UI (FR/EN/AR + RTL) with a lightweight context-based i18n layer, a visible language
   selector, `pui.lang` persisted in localStorage, and locale-aware `Intl` formatting.
+- The new CDC is split into `docs/roles/00-index.md` (RBAC, RG-01→RG-22, M4 matrix, data model,
+  kit, NFR, deliverables, scoring) plus six role files. CDC sections are reproduced verbatim; the
+  "Traçabilité projet" sections are repository analysis and are labelled as such. The former
+  `teacher-a2-requirements-traceability.md` and `teacher-a2-implementation-report.md` were merged
+  into `docs/roles/A2-enseignant.md` and removed.
 - Academic Blue branding and the university logo (`frontend/public/logo.png`; the supplied asset is
   a PNG even though the brief names a `.jpg`).
 - The Doyen can provision students (unique registration number, group, derived alias and initial
@@ -129,7 +155,17 @@ Replace the placeholder names with the real team names.
 - Student audit fixes: enrollment and absence queries only use published, non-cancelled sessions;
   students cannot read the course/room catalogue; deleting a published session notifies the group
   and teacher.
-- Tests: Playwright API (22), browser E2E (5) and i18n/RTL (2) pass against the local dev servers.
+- M1 timetable rules are enforced in the API and UI: Sunday–Thursday only, the mandatory
+  `08:00–09:30` … `16:20–17:50` grid, a blocked `12:50–13:00` break, public holidays/vacations
+  refused, and an optional Chef-configured Ramadan grid. The seed no longer creates Friday/Saturday
+  or weekend live sessions.
+- Student UI errors use the shared `ErrorAlert` (smooth scroll + focus). QR check-in and session
+  creation also show the message inline next to the triggering control.
+- The standalone `Décisions` tab is removed; official decisions now render inside
+  `Mes justificatifs`, and justification cards show the Chef decision and rejection reason.
+- The legacy `teaching_need` table was renamed to `teaching_need_legacy` and recreated with the
+  current Drizzle columns/FKs so the seed can complete on the linked Neon branch.
+- Tests: Playwright API (37), browser E2E (11) and i18n/RTL (2) pass against the local dev servers.
 - Published timetable sessions are locked (`409 SESSION_PUBLISHED`) except through explicit
   `reschedule`/`absence`/`replacement`/`makeup` actions.
 - Student A1 now includes: count-based absence rules (default 5, module and CM toggles, pre-warning
@@ -137,7 +173,8 @@ Replace the placeholder names with the real team names.
   section/sub-group room assignment, academic debts with overlap choice, 20 s QR renewal and a
   15-minute attendance window, duplicate-scan rejection, iCal export, debt-aware resources,
   official exclusion decisions with PDF verification, authentic WebSocket notifications with REST
-  fallback, optional Resend e-mail, and the aggregated Student overview.
+  fallback, opt-in Resend e-mail with a student-declared address, and the aggregated Student
+  overview.
 - Student UX adds exams, debts, decisions, own justifications, day/week/semester timetable views,
   replacement/make-up/teacher-absence status, Ramadan/holiday calendar and iCal export.
 - Performance on the production build: FCP ~156 ms, login visible ~508 ms, dashboard heading
@@ -148,11 +185,27 @@ Replace the placeholder names with the real team names.
   18 seeded personas.
 - Demo material `TD 1 — Requêtes SQL` is a TD (catégorie `TUTORIAL`), not a TP.
 - The seed creates a live QR session for whichever demo group is free at seed time, plus six
-  historical INF302 absences, an indebted student, an exam plan and a confirmed decision.
+  historical INF302 absences, an exam plan and a confirmed decision. The A1 demo kit is now
+  aligned: a sixth uncounted module (`INF304`), three indebted students (one overlapping), and the
+  exact absence history 4/5/6 in INF301 TD, 7 in INF304, and 6 in INF303 of which only 3 TD count.
+- N-03/N-04: e-mail is opt-in and disabled by default. Migration `0009` adds
+  `notification_preference.contact_email`; students declare their own address in the Notifications
+  page, while staff/teachers fall back to the account e-mail. Resend needs `RESEND_API_KEY` and a
+  verified `EMAIL_FROM`.
 
 **Next tasks**
 
 - [x] Complete and verify Student (A1) before starting Teacher/Staff/Chef/Faculty/Rectorat.
+- [x] Split the new CDC into one specification file per role (`docs/roles/`).
+- [x] Add the N3 `RECTORAT` role, the university-calendar CRUD (C-01, RG-19) and the global
+      dashboard (TB-06).
+- [x] Align the A1 demo kit: 24 groups, 30 students per group, 8 permanent + 2 vacataires,
+      6 modules (1 uncounted), 3 indebted students, absence history, Ramadan grid and sessions.
+- [ ] Align the remaining seed kit: 8 faculties, 12 typed rooms (1 maintenance), 5 starting
+      conflicts.
+- [ ] Implement RG-08 warnings, E-04 proposals, E-05 conflict report and the R13 mock.
+- [ ] Add room attribution (C-02), the N1 editions (D-01…D-05), TB-02 (teacher absences) and
+      TB-04 (room occupancy). TB-01 and TB-06 are implemented through `GET /api/dashboard`.
 - [ ] Deploy to Vercel and set `BETTER_AUTH_URL` / `WEB_ORIGIN` to the public URL.
 - [ ] Commit the R2 Pédagogie implementation.
 - [ ] Create a dedicated Neon test branch and point Playwright at it.
@@ -193,10 +246,32 @@ Implemented API endpoints are documented in `docs/API.md`.
 - Absence rate = unjustified absences / recorded sessions; accepted justifications are excluded.
 - Module thresholds are stored in `course.absence_threshold`; alerts fire once per student/module.
 - QR tokens expire after two minutes and only the authenticated student can be checked in.
+- E-mail notifications are opt-in. Students declare a contact address (the internal `@students.local`
+  alias is never used), stored in `notification_preference.contact_email` and not verified.
 - Materials are versioned immutably; binaries stay in the private `uploads` bucket.
 - Access is authorized from the server-side session; client-supplied role/group ids are not trusted.
 - No 3-day justification deadline: the reference PDF does not define one.
+- A2 (Teacher) reads only its own assignments, sessions, absences, notifications and documents.
+  N1 actions (campaigns, assignments, settings, absence decisions) are backend-only for now.
+- Teacher absence statuses: `DECLARED`, `PRESUMED`, `REGULARIZATION_SUBMITTED`, `CONFIRMED`, `LIFTED`.
+- P-09 (printable attendance sheet) is a documented team decision for A2; P-10 and B-02 are **not**
+  granted to A2.
+- TD/TP weights and reference workload are nullable and displayed as “non configuré” until N1 sets
+  them; no invented defaults.
+- Offline attendance sync only inserts missing records, never overwrites; corrections go through the
+  audited manual path.
 - `packages/shared` does not exist yet; keep contracts in each app until a real shared need appears.
+- The reference CDC defines six profiles (A1, A2, A3, N1, N2, N3). The code maps them to
+  `STUDENT`, `TEACHER`, `STAFF`, `CHEF_DE_DEPARTEMENT`, `DOYEN`, `RECTORAT`. The `N4` column of the
+  RBAC matrix is `✗` everywhere and undefined in §3, so it is out of scope.
+- Justifications are visible to the owner and the Chef de département (N1) only. The Doyen (N2) keeps
+  aggregated attendance indicators but cannot list, decide or download justifications.
+- `GET /api/dashboard` is the shared N1/N2/N3 indicator endpoint (TB-01, TB-06). The Chef is scoped
+  to their department; Doyen and Rectorat see all departments.
+- The demo kit uses 30 students per group. Extra students are roster rows without Better Auth
+  accounts; only the named demo accounts can sign in.
+- Role specifications are split per role in `docs/roles/`; do not duplicate the RBAC matrix, RG table
+  or notification matrix in role files — reference `00-index.md`.
 - Do not add Docker, microservices or a custom DI container.
 
 ## 8. AI handoff protocol
@@ -213,12 +288,35 @@ Implemented API endpoints are documented in `docs/API.md`.
 Verified on 2026-12-04:
 
 - `npm run typecheck`, `npm run build` pass; production build has no TS errors.
-- Migrations `0002`–`0005` applied; `class_session` has the three exclusion constraints.
+- Migrations `0002`–`0006` applied; `class_session` has the three exclusion constraints.
 - `GET /health` returns `200`.
 - Doyen sign-in with `Doyen@gmail.com` / `Doyen` works; student sign-in with `12345` / `Lina` works.
 - Demo seed created 20 sessions (plus live/debt/history/make-up), attendance records, 5 materials,
   exams with multi-room assignment, an active debt with overlap, and a confirmed exclusion PDF.
-- `npm run test:api` passes 22/22 tests; `npm run test:e2e` passes 5/5 tests; i18n/RTL passes 2/2.
+- `npm run test:api` passes 29/29 tests; `npm run test:e2e` passes 6/6 tests; i18n/RTL passes 2/2.
+- 2026-12-05: `npm run test:api` passes 30/30 (1 QR test skipped because the seed was run on a
+  Saturday); `npm run test:e2e` passes 6/6; `npm run typecheck`, `npm run build` and
+  `npm run format:check` pass. New API assertions cover the time grid, Friday, holiday and off-grid
+  rejection.
+- 2026-12-05 (A1 completion): migration `0009` applied. `npm run test:api` passes 30/31 (1 QR test
+  skipped on Saturday), `npm run test:e2e` passes 7/7 and i18n/RTL 2/2. New API and E2E assertions
+  cover the student e-mail address, opt-in, invalid address, missing address and cross-student
+  isolation.
+- 2026-12-05 seed kit check: Sami 4 absences / 4 counted (INF301), Imane 5/5, Anis 6/6, Rania 7/0
+  (INF304 uncounted), Walid 6 total / 3 counted (3 CM not counted in INF303). 45 sessions, 3 debts,
+  only Yasmine's debt overlaps.
+- 2026-12-05 (N3/dashboard/privacy/kit): `RECTORAT` role and calendar CRUD, `GET /api/dashboard`
+  (N1/N2/N3), N1 justification privacy, 24 groups, 8 permanent + 2 vacataires, 30 students per
+  group, Ramadan grids and 3 February sessions. `npm run test:api` passes 36/37 (1 QR skipped on
+  Saturday), `npm run test:e2e` passes 11/11 and i18n/RTL 2/2. `typecheck`, `build` and
+  `format:check` pass.
+- 2026-12-05 e-mail capture: with a local capture server (`RESEND_API_URL`), a session move produced
+  a captured Resend payload for `lina.smoke@example.test`:
+  `{"subject":"Séance déplacée","text":"La séance Développement Web est déplacée au mar. 12 janv., 08:00 (salle B12)."}`
+  The real Resend endpoint still requires `RESEND_API_KEY`, `EMAIL_FROM` and a verified sender.
+- A2 permissions were checked: other teacher’s sheet/absence `403`, N1 lists `403`, vacataire
+  preference `403`, teacher PDFs/iCal limited to own data.
+- Playwright global timeout is 60 s because suites use a remote Neon branch.
 - QR: token TTL ≤ 20 s, valid scan returns `PRESENT`/`QR`, duplicate scan returns
   `ALREADY_RECORDED`, unknown token returns `INVALID_QR_CODE`, non-enrolled student is refused.
 - Justification: deadline rejection, student reason, real-time `JUSTIFICATION_SUBMITTED`, N1
@@ -234,16 +332,25 @@ Verified on 2026-12-04:
 
 Known gaps:
 
+- A2: V-07 (assigned-teacher check at assignment time) is partial; AE-06 does not yet recalculate
+  the replacement teacher’s workload; N1 has backend actions but no UI.
+- A2: B-02 (material deposit) and P-10 (group report) are not granted; P-12 stays blocked without a
+  PROGRES write contract.
 - The network to Neon can be intermittent; the seed may need one retry.
 - Playwright currently runs against the development database, not a dedicated test branch; the
   global setup reseeds it only when the API is localhost.
 - The N1 → N2 → N3 validation workflow is not implemented; only the N1 Chef review is available.
   The Student-facing W4 decision view is implemented, but the N1/N2 proposal/confirmation screens
   are out of scope.
+- E-08 dated-session generation is not implemented; the Ramadan sessions in the seed are dated rows,
+  not generated from a weekly template. RG-08 warnings, E-04 proposals, E-05 conflict reports, the
+  R13 mock, C-02 room attribution, D-01…D-05 editions, TB-02 and TB-04 remain missing.
 - PROGRES grades are synthetic demo data, not a real integration. Finalized-absence synchronization
   has no real/mock PROGRES write contract and is not faked.
 - Enrolled modules are derived from the group's planned sessions and active debts, not from a
   separate PROGRES enrollment table.
 - WebSockets work locally/self-hosted; Vercel serverless functions fall back to REST polling.
-- E-mail notifications require optional Resend configuration; otherwise in-app only.
+- E-mail notifications require optional Resend configuration (`RESEND_API_KEY`, verified
+  `EMAIL_FROM`); without it the application stays in-app only. Student addresses are self-declared
+  and not verified by a confirmation e-mail.
 - The camera scanner requires localhost or HTTPS; manual token entry is available as fallback.

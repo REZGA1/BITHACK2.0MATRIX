@@ -1,4 +1,11 @@
-export const ROLES = ['DOYEN', 'CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT'] as const;
+export const ROLES = [
+  'DOYEN',
+  'CHEF_DE_DEPARTEMENT',
+  'STAFF',
+  'TEACHER',
+  'STUDENT',
+  'RECTORAT',
+] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -14,7 +21,7 @@ export type Semester = 'S1' | 'S2';
 
 export type WeekParity = 'ALL' | 'A' | 'B';
 
-export type CalendarEntryType = 'HOLIDAY' | 'VACATION' | 'RAMADAN';
+export type CalendarEntryType = 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN';
 
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 
@@ -48,6 +55,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   STAFF: 'Personnel',
   TEACHER: 'Enseignant',
   STUDENT: 'Étudiant',
+  RECTORAT: 'Rectorat',
 };
 
 export const STATUS_LABELS: Record<UserStatus, string> = {
@@ -366,6 +374,7 @@ export type Grade = {
   courseCode: string;
   courseName: string;
   grade: number;
+  coefficient: number;
   credits: number;
   semester: string;
   academicYear: string;
@@ -479,6 +488,7 @@ export type StudentJustification = Justification & { deadline: string };
 
 export type NotificationPreferences = {
   emailEnabled: boolean;
+  email: string | null;
   emailConfigured: boolean;
   inAppEnabled: boolean;
 };

@@ -2,8 +2,10 @@ import { ChevronLeft, ChevronRight, Download, Loader2, Plus, Trash2 } from 'luci
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Select } from '@/components/ui/select';
 import { RoleBadge } from '@/components/UserBadges';
+import RamadanGridEditor from '@/components/timetable/RamadanGridEditor';
 import SessionForm from '@/components/timetable/SessionForm';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
@@ -15,6 +17,7 @@ import {
   formatDate,
   formatShortDate,
   formatTime,
+  nextTeachingDay,
   startOfWeek,
   weekDays,
 } from '@/lib/format';
@@ -42,12 +45,20 @@ function sessionDate(session: TimetableSession): string {
   return dateInputValue(new Date(session.startsAt));
 }
 
+function nearestTeachingDay(value: Date): Date {
+  const date = new Date(value);
+  while (date.getDay() === 5 || date.getDay() === 6) {
+    date.setDate(date.getDate() + 1);
+  }
+  return date;
+}
+
 export default function TimetablePage() {
   const { me } = useAppContext();
   const { t } = useI18n();
   const admin = isAdminRole(me.role);
   const [weekStart, setWeekStart] = useState(() => startOfWeek());
-  const [dayDate, setDayDate] = useState(() => new Date());
+  const [dayDate, setDayDate] = useState(() => nearestTeachingDay(new Date()));
   const [view, setView] = useState<ViewMode>('week');
   const [sessions, setSessions] = useState<TimetableSession[]>([]);
   const [calendar, setCalendar] = useState<CalendarEntry[]>([]);
@@ -276,7 +287,7 @@ export default function TimetablePage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setDayDate(addDays(dayDate, -1))}
+                onClick={() => setDayDate((value) => nextTeachingDay(value, -1))}
               >
                 <ChevronLeft className="rtl-flip" />
               </Button>
@@ -284,7 +295,7 @@ export default function TimetablePage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setDayDate(new Date())}
+                onClick={() => setDayDate(nearestTeachingDay(new Date()))}
               >
                 {formatDate(dayDate)}
               </Button>
@@ -292,7 +303,7 @@ export default function TimetablePage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setDayDate(addDays(dayDate, 1))}
+                onClick={() => setDayDate((value) => nextTeachingDay(value, 1))}
               >
                 <ChevronRight className="rtl-flip" />
               </Button>
@@ -344,7 +355,7 @@ export default function TimetablePage() {
           {view === 'day'
             ? formatDate(dayDate)
             : view === 'week'
-              ? `${formatShortDate(weekStart)} — ${formatShortDate(addDays(weekStart, 6))}`
+              ? `${formatShortDate(weekStart)} — ${formatShortDate(addDays(weekStart, 4))}`
               : t('timetable.semesterView')}
         </span>
         <span>·</span>
@@ -363,14 +374,7 @@ export default function TimetablePage() {
         {admin ? <RoleBadge role={me.role} className="ms-1" /> : null}
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      ) : null}
+      <ErrorAlert message={error} />
 
       {calendar.length > 0 ? (
         <div className="flex flex-wrap gap-2 rounded-lg border bg-card p-3 text-xs">
@@ -420,6 +424,8 @@ export default function TimetablePage() {
           </div>
         </div>
       ) : null}
+
+      {me.role === 'CHEF_DE_DEPARTEMENT' ? <RamadanGridEditor /> : null}
 
       {showForm && admin ? (
         <SessionForm
@@ -472,7 +478,9 @@ export default function TimetablePage() {
                   </td>
                   <td className="px-3 py-2 text-xs">
                     {session.status === 'CANCELLED' ? (
-                      <span className="text-destructive">{t('timetable.cancelled')}</span>
+                      <span className="inline-flex rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive">
+                        {t('timetable.cancelled')}
+                      </span>
                     ) : session.teacherAbsencePresumedAt ? (
                       <span className="text-destructive">{t('timetable.teacherAbsent')}</span>
                     ) : session.originalSessionId ? (
@@ -542,7 +550,7 @@ export default function TimetablePage() {
           </table>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-7">
+        <div className="grid gap-3 md:grid-cols-5">
           {days.map((day) => {
             const daySessions = sessions
               .filter((entry) => sessionDate(entry) === dateInputValue(day))
@@ -617,7 +625,9 @@ export default function TimetablePage() {
                         </p>
                       ) : null}
                       {session.status === 'CANCELLED' ? (
-                        <p className="font-medium text-destructive">{t('timetable.cancelled')}</p>
+                        <p className="inline-flex rounded-full bg-destructive/10 px-2 py-0.5 font-medium text-destructive">
+                          {t('timetable.cancelled')}
+                        </p>
                       ) : null}
                       {session.teacherAbsencePresumedAt ? (
                         <p className="font-medium text-destructive">

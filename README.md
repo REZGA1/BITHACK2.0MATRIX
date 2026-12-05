@@ -1,8 +1,15 @@
 # BITHACK2.0MATRIX — PUI R2 Pédagogie
 
-Prototype du guichet numérique de l’université pour la rubrique **R2 Pédagogie**. Il couvre trois
-profils — étudiant, enseignant, chef de département — et remplace les emplois du temps affichés, les
-feuilles de présence papier et l’envoi de supports de cours par e-mail.
+Prototype du guichet numérique de l’université pour la rubrique **R2 Pédagogie**. Il couvre les six
+profils du cahier des charges — A1 étudiant, A2 enseignant, A3 personnel ATS, N1 chef de département,
+N2 faculté, N3 rectorat — et remplace les emplois du temps affichés, les feuilles de présence papier
+et l’envoi de supports de cours par e-mail.
+
+Le cahier des charges de référence (`CDC_Hackathon_R2_Pedagogie_Ver2.0.pdf`) et le détail par rôle
+sont dans `docs/roles/00-index.md`. Les sections « CDC » de ces fichiers reproduisent le texte
+original ; les sections « Traçabilité projet » sont l’analyse du dépôt. Pour travailler un rôle,
+ouvrir uniquement son fichier : `A1-etudiant.md`, `A2-enseignant.md`, `A3-personnel-ats.md`,
+`N1-chef-departement.md`, `N2-faculte.md`, `N3-rectorat.md`.
 
 ## Fonctionnalités
 
@@ -110,6 +117,7 @@ WEB_ORIGIN=http://localhost:5173
 PORT=3001
 
 # Facultatif : canal e-mail des notifications (Bonus N-03).
+# EMAIL_FROM doit être un expéditeur vérifié dans Resend.
 RESEND_API_KEY=
 EMAIL_FROM=
 
@@ -132,20 +140,29 @@ Neon, relancez simplement la commande : le seed repart d’un état cohérent.
 
 ### Comptes de démonstration
 
-| Profil              | Identifiant              | Mot de passe |
-| ------------------- | ------------------------ | ------------ |
-| Doyen               | `Doyen@gmail.com`        | `Doyen`      |
-| Chef de département | `chef.info@demo.test`    | `Amel`       |
-| Enseignant          | `teacher.info@demo.test` | `Yacine`     |
-| Étudiant            | `12345` (matricule)      | `Lina`       |
-| Étudiant endetté    | `12346` (matricule)      | `Yasmine`    |
-| Étudiant (décision) | `12349` (matricule)      | `Anis`       |
+| Profil                   | Identifiant               | Mot de passe |
+| ------------------------ | ------------------------- | ------------ |
+| Rectorat (N3)            | `rectorat@demo.test`      | `Rectorat`   |
+| Doyen (N2)               | `Doyen@gmail.com`         | `Doyen`      |
+| Chef de département (N1) | `chef.info@demo.test`     | `Amel`       |
+| Chef de département (N1) | `chef.math@demo.test`     | `Karim`      |
+| Personnel ATS (A3)       | `staff.info@demo.test`    | `Sara`       |
+| Enseignant (A2)          | `teacher.info@demo.test`  | `Yacine`     |
+| Enseignant vacataire     | `teacher.math@demo.test`  | `Omar`       |
+| Enseignant multi-dép.    | `teacher.cross@demo.test` | `Ines`       |
+| Étudiant                 | `12345` (matricule)       | `Lina`       |
+| Étudiant endetté         | `12346` (matricule)       | `Yasmine`    |
+| Étudiant (décision)      | `12349` (matricule)       | `Anis`       |
 
 Le seed choisit aussi un groupe libre à l’instant du chargement pour créer une séance « live »
 destinée à la démonstration du QR. Le groupe peut donc varier ; consultez son emploi du temps.
 
 Ces comptes sont réservés à la démonstration locale. Ne les utilisez pas en production. L’adresse du
 Doyen est stockée en minuscules par Better Auth ; la connexion avec `Doyen@gmail.com` fonctionne.
+
+Le seed crée aussi 30 étudiants par groupe (24 groupes) comme lignes de roster sans compte Better
+Auth : ils alimentent les effectifs et les listes, mais seuls les comptes nommés ci-dessus peuvent se
+connecter.
 Les étudiants disposent d’un matricule unique stocké comme texte (zéros initiaux préservés) et d’un
 mot de passe initial égal à leur prénom. Better Auth stocke uniquement le hash du mot de passe.
 
@@ -195,7 +212,7 @@ backend n’appelle aucun autre service.
    BETTER_AUTH_SECRET
    BETTER_AUTH_URL=https://<votre-projet>.vercel.app
    WEB_ORIGIN=https://<votre-projet>.vercel.app
-   # Facultatif : notifications e-mail.
+   # Facultatif : notifications e-mail (expéditeur vérifié dans Resend).
    RESEND_API_KEY
    EMAIL_FROM
    ```
@@ -264,6 +281,15 @@ WebSocket `/api/notifications/ws` est actif.
 - [`docs/API.md`](./docs/API.md) : routes, rôles et formats.
 - [`docs/decisions.md`](./docs/decisions.md) : choix techniques et limites.
 - [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) : état du projet et passation.
+- [`docs/agent-protocol.md`](./docs/agent-protocol.md) : règles de session pour l’assistant IA.
+
+## Assistants IA (OpenCode)
+
+`opencode.jsonc` garde les sessions économes en tokens : sortie d’outils plafonnée, lecture des
+dossiers générés (`node_modules`, `dist`, `test-results`, `package-lock.json`) refusée, et le court
+protocole [`docs/agent-protocol.md`](./docs/agent-protocol.md) chargé à chaque requête. Le protocole
+renvoie vers `PROJECT_MEMORY.md` : l’assistant lit la mémoire du projet avant d’explorer le code.
+`AGENTS.md` reste la référence complète, lue seulement quand la tâche le demande.
 
 ## Notes connues
 

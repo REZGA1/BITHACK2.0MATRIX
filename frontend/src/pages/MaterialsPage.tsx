@@ -1,6 +1,7 @@
 import { Download, Loader2, Plus, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -20,20 +21,6 @@ const ACCEPTED_FILES =
   '.pdf,.docx,.pptx,.zip,.jpg,.jpeg,.png,.webp,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip,image/jpeg,image/png,image/webp,text/plain,text/markdown';
 
 const CATEGORIES: ResourceCategory[] = ['COURSE', 'TUTORIAL', 'PRACTICAL', 'EXAM', 'BIBLIOGRAPHY'];
-
-function ErrorNotice({ message }: { message: string | null }) {
-  if (!message) {
-    return null;
-  }
-  return (
-    <div
-      role="alert"
-      className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-    >
-      {message}
-    </div>
-  );
-}
 
 async function downloadVersion(material: Material, version: MaterialVersion) {
   const blob = await apiDownload(
@@ -238,7 +225,7 @@ export default function MaterialsPage() {
         </p>
       </div>
 
-      <ErrorNotice message={error} />
+      <ErrorAlert message={error} />
       {success ? (
         <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
           {success}

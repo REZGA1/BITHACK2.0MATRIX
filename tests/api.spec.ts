@@ -11,11 +11,13 @@ const accounts = {
   teacher: { email: 'teacher.info@demo.test', password: 'Yacine' },
   teacher2: { email: 'teacher2.info@demo.test', password: 'Nadia' },
   teacherMath: { email: 'teacher.math@demo.test', password: 'Omar' },
+  teacherCross: { email: 'teacher.cross@demo.test', password: 'Ines' },
   student: { email: '12345@students.local', password: 'Lina' },
   studentDebt: { email: '12346@students.local', password: 'Yasmine' },
   studentL3B: { email: '12351@students.local', password: 'Walid' },
   studentMath: { email: '12354@students.local', password: 'Meriem' },
   studentDecision: { email: '12349@students.local', password: 'Anis' },
+  rectorat: { email: 'rectorat@demo.test', password: 'Rectorat' },
 };
 
 const studentAccounts = [
@@ -203,9 +205,16 @@ test.describe('Emploi du temps et examens', () => {
       groupId: string;
       roomId: string;
       startsAt: string;
+      endsAt: string;
       status: string;
+      isPublished: boolean;
     }>;
-    const existing = sessions.find((session) => session.status === 'SCHEDULED');
+    const existing = sessions.find(
+      (session) =>
+        session.status === 'SCHEDULED' &&
+        session.isPublished &&
+        new Date(session.startsAt) > new Date(),
+    );
     expect(existing).toBeTruthy();
 
     const response = await api.post('/api/sessions', {
@@ -214,8 +223,8 @@ test.describe('Emploi du temps et examens', () => {
         teacherId: existing!.teacherId,
         groupId: existing!.groupId,
         roomId: existing!.roomId,
-        startsAt: new Date(new Date(existing!.startsAt).getTime() + 5 * 60_000).toISOString(),
-        endsAt: new Date(new Date(existing!.startsAt).getTime() + 30 * 60_000).toISOString(),
+        startsAt: existing!.startsAt,
+        endsAt: existing!.endsAt,
       },
     });
 
@@ -223,6 +232,69 @@ test.describe('Emploi du temps et examens', () => {
     const body = await response.json();
     expect(body.error.code).toBe('TIMETABLE_CONFLICT');
     expect(body.error.message).toContain('Conflit');
+    await api.dispose();
+  });
+
+  test('le vendredi, le samedi, les vacances et les créneaux hors grille sont refusés', async () => {
+    const api = await signedInRequest(accounts.doyen);
+    const base = {
+      courseId: 'demo-course-inf301',
+      teacherId: 'demo-teacher-info',
+      groupId: 'demo-group-l3a',
+      roomId: 'demo-room-b12',
+    };
+
+    const friday = await api.post('/api/sessions', {
+      data: {
+        ...base,
+        startsAt: '2026-12-04T08:00:00+01:00',
+        endsAt: '2026-12-04T09:30:00+01:00',
+      },
+    });
+    expect(friday.status()).toBe(400);
+    expect((await friday.json()).error.code).toBe('NON_TEACHING_DAY');
+
+    const holiday = await api.post('/api/sessions', {
+      data: {
+        ...base,
+        startsAt: '2026-12-15T08:00:00+01:00',
+        endsAt: '2026-12-15T09:30:00+01:00',
+      },
+    });
+    expect(holiday.status()).toBe(409);
+    expect((await holiday.json()).error.code).toBe('ACADEMIC_CALENDAR_BLOCKED');
+
+    const offGrid = await api.post('/api/sessions', {
+      data: {
+        ...base,
+        startsAt: '2026-12-06T10:00:00+01:00',
+        endsAt: '2026-12-06T11:30:00+01:00',
+      },
+    });
+    expect(offGrid.status()).toBe(400);
+    expect((await offGrid.json()).error.code).toBe('INVALID_TIME_SLOT');
+    await api.dispose();
+  });
+
+  test('la grille horaire expose les créneaux et les jours bloqués', async () => {
+    const api = await signedInRequest(accounts.doyen);
+    const normal = await api.get(
+      '/api/timetable/grid?departmentId=demo-dept-info&date=2026-12-06T12:00:00.000Z',
+    );
+    expect(normal.ok()).toBeTruthy();
+    const normalBody = await normal.json();
+    expect(normalBody.data.slots).toHaveLength(6);
+    expect(normalBody.data.slots[0]).toEqual({ start: '08:00', end: '09:30' });
+
+    const friday = await api.get(
+      '/api/timetable/grid?departmentId=demo-dept-info&date=2026-12-04T12:00:00.000Z',
+    );
+    expect((await friday.json()).data.blocked).toBe('NON_TEACHING_DAY');
+
+    const holiday = await api.get(
+      '/api/timetable/grid?departmentId=demo-dept-info&date=2026-12-15T12:00:00.000Z',
+    );
+    expect((await holiday.json()).data.blocked).toBe('ACADEMIC_CALENDAR_BLOCKED');
     await api.dispose();
   });
 
@@ -565,20 +637,62 @@ test.describe('Présences, supports et préférences', () => {
     await api.dispose();
   });
 
-  test('les préférences de notification e-mail sont modifiables', async () => {
+  test('les préférences de notification e-mail sont modifiables (N-03/N-04)', async () => {
     const api = await signedInRequest(accounts.student);
+
+    // Start from a clean, opt-out state: the address is optional.
+    await api.put('/api/notifications/preferences', {
+      data: { emailEnabled: false, email: null },
+    });
+
     const initial = await api.get('/api/notifications/preferences');
     const initialBody = (await initial.json()).data;
     expect(initialBody.inAppEnabled).toBe(true);
+    expect(initialBody.emailEnabled).toBe(false);
+    expect(initialBody.email).toBeNull();
 
-    const update = await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: !initialBody.emailEnabled },
+    // A student cannot opt in without declaring a real address: the internal
+    // `matricule@students.local` login alias is never used for delivery.
+    const missing = await api.put('/api/notifications/preferences', {
+      data: { emailEnabled: true },
     });
-    expect(update.ok()).toBeTruthy();
-    expect((await update.json()).data.emailEnabled).toBe(!initialBody.emailEnabled);
+    expect(missing.status()).toBe(400);
+    expect((await missing.json()).error.code).toBe('EMAIL_REQUIRED');
+
+    const invalid = await api.put('/api/notifications/preferences', {
+      data: { emailEnabled: false, email: 'pas-une-adresse' },
+    });
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).error.code).toBe('VALIDATION_ERROR');
+
+    const address = 'lina.notifications@example.test';
+    const saved = await api.put('/api/notifications/preferences', {
+      data: { emailEnabled: false, email: address },
+    });
+    expect(saved.ok()).toBeTruthy();
+    const savedBody = (await saved.json()).data;
+    expect(savedBody.email).toBe(address);
+    expect(savedBody.emailEnabled).toBe(false);
+
+    const enabled = await api.put('/api/notifications/preferences', {
+      data: { emailEnabled: true, email: address },
+    });
+    expect(enabled.ok()).toBeTruthy();
+    expect((await enabled.json()).data.emailEnabled).toBe(true);
+
+    const reread = await api.get('/api/notifications/preferences');
+    const rereadBody = (await reread.json()).data;
+    expect(rereadBody.email).toBe(address);
+    expect(rereadBody.emailEnabled).toBe(true);
+
+    // Another student never sees the first student's address.
+    const other = await signedInRequest(accounts.studentMath);
+    const otherBody = (await (await other.get('/api/notifications/preferences')).json()).data;
+    expect(otherBody.email).not.toBe(address);
+    await other.dispose();
 
     await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: initialBody.emailEnabled },
+      data: { emailEnabled: false, email: null },
     });
     await api.dispose();
   });
@@ -636,5 +750,397 @@ test.describe('Verrouillage et seuils', () => {
     });
     expect(restore.status()).toBe(200);
     await api.dispose();
+  });
+});
+
+test.describe('A2 — Enseignant', () => {
+  test('l’enseignant ne voit que ses propres données d’enseignement et sa charge', async () => {
+    const api = await signedInRequest(accounts.teacher);
+    const overviewResponse = await api.get('/api/teaching/overview/me');
+    expect(overviewResponse.ok()).toBeTruthy();
+    const overview = (await overviewResponse.json()).data;
+    expect(overview.profile.teacherStatus).toBe('PERMANENT');
+    expect(overview.assignments.length).toBeGreaterThan(0);
+    for (const assignment of overview.assignments) {
+      expect(assignment.teacherId).toBe('demo-teacher-info');
+    }
+    expect(overview.workload.departments.length).toBeGreaterThan(0);
+    expect(typeof overview.workload.totalHours).toBe('number');
+
+    const assignmentsResponse = await api.get('/api/teaching/assignments/me');
+    expect(assignmentsResponse.ok()).toBeTruthy();
+    const assignments = (await assignmentsResponse.json()).data.assignments;
+    for (const assignment of assignments) {
+      expect(assignment.teacherId).toBe('demo-teacher-info');
+    }
+
+    const campaigns = await api.get('/api/teaching/campaigns');
+    expect(campaigns.status()).toBe(403);
+    await api.dispose();
+  });
+
+  test('un enseignant multi-départements voit ses affectations et sa charge dans les deux départements', async () => {
+    const api = await signedInRequest(accounts.teacherCross);
+    const response = await api.get('/api/teaching/overview/me');
+    expect(response.ok()).toBeTruthy();
+    const overview = (await response.json()).data;
+    const departmentNames = overview.workload.departments
+      .map((entry: { departmentName: string }) => entry.departmentName)
+      .sort();
+    expect(departmentNames).toEqual(['Informatique', 'Mathématiques']);
+    const assignmentDepartments = [
+      ...new Set(
+        overview.assignments.map((entry: { departmentName: string }) => entry.departmentName),
+      ),
+    ].sort();
+    expect(assignmentDepartments).toEqual(['Informatique', 'Mathématiques']);
+    await api.dispose();
+  });
+
+  test('un vacataire ne peut pas soumettre de vœux et trois choix sont exigés', async () => {
+    const vacataire = await signedInRequest(accounts.teacherMath);
+    const vacataireResponse = await vacataire.put(
+      '/api/teaching/campaigns/demo-campaign-math-s1/preference',
+      {
+        data: {
+          choices: [
+            {
+              rank: 1,
+              courseId: 'demo-course-mat201',
+              specialization: 'Mathématiques',
+              level: 'M1',
+              sessionType: 'LECTURE',
+              preferredSlots: [],
+              unavailableSlots: [],
+            },
+            {
+              rank: 2,
+              courseId: 'demo-course-mat201',
+              specialization: 'Mathématiques',
+              level: 'M1',
+              sessionType: 'TUTORIAL',
+              preferredSlots: [],
+              unavailableSlots: [],
+            },
+            {
+              rank: 3,
+              courseId: 'demo-course-mat201',
+              specialization: 'Mathématiques',
+              level: 'M1',
+              sessionType: 'PRACTICAL',
+              preferredSlots: [],
+              unavailableSlots: [],
+            },
+          ],
+        },
+      },
+    );
+    expect(vacataireResponse.status()).toBe(403);
+    expect((await vacataireResponse.json()).error.code).toBe('VACATAIRE_NO_PREFERENCES');
+    await vacataire.dispose();
+
+    const permanent = await signedInRequest(accounts.teacher2);
+    const tooFew = await permanent.put('/api/teaching/campaigns/demo-campaign-info-s1/preference', {
+      data: {
+        choices: [
+          {
+            rank: 1,
+            courseId: 'demo-course-inf301',
+            specialization: 'Développement Web',
+            level: 'Licence 3',
+            sessionType: 'LECTURE',
+            preferredSlots: [],
+            unavailableSlots: [],
+          },
+        ],
+      },
+    });
+    expect(tooFew.status()).toBe(400);
+    expect((await tooFew.json()).error.code).toBe('MINIMUM_THREE_CHOICES');
+    await permanent.dispose();
+  });
+
+  test('les absences enseignantes sont privées et régularisables uniquement quand présumées', async () => {
+    const api = await signedInRequest(accounts.teacher);
+    const mine = await api.get('/api/teacher-absences/me');
+    expect(mine.ok()).toBeTruthy();
+    const absences = (await mine.json()).data.absences;
+    const declared = absences.find(
+      (entry: { id: string }) => entry.id === 'demo-teacher-absence-declared',
+    );
+    expect(declared).toBeTruthy();
+    expect(declared.teacherId).toBe('demo-teacher-info');
+
+    const other = await api.get('/api/teacher-absences/demo-teacher-absence-presumed');
+    expect(other.status()).toBe(403);
+
+    const departmentList = await api.get('/api/teacher-absences');
+    expect(departmentList.status()).toBe(403);
+
+    const notRegularizable = await api.post(
+      '/api/teacher-absences/demo-teacher-absence-declared/regularize',
+      { data: { reason: 'Tentative de régularisation invalide.' } },
+    );
+    expect(notRegularizable.status()).toBe(409);
+    expect((await notRegularizable.json()).error.code).toBe('ABSENCE_NOT_REGULARIZABLE');
+
+    const detail = await api.get('/api/teacher-absences/demo-teacher-absence-declared');
+    expect(detail.ok()).toBeTruthy();
+    expect((await detail.json()).data.timeline.length).toBeGreaterThan(0);
+    await api.dispose();
+  });
+
+  test('l’enseignant déclare une absence future et la séance est annulée', async () => {
+    const api = await signedInRequest(accounts.teacher);
+    const from = new Date().toISOString();
+    const to = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+    const timetable = await api.get(`/api/timetable?from=${from}&to=${to}`);
+    expect(timetable.ok()).toBeTruthy();
+    const sessions = (await timetable.json()).data.sessions as Array<{
+      id: string;
+      startsAt: string;
+      status: string;
+      teacherId: string;
+    }>;
+    const existing = await api.get('/api/teacher-absences/me');
+    const existingSessionIds = new Set(
+      (await existing.json()).data.absences.map((entry: { sessionId: string }) => entry.sessionId),
+    );
+    const target = sessions.find(
+      (session) =>
+        session.teacherId === 'demo-teacher-info' &&
+        session.status === 'SCHEDULED' &&
+        new Date(session.startsAt).getTime() > Date.now() + 3600_000 &&
+        !existingSessionIds.has(session.id),
+    );
+    expect(target).toBeTruthy();
+
+    const declaration = await api.post('/api/teacher-absences', {
+      data: {
+        sessionIds: [target!.id],
+        reason: 'Empêchement professionnel prévu.',
+      },
+    });
+    expect(declaration.ok()).toBeTruthy();
+    const created = (await declaration.json()).data;
+    expect(created.count).toBe(1);
+
+    const history = await api.get('/api/teacher-absences/me');
+    const absence = (await history.json()).data.absences.find(
+      (entry: { id: string }) => entry.id === created.absenceIds[0],
+    );
+    expect(absence.status).toBe('DECLARED');
+
+    const after = await api.get(
+      `/api/timetable?from=${new Date(new Date(target!.startsAt).getTime() - 3600_000).toISOString()}&to=${new Date(new Date(target!.startsAt).getTime() + 3600_000).toISOString()}`,
+    );
+    const cancelled = (await after.json()).data.sessions.find(
+      (session: { id: string }) => session.id === target!.id,
+    );
+    expect(cancelled.status).toBe('CANCELLED');
+    await api.dispose();
+  });
+
+  test('les documents, PDF d’appel et iCal sont limités aux données propres', async () => {
+    const api = await signedInRequest(accounts.teacher);
+    for (const path of [
+      '/api/teacher-documents/timetable.pdf',
+      '/api/teacher-documents/workload.pdf',
+    ]) {
+      const response = await api.get(path);
+      expect(response.status()).toBe(200);
+      expect(response.headers()['content-type']).toContain('application/pdf');
+    }
+
+    const ical = await api.get('/api/timetable/ical');
+    expect(ical.ok()).toBeTruthy();
+    expect(await ical.text()).toContain('BEGIN:VCALENDAR');
+
+    const ownSheet = await api.get('/api/sessions/demo-session-01/attendance/pdf');
+    expect(ownSheet.status()).toBe(200);
+    expect(ownSheet.headers()['content-type']).toContain('application/pdf');
+
+    const otherSheet = await api.get('/api/sessions/demo-session-absence-presumed/attendance/pdf');
+    expect(otherSheet.status()).toBe(403);
+
+    const student = await signedInRequest(accounts.student);
+    const forbiddenDocument = await student.get('/api/teacher-documents/timetable.pdf');
+    expect(forbiddenDocument.status()).toBe(403);
+    await student.dispose();
+    await api.dispose();
+  });
+
+  test('l’enseignant voit ses surveillances EMD et son calendrier en lecture seule', async () => {
+    const api = await signedInRequest(accounts.teacherCross);
+    const exams = await api.get('/api/exams/teacher/me');
+    expect(exams.ok()).toBeTruthy();
+    const examList = (await exams.json()).data.exams as Array<{
+      courseCode: string;
+      invigilationRooms: unknown[];
+      students: unknown[];
+    }>;
+    const mathsExam = examList.find((entry) => entry.courseCode === 'MAT201');
+    expect(mathsExam).toBeTruthy();
+    expect(mathsExam!.invigilationRooms.length).toBeGreaterThan(0);
+    expect(mathsExam!.students.length).toBeGreaterThan(0);
+
+    const calendar = await api.get('/api/calendar/me');
+    expect(calendar.ok()).toBeTruthy();
+    const entries = (await calendar.json()).data.calendar as Array<{ type: string }>;
+    expect(entries.some((entry) => entry.type === 'SEMESTER')).toBe(true);
+    expect(entries.some((entry) => entry.type === 'HOLIDAY')).toBe(true);
+
+    const timetable = await api.get(
+      `/api/timetable?from=${new Date().toISOString()}&to=${new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString()}`,
+    );
+    expect(timetable.ok()).toBeTruthy();
+    expect((await timetable.json()).data.calendar.length).toBeGreaterThan(0);
+
+    const createSession = await api.post('/api/sessions', {
+      data: {
+        courseId: 'demo-course-mat201',
+        teacherId: 'demo-teacher-cross',
+        groupId: 'demo-group-m1',
+        roomId: 'demo-room-c201',
+        startsAt: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
+        endsAt: new Date(Date.now() + 3 * 24 * 3600 * 1000 + 2 * 3600 * 1000).toISOString(),
+        sessionType: 'LECTURE',
+      },
+    });
+    expect(createSession.status()).toBe(403);
+
+    const justifications = await api.get('/api/justifications');
+    expect(justifications.status()).toBe(403);
+    await api.dispose();
+  });
+});
+
+test.describe('N3 — Rectorat et pilotage', () => {
+  test('le rectorat gère le calendrier universitaire', async () => {
+    const api = await signedInRequest(accounts.rectorat);
+    const list = await api.get('/api/calendar/entries');
+    expect(list.ok()).toBeTruthy();
+    const before = (await list.json()).data.entries as Array<{ id: string }>;
+
+    const create = await api.post('/api/calendar/entries', {
+      data: {
+        name: 'Journée de test N3',
+        type: 'HOLIDAY',
+        startsAt: '2027-01-15T00:00:00.000Z',
+        endsAt: '2027-01-15T23:59:59.000Z',
+      },
+    });
+    expect(create.status()).toBe(201);
+    const created = (await create.json()).data.entry as { id: string; name: string };
+    expect(created.name).toBe('Journée de test N3');
+
+    const update = await api.put(`/api/calendar/entries/${created.id}`, {
+      data: {
+        name: 'Journée de test N3 modifiée',
+        type: 'VACATION',
+        startsAt: '2027-01-15T00:00:00.000Z',
+        endsAt: '2027-01-16T23:59:59.000Z',
+      },
+    });
+    expect(update.ok()).toBeTruthy();
+    expect((await update.json()).data.entry.name).toBe('Journée de test N3 modifiée');
+
+    const remove = await api.delete(`/api/calendar/entries/${created.id}`);
+    expect(remove.status()).toBe(204);
+
+    const after = await api.get('/api/calendar/entries');
+    const entries = (await after.json()).data.entries as Array<{ id: string }>;
+    expect(entries.length).toBe(before.length);
+    await api.dispose();
+  });
+
+  test('les autres rôles ne peuvent pas écrire le calendrier', async () => {
+    const payload = {
+      name: 'Interdit',
+      type: 'HOLIDAY',
+      startsAt: '2027-01-15T00:00:00.000Z',
+      endsAt: '2027-01-15T23:59:59.000Z',
+    };
+    for (const account of [accounts.doyen, accounts.chef, accounts.student]) {
+      const api = await signedInRequest(account);
+      const response = await api.post('/api/calendar/entries', { data: payload });
+      expect(response.status()).toBe(403);
+      await api.dispose();
+    }
+  });
+
+  test('le tableau de bord est limité au département du chef', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const chefDashboard = await chef.get('/api/dashboard');
+    expect(chefDashboard.ok()).toBeTruthy();
+    const chefBody = (await chefDashboard.json()).data;
+    expect(chefBody.scope).toBe('DEPARTMENT');
+    expect(
+      chefBody.counters.every(
+        (row: { departmentId: string }) => row.departmentId === 'demo-dept-info',
+      ),
+    ).toBeTruthy();
+    await chef.dispose();
+
+    const doyen = await signedInRequest(accounts.doyen);
+    const doyenDashboard = await doyen.get('/api/dashboard');
+    expect((await doyenDashboard.json()).data.scope).toBe('UNIVERSITY');
+    await doyen.dispose();
+
+    const student = await signedInRequest(accounts.student);
+    expect((await student.get('/api/dashboard')).status()).toBe(403);
+    await student.dispose();
+  });
+
+  test('les justificatifs ne sont plus visibles par le doyen', async () => {
+    const doyen = await signedInRequest(accounts.doyen);
+    expect((await doyen.get('/api/justifications')).status()).toBe(403);
+    await doyen.dispose();
+
+    const chef = await signedInRequest(accounts.chef);
+    expect((await chef.get('/api/justifications')).ok()).toBeTruthy();
+    await chef.dispose();
+  });
+
+  test('la grille Ramadan et les séances datées sont exposées', async () => {
+    const doyen = await signedInRequest(accounts.doyen);
+    const grid = await doyen.get(
+      '/api/timetable/grid?departmentId=demo-dept-info&date=2027-02-23T12:00:00.000Z',
+    );
+    expect(grid.ok()).toBeTruthy();
+    const gridBody = (await grid.json()).data;
+    expect(
+      gridBody.ramadanSlots.some(
+        (slot: { start: string; end: string }) => slot.start === '09:00' && slot.end === '10:30',
+      ),
+    ).toBeTruthy();
+    await doyen.dispose();
+
+    const student = await signedInRequest(accounts.student);
+    const timetable = await student.get(
+      '/api/timetable?from=2027-02-22T00:00:00.000Z&to=2027-02-25T00:00:00.000Z',
+    );
+    expect(timetable.ok()).toBeTruthy();
+    const sessions = (await timetable.json()).data.sessions as Array<{ id: string }>;
+    expect(sessions.some((session) => session.id === 'demo-session-ramadan-01')).toBeTruthy();
+    await student.dispose();
+  });
+});
+
+test.describe('N3 — protection du compte Rectorat', () => {
+  test('le Doyen ne voit ni ne modifie le compte Rectorat', async () => {
+    const doyen = await signedInRequest(accounts.doyen);
+    const users = await doyen.get('/api/users');
+    const list = (await users.json()).data.users as Array<{ id: string; role: string }>;
+    expect(list.some((entry) => entry.role === 'RECTORAT')).toBe(false);
+
+    const patch = await doyen.patch('/api/users/demo-rectorat', {
+      data: { firstName: 'Test' },
+    });
+    expect(patch.status()).toBe(403);
+
+    const remove = await doyen.delete('/api/users/demo-rectorat');
+    expect(remove.status()).toBe(403);
+    await doyen.dispose();
   });
 });

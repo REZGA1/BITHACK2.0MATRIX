@@ -46,6 +46,9 @@ const envSchema = z.object({
   // simply keeps in-app notifications only.
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(1).optional(),
+  // Optional override for a local capture server in tests. Production uses the
+  // real Resend endpoint by default.
+  RESEND_API_URL: optionalUrl('https://api.resend.com/emails'),
 });
 
 const parsed = envSchema.safeParse(process.env);

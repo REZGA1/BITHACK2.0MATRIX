@@ -29,11 +29,14 @@ export const appNotification = pgTable(
 export type AppNotification = typeof appNotification.$inferSelect;
 
 // In-app notifications are always persisted (they are the source of truth).
-// E-mail delivery is an optional channel controlled by this preference.
+// E-mail delivery is an optional, opt-in channel controlled by this preference.
+// `contactEmail` lets a student declare a real inbox because the account e-mail
+// is only the internal `matricule@students.local` login alias.
 export const notificationPreference = pgTable('notification_preference', {
   userId: text('user_id')
     .primaryKey()
     .references(() => user.id, { onDelete: 'cascade' }),
-  emailEnabled: boolean('email_enabled').notNull().default(true),
+  emailEnabled: boolean('email_enabled').notNull().default(false),
+  contactEmail: text('contact_email'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });

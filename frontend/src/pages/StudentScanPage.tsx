@@ -1,7 +1,8 @@
-import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser';
+import type { IScannerControls } from '@zxing/browser';
 import { Camera, CameraOff, CheckCircle2, Loader2, ScanLine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -82,6 +83,7 @@ export default function StudentScanPage() {
     setScanning(true);
     processingRef.current = false;
     try {
+      const { BrowserQRCodeReader } = await import('@zxing/browser');
       const reader = new BrowserQRCodeReader();
       controlsRef.current = await reader.decodeFromVideoDevice(
         undefined,
@@ -113,14 +115,7 @@ export default function StudentScanPage() {
         <p className="text-sm text-muted-foreground">{t('scan.subtitle')}</p>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      ) : null}
+      {error ? <ErrorAlert message={error} /> : null}
 
       {result ? (
         <div className="flex items-start gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -175,7 +170,14 @@ export default function StudentScanPage() {
           value={manualToken}
           onChange={(event) => setManualToken(event.target.value)}
           placeholder={t('scan.manualPlaceholder')}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'qr-token-error' : undefined}
         />
+        {error ? (
+          <p id="qr-token-error" className="text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
         <Button type="submit" disabled={loading || !manualToken.trim()}>
           {loading ? <Loader2 className="animate-spin" /> : null}
           {t('scan.validate')}

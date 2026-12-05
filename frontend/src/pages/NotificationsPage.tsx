@@ -19,6 +19,7 @@ export default function NotificationsPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<NotificationsResponse | null>(null);
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [emailDraft, setEmailDraft] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [preferenceMessage, setPreferenceMessage] = useState<string | null>(null);
@@ -34,6 +35,9 @@ export default function NotificationsPage() {
       ]);
       setData(notifications);
       setPreferences(prefs);
+      // Keep an address the user is currently typing: a background notification
+      // refresh must not wipe the draft field.
+      setEmailDraft((current) => current || (prefs.email ?? ''));
       window.dispatchEvent(new CustomEvent('app:unread', { detail: notifications.unread }));
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : t('notifications.loadError'));
@@ -105,18 +109,17 @@ export default function NotificationsPage() {
     }
   }
 
-  async function toggleEmail() {
-    if (!preferences) {
-      return;
-    }
+  async function savePreferences(emailEnabled: boolean) {
     setBusy(true);
     setPreferenceMessage(null);
+    setError(null);
     try {
       const updated = await apiRequest<NotificationPreferences>('/api/notifications/preferences', {
         method: 'PUT',
-        data: { emailEnabled: !preferences.emailEnabled },
+        data: { emailEnabled, email: emailDraft.trim() || null },
       });
       setPreferences(updated);
+      setEmailDraft(updated.email ?? '');
       setPreferenceMessage(t('notifications.preferencesSaved'));
     } catch (toggleError) {
       setError(
@@ -151,29 +154,57 @@ export default function NotificationsPage() {
       ) : null}
 
       {preferences ? (
-        <section className="space-y-3 rounded-lg border bg-card p-4">
+        <section className="space-y-4 rounded-lg border bg-card p-4">
           <h3 className="flex items-center gap-2 font-semibold">
             <Mail size={17} /> {t('notifications.preferences')}
           </h3>
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div className="space-y-2 text-sm">
+            <label htmlFor="notification-email" className="font-medium">
+              {t('notifications.emailAddress')}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="notification-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={emailDraft}
+                onChange={(event) => setEmailDraft(event.target.value)}
+                placeholder="prenom.nom@exemple.dz"
+                className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
+              />
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void savePreferences(preferences.emailEnabled)}
+                disabled={busy}
+              >
+                {t('common.save')}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t('notifications.emailAddressHint')}</p>
+            <p className="text-xs text-muted-foreground">
+              {preferences.emailConfigured
+                ? t('notifications.emailConfigured')
+                : t('notifications.emailNotConfigured')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm">
             <div>
               <p className="font-medium">{t('notifications.email')}</p>
-              <p className="text-xs text-muted-foreground">
-                {preferences.emailConfigured
-                  ? t('notifications.emailConfigured')
-                  : t('notifications.emailNotConfigured')}
-              </p>
               <p className="text-xs text-muted-foreground">{t('notifications.inAppAlways')}</p>
             </div>
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 checked={preferences.emailEnabled}
-                onChange={toggleEmail}
-                disabled={busy || !preferences.emailConfigured}
+                onChange={() => void savePreferences(!preferences.emailEnabled)}
+                disabled={
+                  busy || !preferences.emailConfigured || !(preferences.email || emailDraft.trim())
+                }
                 className="h-4 w-4"
               />
-              <span>{t('common.save')}</span>
+              <span>{t('notifications.emailToggle')}</span>
             </label>
           </div>
           {preferenceMessage ? (

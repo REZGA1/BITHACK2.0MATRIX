@@ -1,9 +1,57 @@
 {
+  "$schema": "https://opencode.ai/config.json",
+
+  // Short, always-on session protocol (~250 tokens). It points at PROJECT_MEMORY.md
+  // instead of loading the full 4k-token memory file on every request.
+  "instructions": ["docs/agent-protocol.md"],
+
+  // Cap what a single tool call can inject into the context. Long test logs, big
+  // files and lockfiles otherwise cost thousands of tokens per call.
+  "tool_output": {
+    "max_lines": 600,
+    "max_bytes": 32768,
+  },
+
+  // Never let generated or vendor content enter the context by accident.
+  // grep/glob still work; only whole-file reads are blocked.
+  "permissions": [
+    { "action": "read", "resource": "node_modules/**", "effect": "deny" },
+    { "action": "read", "resource": "**/node_modules/**", "effect": "deny" },
+    { "action": "read", "resource": "dist/**", "effect": "deny" },
+    { "action": "read", "resource": "**/dist/**", "effect": "deny" },
+    { "action": "read", "resource": "build/**", "effect": "deny" },
+    { "action": "read", "resource": "**/build/**", "effect": "deny" },
+    { "action": "read", "resource": "test-results/**", "effect": "deny" },
+    { "action": "read", "resource": "**/test-results/**", "effect": "deny" },
+    { "action": "read", "resource": ".git/**", "effect": "deny" },
+    { "action": "read", "resource": "**/.git/**", "effect": "deny" },
+    // 214 kB of generated JSON; use `npm ls <pkg>` or grep instead.
+    { "action": "read", "resource": "package-lock.json", "effect": "deny" },
+  ],
+
+  // Do not wake the agent for build or test artefacts.
+  "watcher": {
+    "ignore": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/test-results/**",
+      "**/coverage/**",
+      "**/.vercel/**",
+    ],
+  },
+
+  // Keep the conversation readable for the model without re-summarising too often.
+  "compaction": {
+    "auto": true,
+    "keep": { "tokens": 12000 },
+  },
+
   "mcp": {
     "Neon": {
       "type": "remote",
       "url": "https://mcp.neon.tech/mcp",
-      "enabled": true
-    }
-  }
+      "enabled": true,
+    },
+  },
 }

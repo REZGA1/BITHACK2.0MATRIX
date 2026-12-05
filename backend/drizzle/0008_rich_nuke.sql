@@ -1,0 +1,1 @@
+ALTER TABLE "department_settings" ADD COLUMN "ramadan_slots" jsonb DEFAULT '[]'::jsonb NOT NULL;

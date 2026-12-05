@@ -114,8 +114,15 @@ choisie. Les feuilles de présence de l’enseignant incluent ces étudiants.
 Les notifications sont persistées dans `app_notification` (source de vérité) puis diffusées par
 WebSocket authentifié avec la session Better Auth. Le client recharge l’historique REST après une
 reconnexion. Les fonctions serverless Vercel ne gardent pas de WebSocket : le client bascule sur un
-polling REST. Le canal e-mail est optionnel (`RESEND_API_KEY`, `EMAIL_FROM`) et respecte la
-préférence de l’utilisateur ; il n’est jamais activé par défaut sans configuration.
+polling REST. Le canal e-mail est optionnel (`RESEND_API_KEY`, `EMAIL_FROM`), **désactivé par défaut**
+et respecte la préférence de l’utilisateur.
+
+Un étudiant ne possède qu’un alias de connexion `matricule@students.local`, jamais utilisable pour
+la livraison. Il déclare donc une adresse de réception dans ses préférences de notification ; elle est
+stockée dans `notification_preference.contact_email`, n’est lisible que par son propriétaire et n’est
+pas vérifiée par un e-mail de confirmation. Activer le canal sans adresse livrable renvoie
+`400 EMAIL_REQUIRED`. `RESEND_API_URL` permet de pointer un serveur de capture local pour vérifier le
+payload sans clé réelle ; la production utilise l’API Resend par défaut.
 
 ## Décisions officielles (W4)
 
@@ -133,12 +140,32 @@ de notifications couvrent les requêtes étudiantes. La page QR (ZXing) n’est 
 
 ## Rôles et hiérarchie
 
+Le cahier des charges R2 Pédagogie (v6.0 §6, 3 décembre 2026) définit six profils. Leur traduction
+dans le code est :
+
+| CDC | Profil              | Enum applicatif       |
+| --- | ------------------- | --------------------- |
+| A1  | Étudiant            | `STUDENT`             |
+| A2  | Enseignant          | `TEACHER`             |
+| A3  | Personnel ATS       | `STAFF`               |
+| N1  | Chef de département | `CHEF_DE_DEPARTEMENT` |
+| N2  | Faculté             | `DOYEN`               |
+| N3  | Rectorat            | **absent du code**    |
+| N4  | non défini          | **hors périmètre**    |
+
 - `DOYEN` : unique, autorité de création/modification des rôles.
 - `CHEF_DE_DEPARTEMENT` : un actif par département, créé par le Doyen.
 - `STAFF` : créé par le Doyen ou son supérieur direct ; permissions modifiables par ce supérieur.
 - `TEACHER` : compte provisionné par l’administration, activation par le Doyen.
 - `STUDENT` : compte provisionné par l’administration avec un matricule unique, affectation au
   groupe et à la spécialité/niveau/section.
+
+La colonne `N4` de la matrice RBAC est `✗` partout et la section 3 du CDC ne décrit aucun profil N4 :
+elle n’est pas implémentée. Le rôle N3 (rectorat) est le principal écart structurel : il doit être
+ajouté avant de pouvoir saisir le calendrier universitaire et exposer une vue globale.
+
+Le détail par rôle (RBAC, exigences, RG, workflows, état du code, écarts) est maintenu dans
+`docs/roles/`.
 
 Les identifiants de département, groupe et rôle sont relus depuis la session serveur ; le client ne
 peut pas les utiliser pour élargir son périmètre.
@@ -203,6 +230,43 @@ logo officiel de l’Université Badji Mokhtar – Annaba. Le fichier fourni est
   Un justificatif accepté est donc exclu du taux ; en attente ou refusé, il reste compté. Le PDF ne
   définit pas complètement ce traitement : la règle ci-dessus est celle du projet et est affichée
   dans l’interface.
+
+## Rectorat (N3) et calendrier universitaire
+
+Le rôle `RECTORAT` est ajouté à `ROLES`. Le calendrier universitaire est géré par des routes dédiées
+(`/api/calendar/entries`) réservées au Rectorat ; les entrées sont universitaires
+(`department_id = null`) et journalisées. Le Rectorat lit l'emploi du temps global et le tableau de
+bord agrégé. Il ne peut ni créer de séance ni modifier un département.
+
+## Tableau de bord N1/N2/N3
+
+`GET /api/dashboard` réutilise le calcul d'absence de l'étudiant (séances publiées, non annulées,
+CM pondérés selon le département). Le Chef est limité à son département ; le Doyen et le Rectorat
+voient l'université. La liste « au-delà du seuil » et les compteurs par étudiant/matière alimentent
+TB-01 et les acceptations P-04/P-06/P-07 côté N1. Le nombre d'étudiants affiché est le roster du
+département, pas seulement les étudiants ayant des enregistrements.
+
+## Justificatifs : visibilité limitée
+
+Conformément au CDC (« visibles uniquement par l'étudiant et N1 »), le Doyen (N2) n'accède plus à la
+liste, à la décision ni au fichier des justificatifs. Le Chef de département reste le seul
+validateur. Le Doyen conserve les indicateurs d'absentéisme agrégés via le tableau de bord.
+
+## Kit de démonstration élargi
+
+Le seed génère 24 groupes (2 spécialités par département, 2 sections de 3 groupes), 8 enseignants
+permanents + 2 vacataires, 6 matières dont 1 non comptée, et 30 étudiants par groupe. Les étudiants
+supplémentaires sont des lignes de roster sans compte Better Auth : ils alimentent les listes et les
+effectifs, mais seuls les comptes de démonstration nommés peuvent se connecter. Les grilles Ramadan
+des deux départements et trois séances datées de février 2027 sont seedées pour la démonstration
+RG-20.
+
+## Accessibilité
+
+La navigation clavier du shell étudiant est vérifiée par un test Playwright (focus puis activation au
+clavier). Les contrastes des principaux jetons Tailwind dépassent 4,5:1 : texte/fond 16,7:1,
+primaire 11,8:1, texte atténué 5,5:1. Ces vérifications ne constituent pas une certification WCAG 2.1
+AA complète, qui demanderait un audit externe.
 
 ## Déploiement
 

@@ -11,8 +11,9 @@ import { useAppContext } from '@/lib/app-context';
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'));
+const CalendarPage = lazy(() => import('@/pages/CalendarPage'));
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const DebtsPage = lazy(() => import('@/pages/DebtsPage'));
-const DecisionsPage = lazy(() => import('@/pages/DecisionsPage'));
 const ExamsPage = lazy(() => import('@/pages/ExamsPage'));
 const GradesPage = lazy(() => import('@/pages/GradesPage'));
 const JustificationsPage = lazy(() => import('@/pages/JustificationsPage'));
@@ -21,6 +22,9 @@ const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
 const StudentDashboardPage = lazy(() => import('@/pages/StudentDashboardPage'));
 const StudentScanPage = lazy(() => import('@/pages/StudentScanPage'));
+const TeachingPage = lazy(() => import('@/pages/TeachingPage'));
+const TeacherAbsencesPage = lazy(() => import('@/pages/TeacherAbsencesPage'));
+const TeacherExamsPage = lazy(() => import('@/pages/TeacherExamsPage'));
 const TimetablePage = lazy(() => import('@/pages/TimetablePage'));
 
 function PageLoader() {
@@ -34,7 +38,16 @@ function PageLoader() {
 
 function HomeRedirect() {
   const { me } = useAppContext();
-  return <Navigate to={me.role === 'STUDENT' ? 'tableau-de-bord' : 'emploi-du-temps'} replace />;
+  if (me.role === 'STUDENT') {
+    return <Navigate to="tableau-de-bord" replace />;
+  }
+  if (me.role === 'CHEF_DE_DEPARTEMENT' || me.role === 'DOYEN') {
+    return <Navigate to="pilotage" replace />;
+  }
+  if (me.role === 'RECTORAT') {
+    return <Navigate to="calendrier" replace />;
+  }
+  return <Navigate to="emploi-du-temps" replace />;
 }
 
 export default function App() {
@@ -46,10 +59,15 @@ export default function App() {
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<HomeRedirect />} />
             <Route path="tableau-de-bord" element={<StudentDashboardPage />} />
+            <Route path="pilotage" element={<DashboardPage />} />
+            <Route path="calendrier" element={<CalendarPage />} />
+            <Route path="enseignement" element={<TeachingPage />} />
+            <Route path="mes-absences-enseignant" element={<TeacherAbsencesPage />} />
+            <Route path="surveillances" element={<TeacherExamsPage />} />
             <Route path="emploi-du-temps" element={<TimetablePage />} />
             <Route path="examens" element={<ExamsPage />} />
             <Route path="dettes" element={<DebtsPage />} />
-            <Route path="decisions" element={<DecisionsPage />} />
+            <Route path="decisions" element={<Navigate to="/app/justificatifs" replace />} />
             <Route path="presences" element={<AttendancePage />} />
             <Route path="pointage" element={<StudentScanPage />} />
             <Route path="supports" element={<MaterialsPage />} />

@@ -2,7 +2,8 @@ import { db } from '../../shared/db.js';
 import { auditLog } from './audit.schema.js';
 
 type AuditEntry = {
-  actorId: string;
+  // Null for system actions (automatic detection, scheduled jobs).
+  actorId: string | null;
   targetUserId?: string | null;
   action: string;
   details?: Record<string, unknown>;

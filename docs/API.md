@@ -75,11 +75,37 @@ champ `image` via `/api/auth/update-user`. Aucune route d’administration ne pe
 | POST    | `/api/departments`            | Doyen                      |
 | POST    | `/api/departments/:id/groups` | Doyen, Chef de département |
 
+## Calendrier universitaire (N3)
+
+| Méthode | Route                       | Accès    |
+| ------- | --------------------------- | -------- |
+| GET     | `/api/calendar/entries`     | Rectorat |
+| POST    | `/api/calendar/entries`     | Rectorat |
+| PUT     | `/api/calendar/entries/:id` | Rectorat |
+| DELETE  | `/api/calendar/entries/:id` | Rectorat |
+
+Le calendrier est universitaire : les entrées créées ont `departmentId = null`. Types acceptés :
+`SEMESTER`, `HOLIDAY`, `VACATION`, `RAMADAN`. Les autres rôles lisent le calendrier via
+`GET /api/calendar/me` ou l'incluent dans `GET /api/timetable`. Chaque écriture est journalisée
+(`CALENDAR_ENTRY_CREATED/UPDATED/DELETED`).
+
+## Tableau de bord (N1/N2/N3)
+
+| Méthode | Route                               | Accès                                |
+| ------- | ----------------------------------- | ------------------------------------ |
+| GET     | `/api/dashboard?courseId=&groupId=` | Chef de département, Doyen, Rectorat |
+
+Le Chef est limité à son département ; le Doyen et le Rectorat voient tous les départements. La
+réponse contient les totaux, les départements agrégés, la liste des étudiants au-delà du seuil et les
+compteurs par étudiant et matière (absences justifiées, comptées, seuil, taux). Le compteur est le
+même que celui de l'étudiant (séances publiées et non annulées uniquement).
+
 ## Emploi du temps (étudiant)
 
 | Méthode | Route                                                                      | Accès                              |
 | ------- | -------------------------------------------------------------------------- | ---------------------------------- |
 | GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&semester=` | Session, filtré par rôle           |
+| GET     | `/api/timetable/grid?departmentId=&date=`                                  | Chef de département, Doyen         |
 | GET     | `/api/timetable/ical`                                                      | Étudiant                           |
 | POST    | `/api/sessions`                                                            | Chef de département, Doyen         |
 | POST    | `/api/sessions/:id/publish`                                                | Chef de département, Doyen         |
@@ -99,6 +125,14 @@ Une séance contient : cours, enseignant (et remplaçant éventuel), groupe, sal
 (`LECTURE`, `TUTORIAL`, `PRACTICAL`), semestre (`S1`, `S2`), statut, parité A/B, sous-groupe TP,
 séance d’origine (rattrapage) et état de publication. Les dates sont en ISO 8601 et stockées en
 `timestamptz`.
+
+La semaine d’enseignement va du **dimanche au jeudi**. Le vendredi, le samedi, les jours fériés et
+les vacances sont refusés (`400 NON_TEACHING_DAY`, `409 ACADEMIC_CALENDAR_BLOCKED`). La grille
+normale impose six créneaux : `08:00–09:30`, `09:40–11:10`, `11:20–12:50`, puis la pause
+`12:50–13:00`, `13:00–14:30`, `14:40–16:10` et `16:20–17:50` ; tout autre horaire renvoie
+`400 INVALID_TIME_SLOT`. Le Chef peut configurer `ramadanSlots` via
+`PATCH /api/teaching/settings` ; la grille Ramadan est appliquée automatiquement aux dates couvertes
+par une entrée `RAMADAN` du calendrier.
 
 La réponse étudiant contient `sessions` et `calendar` (Ramadan, jours fériés, vacances). Le serveur
 ajoute les séances de dette, les indicateurs `isDebt`, `requiresChoice`, `selected`, le remplaçant,
@@ -183,15 +217,15 @@ Si aucune présence n’est ouverte dans les 15 minutes, un balayage périodique
 
 ### Absences et justificatifs
 
-| Méthode | Route                                                         | Accès                              |
-| ------- | ------------------------------------------------------------- | ---------------------------------- |
-| GET     | `/api/attendance/me`                                          | Étudiant                           |
-| GET     | `/api/attendance/absence-rate`                                | Étudiant                           |
-| POST    | `/api/absences/:attendanceId/justification?fileName=&reason=` | Étudiant propriétaire              |
-| GET     | `/api/justifications/me`                                      | Étudiant                           |
-| GET     | `/api/justifications?status=`                                 | Chef de département, Doyen         |
-| PATCH   | `/api/justifications/:id`                                     | Chef de département, Doyen         |
-| GET     | `/api/justifications/:id/file`                                | Étudiant propriétaire, Chef, Doyen |
+| Méthode | Route                                                         | Accès                       |
+| ------- | ------------------------------------------------------------- | --------------------------- |
+| GET     | `/api/attendance/me`                                          | Étudiant                    |
+| GET     | `/api/attendance/absence-rate`                                | Étudiant                    |
+| POST    | `/api/absences/:attendanceId/justification?fileName=&reason=` | Étudiant propriétaire       |
+| GET     | `/api/justifications/me`                                      | Étudiant                    |
+| GET     | `/api/justifications?status=`                                 | Chef de département         |
+| PATCH   | `/api/justifications/:id`                                     | Chef de département         |
+| GET     | `/api/justifications/:id/file`                                | Étudiant propriétaire, Chef |
 
 Le corps du dépôt est le fichier brut (`application/pdf`, `image/jpeg`, `image/png` ou
 `image/webp`, 10 Mo maximum). `reason` est le motif saisi par l’étudiant. Le dépôt est refusé après
@@ -243,8 +277,17 @@ Le WebSocket est authentifié par le cookie de session Better Auth ; le client n
 d’identifiant utilisateur. À la connexion, le serveur envoie `connected` puis `unread`. Les nouvelles
 notifications sont diffusées uniquement au destinataire. En cas de reconnexion, le client recharge
 l’historique REST (source de vérité). En déploiement serverless sans WebSocket, le client bascule sur
-un polling REST. `PUT /api/notifications/preferences` accepte `{ "emailEnabled": true }` ; le canal
-e-mail n’est actif que si `RESEND_API_KEY` et `EMAIL_FROM` sont configurés.
+un polling REST.
+
+`GET /api/notifications/preferences` renvoie `{ "emailEnabled", "email", "emailConfigured",
+"inAppEnabled": true }`. `email` est l’adresse de réception effective : l’adresse déclarée par
+l’utilisateur, ou à défaut l’adresse du compte (jamais l’alias interne `@students.local`).
+`PUT /api/notifications/preferences` accepte `{ "emailEnabled": boolean, "email": string | null }`.
+Le canal e-mail est **opt-in** (`emailEnabled` vaut `false` par défaut) et n’émet que si
+`RESEND_API_KEY` et `EMAIL_FROM` sont configurés. `RESEND_API_URL` peut pointer un serveur de
+capture local pour les tests ; par défaut, l’API Resend est utilisée. Activer le canal sans adresse
+livrable renvoie `400 EMAIL_REQUIRED`. Seul le propriétaire du compte peut lire ou modifier son
+adresse.
 
 Événements : publication/modification/déplacement/annulation de séance, remplacement, rattrapage,
 publication EMD, pré-alerte et dépassement de seuil, dépôt/acceptation/refus de justificatif,
@@ -285,3 +328,40 @@ en production, l’import doit venir de PROGRES.
 La synchronisation des absences finalisées vers PROGRES (Bonus) n’est **pas** implémentée : le dépôt
 ne contient pas de contrat/mock API d’écriture PROGRES pour les absences, et aucune réussite
 d’intégration n’est simulée.
+
+## Enseignant (A2)
+
+| Méthode | Route                                    | Accès                                      |
+| ------- | ---------------------------------------- | ------------------------------------------ |
+| GET     | `/api/teaching/overview/me`              | Enseignant                                 |
+| GET     | `/api/teaching/assignments/me`           | Enseignant                                 |
+| GET     | `/api/teaching/campaigns/:id`            | Enseignant (campagne de son département)   |
+| PUT     | `/api/teaching/campaigns/:id/preference` | Enseignant permanent                       |
+| POST    | `/api/teacher-absences`                  | Enseignant                                 |
+| GET     | `/api/teacher-absences/me`               | Enseignant                                 |
+| GET     | `/api/teacher-absences/:id`              | Enseignant propriétaire                    |
+| POST    | `/api/teacher-absences/:id/regularize`   | Enseignant propriétaire (absence présumée) |
+| POST    | `/api/teacher-absences/:id/attachment`   | Enseignant propriétaire                    |
+| GET     | `/api/teacher-absences/:id/attachment`   | Enseignant propriétaire                    |
+| GET     | `/api/teacher-documents/timetable.pdf`   | Enseignant (ses données)                   |
+| GET     | `/api/teacher-documents/workload.pdf`    | Enseignant (ses données)                   |
+| GET     | `/api/exams/teacher/me`                  | Enseignant                                 |
+| GET     | `/api/calendar/me`                       | Enseignant (lecture seule)                 |
+| GET     | `/api/timetable/ical`                    | Étudiant, Enseignant                       |
+| POST    | `/api/sessions/:id/attendance/close`     | Enseignant de la séance                    |
+| POST    | `/api/sessions/:id/attendance/sync`      | Enseignant de la séance                    |
+| GET     | `/api/sessions/:id/attendance/pdf`       | Enseignant de la séance                    |
+
+La fiche de vœux exige au moins trois choix classés et est verrouillée après la clôture. Un vacataire
+ne dépose pas de fiche (`403 VACATAIRE_NO_PREFERENCES`). La charge applique RG-15 et affiche
+« non configuré » tant que les pondérations et la référence ne sont pas saisies par N1.
+
+La clôture d’appel marque absents les étudiants non pointés et déclenche l’évaluation des seuils. La
+synchronisation hors ligne n’insère que les enregistrements manquants ; les corrections passent par
+la feuille manuelle avec un motif obligatoire et sont auditées.
+
+Les routes N1 de support existent mais ne sont pas exposées dans l’UI Enseignant :
+`GET/POST /api/teaching/campaigns`, `POST /api/teaching/campaigns/:id/close`,
+`POST /api/teaching/reminders`, `POST /api/teaching/assignments`,
+`PATCH /api/teaching/assignments/:id`, `PATCH /api/teaching/settings`,
+`GET /api/teacher-absences`, `POST /api/teacher-absences/:id/decision`.

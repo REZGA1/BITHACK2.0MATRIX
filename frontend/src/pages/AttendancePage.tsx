@@ -1,12 +1,13 @@
-import { CheckCircle2, Loader2, QrCode } from 'lucide-react';
+import { CheckCircle2, Download, Loader2, QrCode, WifiOff } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
-import { apiRequest } from '@/lib/api';
+import { ApiError, apiDownload, apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
 import { addDays, formatDate, formatDateTime, formatTime, startOfWeek } from '@/lib/format';
 import {
@@ -21,18 +22,24 @@ import {
 
 const STATUS_OPTIONS: AttendanceStatus[] = ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'];
 
-function ErrorNotice({ message }: { message: string | null }) {
-  if (!message) {
-    return null;
+const OFFLINE_QUEUE_KEY = 'teacher-attendance-offline-queue';
+
+type OfflineSheet = {
+  sessionId: string;
+  records: { studentId: string; status: AttendanceStatus; recordedAt: string }[];
+};
+
+function readOfflineQueue(): OfflineSheet[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(OFFLINE_QUEUE_KEY) ?? '[]');
+    return Array.isArray(parsed) ? (parsed as OfflineSheet[]) : [];
+  } catch {
+    return [];
   }
-  return (
-    <div
-      role="alert"
-      className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-    >
-      {message}
-    </div>
-  );
+}
+
+function writeOfflineQueue(queue: OfflineSheet[]): void {
+  window.localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue));
 }
 
 function SuccessNotice({ message }: { message: string | null }) {
@@ -138,7 +145,7 @@ function StudentAttendance() {
 
   return (
     <div className="space-y-6">
-      <ErrorNotice message={error} />
+      <ErrorAlert message={error} />
       <SuccessNotice message={success} />
 
       {exceeded.size > 0 ? (
@@ -402,6 +409,9 @@ function TeacherAttendance() {
   const [loading, setLoading] = useState(true);
   const [sheetLoading, setSheetLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reason, setReason] = useState('');
+  const [pendingSync, setPendingSync] = useState(() => readOfflineQueue().length);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [qr, setQr] = useState<{
@@ -541,21 +551,88 @@ function TeacherAttendance() {
     setSaving(true);
     setError(null);
     setSuccess(null);
+    const records = selected.students.map((student) => ({
+      studentId: student.id,
+      status: statuses[student.id] ?? 'PRESENT',
+    }));
     try {
-      const records = selected.students.map((student) => ({
-        studentId: student.id,
-        status: statuses[student.id] ?? 'PRESENT',
-      }));
       const updated = await apiRequest<SessionSheet>(
         `/api/sessions/${selected.session.id}/attendance`,
-        { method: 'PUT', data: { records } },
+        { method: 'PUT', data: { records, reason: reason.trim() || undefined } },
       );
       setSelected(updated);
+      setReason('');
       setSuccess(t('attendance.savedSheet'));
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : t('attendance.saveError'));
+      // P-08: when the network is unavailable, keep the sheet locally. The
+      // replay endpoint only inserts missing records, so syncing twice is safe.
+      if (saveError instanceof ApiError && saveError.status === 0) {
+        const queue = readOfflineQueue().filter((entry) => entry.sessionId !== selected.session.id);
+        queue.push({
+          sessionId: selected.session.id,
+          records: records.map((record) => ({
+            ...record,
+            recordedAt: new Date().toISOString(),
+          })),
+        });
+        writeOfflineQueue(queue);
+        setPendingSync(queue.length);
+        setSuccess(t('attendance.savedOffline'));
+      } else {
+        setError(saveError instanceof Error ? saveError.message : t('attendance.saveError'));
+      }
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function syncOfflineSheets() {
+    const queue = readOfflineQueue();
+    if (queue.length === 0) {
+      setPendingSync(0);
+      return;
+    }
+    setSyncing(true);
+    setError(null);
+    setSuccess(null);
+    const remaining: OfflineSheet[] = [];
+    let synced = 0;
+    for (const sheet of queue) {
+      try {
+        await apiRequest(`/api/sessions/${sheet.sessionId}/attendance/sync`, {
+          method: 'POST',
+          data: { records: sheet.records },
+        });
+        synced += 1;
+      } catch {
+        remaining.push(sheet);
+      }
+    }
+    writeOfflineQueue(remaining);
+    setPendingSync(remaining.length);
+    if (synced > 0) {
+      setSuccess(t('attendance.syncedOffline', { count: synced }));
+    }
+    if (remaining.length > 0) {
+      setError(t('attendance.syncError'));
+    }
+    setSyncing(false);
+  }
+
+  async function downloadSheet(session: TimetableSession) {
+    setError(null);
+    try {
+      const blob = await apiDownload(`/api/sessions/${session.id}/attendance/pdf`);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `feuille-presence-${session.courseCode}-${session.id.slice(0, 8)}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (downloadError) {
+      setError(downloadError instanceof Error ? downloadError.message : t('common.error'));
     }
   }
 
@@ -565,8 +642,25 @@ function TeacherAttendance() {
 
   return (
     <div className="space-y-4">
-      <ErrorNotice message={error} />
+      <ErrorAlert message={error} />
       <SuccessNotice message={success} />
+
+      {pendingSync > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <WifiOff size={16} />
+          <span>{t('attendance.pendingOffline', { count: pendingSync })}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void syncOfflineSheets()}
+            disabled={syncing}
+          >
+            {syncing ? <Loader2 className="animate-spin" /> : null}
+            {t('attendance.syncNow')}
+          </Button>
+        </div>
+      ) : null}
 
       {qr ? (
         <section className="flex flex-wrap items-center gap-4 rounded-lg border bg-card p-4">
@@ -645,6 +739,14 @@ function TeacherAttendance() {
                       >
                         <QrCode /> {t('attendance.qr')}
                       </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void downloadSheet(session)}
+                      >
+                        <Download /> {t('attendance.printSheet')}
+                      </Button>
                     </div>
                   </div>
                 );
@@ -714,6 +816,21 @@ function TeacherAttendance() {
                     ) : null}
                   </tbody>
                 </table>
+              </div>
+              <div className="space-y-1">
+                <label
+                  className="text-xs font-medium text-muted-foreground"
+                  htmlFor="correction-reason"
+                >
+                  {t('attendance.correctionReason')}
+                </label>
+                <Input
+                  id="correction-reason"
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder={t('attendance.correctionReasonPlaceholder')}
+                />
+                <p className="text-xs text-muted-foreground">{t('attendance.correctionHint')}</p>
               </div>
               <Button
                 type="button"
@@ -814,7 +931,7 @@ function StaffAttendance() {
 
   return (
     <div className="space-y-4">
-      <ErrorNotice message={error} />
+      <ErrorAlert message={error} />
       <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
         <div className="min-w-48 space-y-1">
           <label className="text-xs font-medium text-muted-foreground" htmlFor="stats-group">

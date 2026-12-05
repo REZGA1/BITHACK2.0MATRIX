@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { requireSession } from '../auth/auth.middleware.js';
 import {
+  getCalendarHandler,
   getCoursesHandler,
   getIcalHandler,
   getRoomsHandler,
   getTimetableHandler,
+  getTimeGridHandler,
   patchCourse,
   patchSession,
   postCancelSession,
@@ -21,7 +23,9 @@ import {
 export const timetableRouter = Router();
 
 timetableRouter.get('/timetable', requireSession, getTimetableHandler);
+timetableRouter.get('/timetable/grid', requireSession, getTimeGridHandler);
 timetableRouter.get('/timetable/ical', requireSession, getIcalHandler);
+timetableRouter.get('/calendar/me', requireSession, getCalendarHandler);
 
 timetableRouter.post('/sessions', requireSession, postSession);
 timetableRouter.post('/sessions/:id/publish', requireSession, publishSessionHandler);

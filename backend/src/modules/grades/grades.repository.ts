@@ -14,6 +14,7 @@ export type GradeRow = {
   courseCode: string;
   courseName: string;
   grade: string;
+  coefficient: number;
   credits: number;
   semester: string;
   academicYear: string;
@@ -39,6 +40,7 @@ const gradeSelection = {
   courseCode: progressGrade.courseCode,
   courseName: progressGrade.courseName,
   grade: progressGrade.grade,
+  coefficient: progressGrade.coefficient,
   credits: progressGrade.credits,
   semester: progressGrade.semester,
   academicYear: progressGrade.academicYear,

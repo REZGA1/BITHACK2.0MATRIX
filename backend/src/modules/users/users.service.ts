@@ -112,7 +112,7 @@ export async function listManagedUsers(
   filters: ListUsersQuery,
 ): Promise<UserProfile[]> {
   if (actor.role === 'DOYEN') {
-    return listUserRecords(filters);
+    return (await listUserRecords(filters)).filter((entry) => entry.role !== 'RECTORAT');
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId) {
@@ -293,6 +293,10 @@ export async function updateManagedUser(
 
   if (target.role === 'DOYEN') {
     return updateDoyenSelf(actor, target, input);
+  }
+
+  if (target.role === 'RECTORAT') {
+    throw new HttpError(403, 'FORBIDDEN', 'The Rectorat account cannot be modified');
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {
@@ -603,6 +607,9 @@ export async function deleteManagedUser(actor: Actor, targetId: string): Promise
   }
   if (target.role === 'DOYEN') {
     throw new HttpError(403, 'FORBIDDEN', 'The Doyen account cannot be deleted');
+  }
+  if (target.role === 'RECTORAT') {
+    throw new HttpError(403, 'FORBIDDEN', 'The Rectorat account cannot be deleted');
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {

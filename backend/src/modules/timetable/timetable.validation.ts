@@ -120,6 +120,11 @@ export const listTimetableQuerySchema = z.object({
   semester: z.enum(SEMESTERS).optional(),
 });
 
+export const timeGridQuerySchema = z.object({
+  departmentId: idField.optional(),
+  date: dateTimeField.optional(),
+});
+
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
@@ -128,3 +133,4 @@ export type UpdateSessionInput = z.infer<typeof updateSessionSchema>;
 export type CreateMakeupInput = z.infer<typeof createMakeupSchema>;
 export type RescheduleSessionInput = z.infer<typeof rescheduleSessionSchema>;
 export type ListTimetableQuery = z.infer<typeof listTimetableQuerySchema>;
+export type TimeGridQuery = z.infer<typeof timeGridQuerySchema>;

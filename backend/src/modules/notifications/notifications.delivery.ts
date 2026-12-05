@@ -42,7 +42,7 @@ export function deliverNotifications(rows: DeliveredNotification[]): void {
           return;
         }
         const email = await findNotificationEmail(row.userId);
-        if (!email || email.endsWith('@students.local')) {
+        if (!email) {
           return;
         }
         await sendEmail({

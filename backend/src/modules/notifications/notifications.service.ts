@@ -8,9 +8,12 @@ import {
   unreadNotificationCount,
 } from './notifications.repository.js';
 import {
+  deliverableAccountEmail,
+  findAccountEmail,
   getNotificationPreference,
   setNotificationPreference,
 } from './notifications.preferences.js';
+import type { UpdateNotificationPreferencesInput } from './notifications.validation.js';
 
 export async function getMyNotifications(actor: Actor) {
   const [notifications, unread] = await Promise.all([
@@ -32,15 +35,36 @@ export async function readAllNotifications(actor: Actor): Promise<void> {
 }
 
 export async function getPreferences(actor: Actor) {
-  const preference = await getNotificationPreference(actor.id);
+  const [preference, accountEmail] = await Promise.all([
+    getNotificationPreference(actor.id),
+    findAccountEmail(actor.id),
+  ]);
   return {
     emailEnabled: preference.emailEnabled,
+    // The address the user actually controls, falling back to the account
+    // e-mail for staff/teachers. A student's internal login alias is hidden.
+    email: preference.contactEmail ?? deliverableAccountEmail(accountEmail),
     emailConfigured: isEmailConfigured(),
     inAppEnabled: true,
   };
 }
 
-export async function updatePreferences(actor: Actor, emailEnabled: boolean) {
-  await setNotificationPreference(actor.id, emailEnabled);
+export async function updatePreferences(actor: Actor, input: UpdateNotificationPreferencesInput) {
+  const [current, accountEmail] = await Promise.all([
+    getNotificationPreference(actor.id),
+    findAccountEmail(actor.id),
+  ]);
+  const contactEmail = input.email === undefined ? current.contactEmail : input.email;
+  const deliverable = contactEmail ?? deliverableAccountEmail(accountEmail);
+
+  if (input.emailEnabled && !deliverable) {
+    throw new HttpError(
+      400,
+      'EMAIL_REQUIRED',
+      'Ajoutez une adresse e-mail avant d’activer les notifications par e-mail.',
+    );
+  }
+
+  await setNotificationPreference(actor.id, { emailEnabled: input.emailEnabled, contactEmail });
   return getPreferences(actor);
 }

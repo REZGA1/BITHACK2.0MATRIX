@@ -72,11 +72,13 @@ test('un étudiant consulte ses examens, choisit sa séance de dette et exporte 
   expect(file.suggestedFilename()).toBe('emploi-du-temps.ics');
 });
 
-test('un étudiant consulte et vérifie une décision officielle', async ({ page }) => {
+test('un étudiant consulte et vérifie une décision officielle depuis ses justificatifs', async ({
+  page,
+}) => {
   await signIn(page, '12349', 'Anis');
   await page.waitForURL('**/app/tableau-de-bord');
 
-  await page.getByRole('link', { name: 'Décisions' }).click();
+  await page.getByRole('link', { name: 'Mes justificatifs' }).click();
   await expect(page.getByRole('heading', { name: 'Décisions officielles' })).toBeVisible();
   await expect(page.getByText('R2-2026-EXC-0042')).toBeVisible();
 
@@ -98,7 +100,7 @@ test('un chef de département accède à l’administration et à la création d
   page,
 }) => {
   await signIn(page, 'chef.info@demo.test', 'Amel');
-  await page.waitForURL('**/app/emploi-du-temps');
+  await page.waitForURL('**/app/pilotage');
 
   await page.getByRole('link', { name: 'Administration' }).click();
   await expect(page.getByRole('heading', { name: 'Gestion des comptes' })).toBeVisible();
@@ -106,4 +108,99 @@ test('un chef de département accède à l’administration et à la création d
   await page.getByRole('link', { name: 'Emploi du temps' }).click();
   await page.getByRole('button', { name: 'Nouvelle séance' }).click();
   await expect(page.getByRole('heading', { name: 'Nouvelle séance' })).toBeVisible();
+});
+
+test('un enseignant consulte son enseignement, sa charge et ses absences', async ({ page }) => {
+  await signIn(page, 'teacher.info@demo.test', 'Yacine');
+  await page.waitForURL('**/app/emploi-du-temps');
+
+  await page.getByRole('link', { name: 'Enseignement' }).click();
+  await page.waitForURL('**/app/enseignement');
+  await expect(page.getByRole('heading', { name: 'Mon enseignement' })).toBeVisible();
+  await expect(page.getByText('Charge horaire (RG-15)')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'PDF charge' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'PDF charge' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Mes absences', exact: true }).click();
+  await page.waitForURL('**/app/mes-absences-enseignant');
+  await expect(page.getByRole('heading', { name: 'Mes absences', exact: true })).toBeVisible();
+  await expect(page.getByText('Historique de mes absences')).toBeVisible();
+  await expect(page.getByText('INF301').first()).toBeVisible();
+});
+
+test('un étudiant enregistre une adresse e-mail de notification', async ({ page }) => {
+  await signIn(page, '12345', 'Lina');
+  await page.waitForURL('**/app/tableau-de-bord');
+
+  await page.getByRole('link', { name: 'Notifications' }).click();
+  await page.waitForURL('**/app/notifications');
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+
+  const address = page.getByLabel('Adresse e-mail de réception');
+  await address.fill('lina.e2e@example.test');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Préférences enregistrées.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel('Adresse e-mail de réception')).toHaveValue('lina.e2e@example.test');
+
+  // Leave the seeded demo account without a test address.
+  await page.getByLabel('Adresse e-mail de réception').fill('');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByText('Préférences enregistrées.')).toBeVisible();
+});
+
+test('le shell étudiant est utilisable au clavier', async ({ page }) => {
+  await signIn(page, '12345', 'Lina');
+  await page.waitForURL('**/app/tableau-de-bord');
+
+  const notifications = page.getByRole('link', { name: 'Notifications' });
+  await expect(notifications).toBeVisible();
+  await notifications.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/app/notifications');
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+
+  const address = page.getByLabel('Adresse e-mail de réception');
+  await address.focus();
+  await expect(address).toBeFocused();
+});
+
+test('le rectorat gère le calendrier universitaire', async ({ page }) => {
+  await signIn(page, 'rectorat@demo.test', 'Rectorat');
+  await page.waitForURL('**/app/calendrier');
+  await expect(page.getByRole('heading', { name: 'Calendrier universitaire' })).toBeVisible();
+
+  await page.getByLabel('Libellé').fill('Journée E2E');
+  await page.getByLabel('Type').selectOption('HOLIDAY');
+  await page.getByLabel('Début').fill('2027-01-20');
+  await page.getByLabel('Fin').fill('2027-01-20');
+  await page.getByRole('button', { name: 'Ajouter' }).click();
+  await expect(page.getByText('Entrée ajoutée.')).toBeVisible();
+
+  const row = page.getByRole('row', { name: /Journée E2E/ });
+  await expect(row).toBeVisible();
+  page.on('dialog', (dialog) => void dialog.accept());
+  await row.getByRole('button', { name: 'Supprimer' }).click();
+  await expect(page.getByText('Entrée supprimée.')).toBeVisible();
+});
+
+test('un chef consulte le pilotage et la liste au-delà du seuil', async ({ page }) => {
+  await signIn(page, 'chef.info@demo.test', 'Amel');
+  await page.waitForURL('**/app/pilotage');
+  await expect(page.getByRole('heading', { name: 'Pilotage pédagogique' })).toBeVisible();
+  await expect(page.getByText('Étudiants au-delà du seuil')).toBeVisible();
+  await expect(page.getByText('Lina Bouzid').first()).toBeVisible();
+  await expect(page.getByText('INF302').first()).toBeVisible();
+});
+
+test('le rectorat consulte le tableau de bord global', async ({ page }) => {
+  await signIn(page, 'rectorat@demo.test', 'Rectorat');
+  await page.waitForURL('**/app/calendrier');
+  await page.getByRole('link', { name: 'Pilotage' }).click();
+  await page.waitForURL('**/app/pilotage');
+  await expect(page.getByRole('heading', { name: 'Pilotage pédagogique' })).toBeVisible();
+  await expect(page.getByText('Départements', { exact: true })).toBeVisible();
+  await expect(page.getByText('Informatique').first()).toBeVisible();
+  await expect(page.getByText('Mathématiques').first()).toBeVisible();
 });

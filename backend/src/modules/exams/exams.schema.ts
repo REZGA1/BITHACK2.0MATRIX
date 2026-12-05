@@ -1,5 +1,6 @@
 import { boolean, index, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import type { Semester, SessionStatus } from '../auth/auth.constants.js';
+import { user } from '../auth/auth.schema.js';
 import { academicGroup } from '../departments/departments.schema.js';
 import { course, room } from '../timetable/timetable.schema.js';
 
@@ -62,3 +63,28 @@ export const examRoom = pgTable(
 
 export type Exam = typeof exam.$inferSelect;
 export type ExamRoom = typeof examRoom.$inferSelect;
+
+// Bonus E-12: invigilators are designated per exam and room. This is read-only
+// for the Teacher; only N1 schedules/distributes them.
+export const examInvigilator = pgTable(
+  'exam_invigilator',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    examId: text('exam_id')
+      .notNull()
+      .references(() => exam.id, { onDelete: 'cascade' }),
+    teacherId: text('teacher_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    roomId: text('room_id').references(() => room.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('exam_invigilator_unique_idx').on(table.examId, table.teacherId, table.roomId),
+    index('exam_invigilator_teacher_idx').on(table.teacherId),
+  ],
+);
+
+export type ExamInvigilator = typeof examInvigilator.$inferSelect;

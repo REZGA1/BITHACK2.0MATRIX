@@ -23,6 +23,7 @@ export const progressGrade = pgTable(
     courseCode: text('course_code').notNull(),
     courseName: text('course_name').notNull(),
     grade: numeric('grade', { precision: 4, scale: 2 }).notNull(),
+    coefficient: integer('coefficient').notNull().default(1),
     credits: integer('credits').notNull(),
     semester: text('semester').notNull(),
     academicYear: text('academic_year').notNull(),

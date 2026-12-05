@@ -455,6 +455,73 @@ export async function getAbsenceRateForCourse(
   return row ? { ...row, rate: toRate(row.countedAbsences, row.countedTotal) } : undefined;
 }
 
+export type StudentCourseCounter = ModuleAbsenceRate & {
+  studentId: string;
+  studentName: string;
+  groupId: string;
+  groupName: string;
+  departmentId: string;
+  departmentName: string;
+};
+
+// N1/N2/N3 dashboard: same counter as the Student view, for a whole department
+// or for the whole university. Only published, non-cancelled sessions count.
+export async function getAbsenceCounters(input: {
+  departmentId?: string;
+  courseId?: string;
+  groupId?: string;
+}): Promise<StudentCourseCounter[]> {
+  const conditions: SQL[] = [studentVisibleSession() as SQL];
+  if (input.departmentId) {
+    conditions.push(eq(course.departmentId, input.departmentId));
+  }
+  if (input.courseId) {
+    conditions.push(eq(course.id, input.courseId));
+  }
+  if (input.groupId) {
+    conditions.push(eq(classSession.groupId, input.groupId));
+  }
+
+  const rows = await db
+    .select({
+      studentId: attendanceRecord.studentId,
+      studentName: user.name,
+      groupId: classSession.groupId,
+      groupName: academicGroup.name,
+      departmentId: course.departmentId,
+      departmentName: department.name,
+      ...rateSelection(),
+    })
+    .from(attendanceRecord)
+    .innerJoin(classSession, eq(attendanceRecord.sessionId, classSession.id))
+    .innerJoin(course, eq(classSession.courseId, course.id))
+    .innerJoin(academicGroup, eq(classSession.groupId, academicGroup.id))
+    .innerJoin(department, eq(course.departmentId, department.id))
+    .innerJoin(user, eq(attendanceRecord.studentId, user.id))
+    .leftJoin(absenceJustification, eq(absenceJustification.attendanceId, attendanceRecord.id))
+    .where(and(...conditions))
+    .groupBy(
+      attendanceRecord.studentId,
+      user.name,
+      classSession.groupId,
+      academicGroup.name,
+      course.departmentId,
+      department.name,
+      course.id,
+      course.code,
+      course.name,
+      course.absenceThreshold,
+      course.countAbsences,
+      course.countLectures,
+    )
+    .orderBy(asc(department.name), asc(academicGroup.name), asc(user.name), asc(course.name));
+
+  return rows.map((row) => ({
+    ...row,
+    rate: toRate(row.countedAbsences, row.countedTotal),
+  }));
+}
+
 export async function getStudentSummary(studentId: string): Promise<StudentSummaryRow[]> {
   const rows = await db
     .select({

@@ -10,7 +10,7 @@ import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
-import { displayName, isAdminRole, type AppUser } from '@/lib/types';
+import { displayName, type AppUser } from '@/lib/types';
 import { useNotificationSocket } from '@/lib/use-notification-socket';
 
 type NavItem = {
@@ -30,7 +30,6 @@ function navigationFor(user: AppUser): NavItem[] {
       { to: 'dettes', labelKey: 'nav.debts' },
       { to: 'supports', labelKey: 'nav.materials' },
       { to: 'notes', labelKey: 'nav.grades' },
-      { to: 'decisions', labelKey: 'nav.decisions' },
       { to: 'notifications', labelKey: 'nav.notifications' },
       { to: 'profil', labelKey: 'nav.profile' },
     ];
@@ -38,22 +37,49 @@ function navigationFor(user: AppUser): NavItem[] {
 
   if (user.role === 'TEACHER') {
     return [
+      { to: 'enseignement', labelKey: 'nav.teaching' },
       { to: 'emploi-du-temps', labelKey: 'nav.myTimetable' },
+      { to: 'surveillances', labelKey: 'nav.teacherExams' },
       { to: 'presences', labelKey: 'nav.attendance' },
+      { to: 'mes-absences-enseignant', labelKey: 'nav.teacherAbsences' },
       { to: 'supports', labelKey: 'nav.myMaterials' },
       { to: 'notifications', labelKey: 'nav.notifications' },
       { to: 'profil', labelKey: 'nav.profile' },
     ];
   }
 
-  if (isAdminRole(user.role)) {
+  if (user.role === 'CHEF_DE_DEPARTEMENT') {
     return [
+      { to: 'pilotage', labelKey: 'nav.dashboardAdmin' },
       { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
       { to: 'presences', labelKey: 'nav.attendanceAdmin' },
       { to: 'justificatifs', labelKey: 'nav.justifications' },
       { to: 'supports', labelKey: 'nav.materialsAdmin' },
       { to: 'notes', labelKey: 'nav.grades' },
       { to: 'administration', labelKey: 'nav.admin' },
+      { to: 'notifications', labelKey: 'nav.notifications' },
+      { to: 'profil', labelKey: 'nav.profile' },
+    ];
+  }
+
+  if (user.role === 'DOYEN') {
+    return [
+      { to: 'pilotage', labelKey: 'nav.dashboardAdmin' },
+      { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+      { to: 'presences', labelKey: 'nav.attendanceAdmin' },
+      { to: 'supports', labelKey: 'nav.materialsAdmin' },
+      { to: 'notes', labelKey: 'nav.grades' },
+      { to: 'administration', labelKey: 'nav.admin' },
+      { to: 'notifications', labelKey: 'nav.notifications' },
+      { to: 'profil', labelKey: 'nav.profile' },
+    ];
+  }
+
+  if (user.role === 'RECTORAT') {
+    return [
+      { to: 'pilotage', labelKey: 'nav.dashboardAdmin' },
+      { to: 'calendrier', labelKey: 'nav.calendar' },
+      { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
       { to: 'notifications', labelKey: 'nav.notifications' },
       { to: 'profil', labelKey: 'nav.profile' },
     ];
@@ -119,13 +145,19 @@ export default function AppLayout() {
   async function handleSignOut() {
     setIsSigningOut(true);
     try {
-      await authClient.signOut();
-    } finally {
-      // A full reload discards any cached session state; navigating inside the
-      // SPA could race with the session hook and bounce the user back into the
-      // authenticated layout.
-      window.location.assign('/connexion');
+      const { error: signOutError } = await authClient.signOut();
+      if (signOutError && signOutError.status !== 401) {
+        setError(signOutError.message ?? t('common.error'));
+        setIsSigningOut(false);
+        return;
+      }
+    } catch {
+      // Proceed to /connexion if sign-out fails at the network layer.
     }
+    // A full reload discards any cached session state; navigating inside the
+    // SPA could race with the session hook and bounce the user back into the
+    // authenticated layout.
+    window.location.assign('/connexion');
   }
 
   if (loading && !me) {

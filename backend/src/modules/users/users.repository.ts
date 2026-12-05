@@ -16,6 +16,8 @@ export type UserProfile = {
   image: string | null;
   role: Role;
   status: UserStatus;
+  teacherStatus: 'PERMANENT' | 'VACATAIRE';
+  grade: string | null;
   departmentId: string | null;
   departmentName: string | null;
   faculty: string | null;
@@ -80,6 +82,8 @@ const profileSelection = {
   image: user.image,
   role: user.role,
   status: user.status,
+  teacherStatus: user.teacherStatus,
+  grade: user.grade,
   departmentId: user.departmentId,
   departmentName: department.name,
   faculty: department.faculty,

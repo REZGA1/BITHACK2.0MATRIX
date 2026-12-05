@@ -80,8 +80,9 @@ function StudentGrades() {
           <thead className="bg-muted/40 text-start text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               <th className="px-4 py-3">{t('grades.course')}</th>
-              <th className="px-4 py-3">{t('grades.grade20')}</th>
-              <th className="px-4 py-3">{t('grades.credits')}</th>
+              <th className="px-4 py-3 text-center">{t('grades.grade20')}</th>
+              <th className="px-4 py-3 text-center">{t('grades.coefficient')}</th>
+              <th className="px-4 py-3 text-center">{t('grades.credits')}</th>
               <th className="px-4 py-3">{t('grades.semester')}</th>
               <th className="px-4 py-3">{t('grades.year')}</th>
               <th className="px-4 py-3">{t('grades.importedOn')}</th>
@@ -95,8 +96,11 @@ function StudentGrades() {
                     {grade.courseCode} — {grade.courseName}
                   </p>
                 </td>
-                <td className="px-4 py-3 font-semibold">{grade.grade.toFixed(2)}</td>
-                <td className="px-4 py-3">{grade.credits}</td>
+                <td className="px-4 py-3 text-center font-semibold tabular-nums">
+                  {grade.grade.toFixed(2)}
+                </td>
+                <td className="px-4 py-3 text-center tabular-nums">{grade.coefficient}</td>
+                <td className="px-4 py-3 text-center tabular-nums">{grade.credits}</td>
                 <td className="px-4 py-3">{grade.semester}</td>
                 <td className="px-4 py-3">{grade.academicYear}</td>
                 <td className="px-4 py-3 text-muted-foreground">
@@ -106,7 +110,7 @@ function StudentGrades() {
             ))}
             {grades.length === 0 ? (
               <tr>
-                <td className="px-4 py-8 text-center text-muted-foreground" colSpan={6}>
+                <td className="px-4 py-8 text-center text-muted-foreground" colSpan={7}>
                   {t('grades.noGrades')}
                 </td>
               </tr>
@@ -223,8 +227,9 @@ function StaffGrades() {
                 <th className="px-4 py-3">{t('grades.student')}</th>
                 <th className="px-4 py-3">{t('grades.group')}</th>
                 <th className="px-4 py-3">{t('grades.course')}</th>
-                <th className="px-4 py-3">{t('grades.grade20')}</th>
-                <th className="px-4 py-3">{t('grades.credits')}</th>
+                <th className="px-4 py-3 text-center">{t('grades.grade20')}</th>
+                <th className="px-4 py-3 text-center">{t('grades.coefficient')}</th>
+                <th className="px-4 py-3 text-center">{t('grades.credits')}</th>
                 <th className="px-4 py-3">{t('grades.semester')}</th>
                 <th className="px-4 py-3">{t('grades.year')}</th>
               </tr>
@@ -237,15 +242,18 @@ function StaffGrades() {
                   <td className="px-4 py-3">
                     {grade.courseCode} — {grade.courseName}
                   </td>
-                  <td className="px-4 py-3 font-semibold">{grade.grade.toFixed(2)}</td>
-                  <td className="px-4 py-3">{grade.credits}</td>
+                  <td className="px-4 py-3 text-center font-semibold tabular-nums">
+                    {grade.grade.toFixed(2)}
+                  </td>
+                  <td className="px-4 py-3 text-center tabular-nums">{grade.coefficient}</td>
+                  <td className="px-4 py-3 text-center tabular-nums">{grade.credits}</td>
                   <td className="px-4 py-3">{grade.semester}</td>
                   <td className="px-4 py-3">{grade.academicYear}</td>
                 </tr>
               ))}
               {grades.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-8 text-center text-muted-foreground" colSpan={7}>
+                  <td className="px-4 py-8 text-center text-muted-foreground" colSpan={8}>
                     {t('grades.noResults')}
                   </td>
                 </tr>

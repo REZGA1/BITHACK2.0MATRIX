@@ -364,7 +364,7 @@ export default function StudentDashboardPage() {
           {(data?.decisions ?? []).length > 0 ? (
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
               <p className="font-medium">{t('dashboard.decision')}</p>
-              <Link to="/app/decisions" className="text-xs underline underline-offset-4">
+              <Link to="/app/justificatifs" className="text-xs underline underline-offset-4">
                 {t('dashboard.viewDecision')}
               </Link>
             </div>
