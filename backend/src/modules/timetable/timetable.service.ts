@@ -33,6 +33,7 @@ import {
   type TimeSlot,
 } from './timetable.grid.js';
 import {
+  countActiveStudentsByGroup,
   createCourseRecord,
   createRoomRecord,
   createSessionRecord,
@@ -54,6 +55,7 @@ import {
   type TimetableSession,
 } from './timetable.repository.js';
 import type {
+  ConflictReportQuery,
   CreateCourseInput,
   CreateMakeupInput,
   CreateRoomInput,
@@ -1521,6 +1523,213 @@ export async function getRoomOccupancy(actor: Actor, roomId: string, query: Room
     freeSlots: totalSlots - occupiedSlots,
     occupancyRate: totalSlots === 0 ? 0 : Math.round((occupiedSlots / totalSlots) * 100),
     days,
+  };
+}
+
+export type SessionProposal = {
+  startsAt: string;
+  endsAt: string;
+  roomId: string;
+  roomName: string;
+  reason: 'SAME_TRIO' | 'FREE_SLOT';
+};
+
+function overlaps(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+function slotInstant(dayFrom: Date, time: string): Date {
+  const [hours, minutes] = time.split(':').map(Number);
+  return new Date(dayFrom.getTime() + ((hours ?? 0) * 60 + (minutes ?? 0)) * 60_000);
+}
+
+// E-04: after a conflict, propose free slots for the same teacher/group and a
+// compatible attributed room (RG-04, RG-05, RG-06, RG-07). The Chef applies a
+// proposal with the normal update form; nothing is saved here.
+export async function buildSessionProposals(
+  actor: Actor,
+  input: CreateSessionInput,
+): Promise<{ proposals: SessionProposal[] }> {
+  assertCanManage(actor);
+  const course = await findCourseById(input.courseId);
+  if (!course) {
+    throw new HttpError(404, 'COURSE_NOT_FOUND', 'The selected module does not exist');
+  }
+  if (
+    actor.role === 'CHEF_DE_DEPARTEMENT' &&
+    course.departmentId !== requireActorDepartment(actor)
+  ) {
+    throw new HttpError(403, 'FORBIDDEN', 'This module is not in your department');
+  }
+
+  const departmentId = course.departmentId;
+  const base = parseDate(input.startsAt, 'startsAt');
+  const { from: firstDay } = dayBounds(base);
+  const rangeEnd = new Date(firstDay.getTime() + 10 * 86_400_000);
+
+  const [sessions, rooms, rosterCounts, calendarEntries, settings] = await Promise.all([
+    listSessions({ from: firstDay, to: rangeEnd }),
+    listRooms(departmentId),
+    countActiveStudentsByGroup(departmentId),
+    listCalendarEntries({ departmentId, from: firstDay, to: rangeEnd }),
+    getDepartmentSettings(departmentId),
+  ]);
+
+  const sessionType = input.sessionType ?? 'LECTURE';
+  const expectedTypes =
+    sessionType === 'LECTURE' ? ['AMPHI'] : sessionType === 'TUTORIAL' ? ['TD'] : ['TP', 'LABO'];
+  const roster = rosterCounts.get(input.groupId) ?? 0;
+  const eligibleRooms = rooms
+    .filter((room) => room.status === 'AVAILABLE' && expectedTypes.includes(room.type))
+    .filter((room) => room.capacity === null || roster <= room.capacity)
+    .sort((a, b) => {
+      if (a.id === input.roomId) return -1;
+      if (b.id === input.roomId) return 1;
+      return (a.capacity ?? 0) - (b.capacity ?? 0);
+    });
+
+  if (eligibleRooms.length === 0) {
+    return { proposals: [] };
+  }
+
+  const proposals: SessionProposal[] = [];
+  const scheduled = sessions.filter((session) => session.status === 'SCHEDULED');
+
+  for (let offset = 0; offset < 9 && proposals.length < 6; offset += 1) {
+    const dayDate = new Date(firstDay.getTime() + offset * 86_400_000);
+    if (!isTeachingDay(dayDate)) {
+      continue;
+    }
+    const { from: dayFrom, to: dayTo } = dayBounds(dayDate);
+    const dayEntries = calendarEntries.filter((entry) =>
+      overlaps(entry.startsAt, entry.endsAt, dayFrom, dayTo),
+    );
+    if (dayEntries.some((entry) => entry.type === 'HOLIDAY' || entry.type === 'VACATION')) {
+      continue;
+    }
+    const isRamadan = dayEntries.some((entry) => entry.type === 'RAMADAN');
+    const configured = settings?.ramadanSlots ?? [];
+    const slots = isRamadan && configured.length > 0 ? configured : NORMAL_SLOTS;
+
+    for (const slot of slots) {
+      if (proposals.length >= 6) {
+        break;
+      }
+      const startsAt = slotInstant(dayFrom, slot.start);
+      const endsAt = slotInstant(dayFrom, slot.end);
+      const daySessions = scheduled.filter((session) =>
+        overlaps(session.startsAt, session.endsAt, startsAt, endsAt),
+      );
+      const teacherBusy = daySessions.some(
+        (session) =>
+          session.teacherId === input.teacherId || session.replacementTeacherId === input.teacherId,
+      );
+      if (teacherBusy) {
+        continue;
+      }
+      const groupBusy = daySessions.some((session) => session.groupId === input.groupId);
+      if (groupBusy) {
+        continue;
+      }
+      const room = eligibleRooms.find(
+        (candidate) => !daySessions.some((session) => session.roomId === candidate.id),
+      );
+      if (!room) {
+        continue;
+      }
+      if (
+        proposals.some(
+          (proposal) => proposal.startsAt === startsAt.toISOString() && proposal.roomId === room.id,
+        )
+      ) {
+        continue;
+      }
+      proposals.push({
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        roomId: room.id,
+        roomName: room.name,
+        reason: room.id === input.roomId ? 'SAME_TRIO' : 'FREE_SLOT',
+      });
+    }
+  }
+
+  return { proposals };
+}
+
+export type ConflictReportItem = {
+  code: 'TEACHER_OVERLAP' | 'ROOM_OVERLAP' | 'GROUP_OVERLAP';
+  message: string;
+  sessionIds: string[];
+};
+
+// E-05: read-only report of the blocking conflicts remaining in the timetable.
+// Room type and capacity are refused at creation (RG-07) and cannot "remain"
+// in the table; this report covers the three overlap rules RG-04/05/06.
+export async function getConflictReport(actor: Actor, query: ConflictReportQuery) {
+  let departmentId: string | undefined;
+  if (actor.role === 'CHEF_DE_DEPARTEMENT') {
+    departmentId = requireActorDepartment(actor);
+  } else if (actor.role === 'DOYEN' || actor.role === 'RECTORAT') {
+    departmentId = query.departmentId;
+  } else {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot read the conflict report');
+  }
+
+  const sessions = await listSessions({ departmentId });
+  const active = sessions.filter((session) => session.status === 'SCHEDULED');
+
+  const found = new Map<string, ConflictReportItem>();
+  const add = (item: ConflictReportItem) => {
+    const key = `${item.code}|${[...item.sessionIds].sort().join('|')}`;
+    if (!found.has(key)) {
+      found.set(key, item);
+    }
+  };
+
+  for (let first = 0; first < active.length; first += 1) {
+    for (let second = first + 1; second < active.length; second += 1) {
+      const a = active[first]!;
+      const b = active[second]!;
+      if (a.startsAt >= b.endsAt || b.startsAt >= a.endsAt) {
+        continue;
+      }
+      if (a.weekParity !== 'ALL' && b.weekParity !== 'ALL' && a.weekParity !== b.weekParity) {
+        continue;
+      }
+      const aTeachers = new Set([a.teacherId, a.replacementTeacherId].filter(Boolean));
+      const bTeachers = new Set([b.teacherId, b.replacementTeacherId].filter(Boolean));
+      const sharedTeacher = [...aTeachers].some((teacherId) => bTeachers.has(teacherId as string));
+      if (sharedTeacher) {
+        add({
+          code: 'TEACHER_OVERLAP',
+          message: `${a.teacherName} est sur ${a.courseCode} et ${b.courseCode} au même créneau.`,
+          sessionIds: [a.id, b.id],
+        });
+      }
+      if (a.roomId === b.roomId) {
+        add({
+          code: 'ROOM_OVERLAP',
+          message: `${a.roomName} accueille ${a.courseCode} et ${b.courseCode} au même créneau.`,
+          sessionIds: [a.id, b.id],
+        });
+      }
+      if (a.groupId === b.groupId) {
+        add({
+          code: 'GROUP_OVERLAP',
+          message: `${a.groupName} a ${a.courseCode} et ${b.courseCode} au même créneau.`,
+          sessionIds: [a.id, b.id],
+        });
+      }
+    }
+  }
+
+  const conflicts = [...found.values()];
+  return {
+    departmentId: departmentId ?? null,
+    sessions: active.length,
+    conflicts,
+    blockingCount: conflicts.length,
   };
 }
 

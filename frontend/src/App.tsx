@@ -15,6 +15,7 @@ const AttendancePage = lazy(() => import('@/pages/AttendancePage'));
 const CalendarPage = lazy(() => import('@/pages/CalendarPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const DebtsPage = lazy(() => import('@/pages/DebtsPage'));
+const EditionsPage = lazy(() => import('@/pages/EditionsPage'));
 const ExamsPage = lazy(() => import('@/pages/ExamsPage'));
 const ExamAdminPage = lazy(() => import('@/pages/ExamAdminPage'));
 const GradesPage = lazy(() => import('@/pages/GradesPage'));
@@ -28,6 +29,7 @@ const StudentScanPage = lazy(() => import('@/pages/StudentScanPage'));
 const TeachingPage = lazy(() => import('@/pages/TeachingPage'));
 const TeacherAbsencesPage = lazy(() => import('@/pages/TeacherAbsencesPage'));
 const TeacherExamsPage = lazy(() => import('@/pages/TeacherExamsPage'));
+const TeachingAdminPage = lazy(() => import('@/pages/TeachingAdminPage'));
 const TimetablePage = lazy(() => import('@/pages/TimetablePage'));
 
 function PageLoader() {
@@ -65,6 +67,8 @@ export default function App() {
             <Route path="pilotage" element={<DashboardPage />} />
             <Route path="calendrier" element={<CalendarPage />} />
             <Route path="enseignement" element={<TeachingPage />} />
+            <Route path="voeux" element={<TeachingAdminPage />} />
+            <Route path="editions" element={<EditionsPage />} />
             <Route path="mes-absences-enseignant" element={<TeacherAbsencesPage />} />
             <Route path="surveillances" element={<TeacherExamsPage />} />
             <Route path="emploi-du-temps" element={<TimetablePage />} />

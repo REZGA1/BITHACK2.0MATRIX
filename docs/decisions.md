@@ -392,6 +392,34 @@ i18n. Aucune dépendance n’a été ajoutée et aucun route, appel API, droit o
   pour le RTL. Les tests Playwright ont été adaptés pour ouvrir les menus avant de cliquer sur un
   sous-lien, sans modifier les parcours fonctionnels.
 
+## Vœux, éditions et pilotage N1 (2026-12-05)
+
+Le MVP N1 complète les écrans qui manquaient sans changer le modèle de données ni ajouter de
+dépendance.
+
+- **Vœux et charges** (`/app/voeux`, `TeachingAdminPage`). Le Chef suit les soumissions, relance les
+  retardataires, lit les fiches, crée une campagne avec ses besoins, lance une proposition
+  automatique, valide en lot et affecte directement un vacataire. La proposition ne privilégie que
+  les vœux existants, par rang puis par charge la plus faible ; elle crée des affectations
+  `PROPOSED` et n’est jamais validée automatiquement. Aucun besoin non couvert n’est inventé.
+- **Paramètres du département** : les pondérations TD/TP, la charge de référence par grade, le délai
+  de détection et le délai de relance sont éditables. Une valeur absente reste `null` et s’affiche
+  « non configuré », conformément à RG-15/RG-18.
+- **Rapport de conflits** (E-05) : il porte sur les chevauchements enseignant/salle/groupe
+  (RG-04/05/06), les seuls qu’une contrainte PostgreSQL ne peut pas empêcher après coup. Les
+  incompatibilités de type/capacité de salle (RG-07) sont refusées à l’enregistrement et ne peuvent
+  donc pas subsister.
+- **Propositions de résolution** (E-04) : calculées à la demande après un `409 TIMETABLE_CONFLICT`,
+  elles proposent des créneaux libres avec une salle attribuée compatible ; le Chef applique la
+  proposition puis enregistre. Rien n’est déplacé implicitement.
+- **Éditions** (`/app/editions`), D-01 à D-05 : les PDF D-03/D-05 sont générés par les mêmes
+  fonctions que côté enseignant et filtrés par département ; D-04 réutilise exactement le calcul de
+  `GET /api/rooms/:id/occupancy`, donc le taux du tableau de bord TB-04 et celui de l’édition sont
+  identiques.
+- **Tableau de bord** : `GET /api/dashboard` ajoute TB-02 (absences enseignants, séances à
+  remplacer/rattraper), TB-03 (soumissions, couverture, sous/surcharges) et TB-04 (occupation des
+  salles). Le Chef reste limité à son département ; N2/N3 voient l’université.
+
 ## Déploiement
 
 - Un seul projet Vercel en mode **Services** : `frontend` (Vite, public sur `/`) et `backend`

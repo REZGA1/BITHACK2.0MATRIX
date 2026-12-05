@@ -6,12 +6,14 @@ import { getCurrentUser } from '../auth/auth.middleware.js';
 import {
   assignReplacementTeacher,
   assignRoomToDepartment,
+  buildSessionProposals,
   cancelSessionForTeacherAbsence,
   createCourse,
   createMakeupSession,
   createRoom,
   createSession,
   deleteSession,
+  getConflictReport,
   getCourses,
   getRoomOccupancy,
   getRooms,
@@ -28,6 +30,7 @@ import {
 import {
   assignReplacementSchema,
   cancelSessionSchema,
+  conflictReportQuerySchema,
   createCourseSchema,
   createMakeupSchema,
   createRoomSchema,
@@ -96,6 +99,20 @@ export async function getTimetableFiltersHandler(
     const actor = toActor(getCurrentUser(req));
     const filters = await getTimetableFilters(actor);
     res.status(200).json({ success: true, data: filters });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postSessionProposalsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(createSessionSchema, req.body);
+    res.status(200).json({ success: true, data: await buildSessionProposals(actor, input) });
   } catch (error) {
     next(error);
   }
@@ -236,6 +253,20 @@ export async function getIcalHandler(
     res.setHeader('Content-Disposition', 'attachment; filename="emploi-du-temps.ics"');
     res.setHeader('Cache-Control', 'private, no-store');
     res.status(200).send(ics);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getConflictReportHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(conflictReportQuerySchema, req.query);
+    res.status(200).json({ success: true, data: await getConflictReport(actor, query) });
   } catch (error) {
     next(error);
   }

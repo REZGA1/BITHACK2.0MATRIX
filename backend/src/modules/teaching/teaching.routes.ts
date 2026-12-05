@@ -2,16 +2,20 @@ import { Router } from 'express';
 import { requireSession } from '../auth/auth.middleware.js';
 import {
   closeCampaignHandler,
+  getCampaignAdminHandler,
   getCampaignHandler,
   getEligibleTeachersHandler,
   getMyAssignmentsHandler,
   getMyTeachingOverviewHandler,
+  getSettingsHandler,
   listCampaignsHandler,
   patchAssignmentHandler,
   patchSettingsHandler,
   postAssignmentHandler,
   postCampaignHandler,
+  postProposalHandler,
   postRemindersHandler,
+  postValidateCampaignHandler,
   putPreferenceHandler,
 } from './teaching.controller.js';
 
@@ -24,11 +28,19 @@ teachingRouter.get('/teaching/eligible-teachers', requireSession, getEligibleTea
 teachingRouter.get('/teaching/campaigns/:id', requireSession, getCampaignHandler);
 teachingRouter.put('/teaching/campaigns/:id/preference', requireSession, putPreferenceHandler);
 
-// Shared N1 backend support (no N1 UI in this phase), protected by role.
+// N1 — vœux and charges workflow (V-01 → V-06).
 teachingRouter.get('/teaching/campaigns', requireSession, listCampaignsHandler);
 teachingRouter.post('/teaching/campaigns', requireSession, postCampaignHandler);
+teachingRouter.get('/teaching/campaigns/:id/admin', requireSession, getCampaignAdminHandler);
 teachingRouter.post('/teaching/campaigns/:id/close', requireSession, closeCampaignHandler);
+teachingRouter.post('/teaching/campaigns/:id/proposal', requireSession, postProposalHandler);
+teachingRouter.post(
+  '/teaching/campaigns/:id/validate',
+  requireSession,
+  postValidateCampaignHandler,
+);
 teachingRouter.post('/teaching/reminders', requireSession, postRemindersHandler);
 teachingRouter.post('/teaching/assignments', requireSession, postAssignmentHandler);
 teachingRouter.patch('/teaching/assignments/:id', requireSession, patchAssignmentHandler);
+teachingRouter.get('/teaching/settings', requireSession, getSettingsHandler);
 teachingRouter.patch('/teaching/settings', requireSession, patchSettingsHandler);

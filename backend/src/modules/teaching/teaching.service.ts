@@ -17,8 +17,12 @@ import {
   findCourseForCampaign,
   findPreference,
   getDepartmentSettings,
+  listAllActiveTeachers,
+  listAllCampaigns,
+  listAssignmentsForCampaign,
   listAssignmentsForTeacher,
   listCampaignsForDepartment,
+  listDepartmentTeachers,
   listCampaignsForTeacher,
   listCampaignsAwaitingOpeningNotification,
   listDepartmentSettings,
@@ -27,6 +31,7 @@ import {
   listOpenCampaignsDueForReminder,
   listPermanentTeachers,
   listPreferenceChoices,
+  listPreferencesForCampaign,
   listReplacementSessionsForTeacher,
   listSubmittedTeacherIds,
   markOpeningNotified,
@@ -114,20 +119,17 @@ export type Workload = Awaited<ReturnType<typeof getTeacherWorkload>>;
 
 // RG-15: (CM + TD × tdWeight + TP × tpWeight) × 1.5 h, using N1 settings.
 // When a weight is not configured, the total is reported as not computable
-// rather than silently inventing a value.
-export async function getTeacherWorkload(actor: Actor) {
-  if (actor.role !== 'TEACHER') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can read their own workload');
-  }
-
-  const profile = await findUserById(actor.id);
+// rather than silently inventing a value. Shared by the Teacher screen and by
+// the N1 charges workflow (V-04 / TB-03).
+async function computeWorkloadForTeacher(teacherId: string) {
+  const profile = await findUserById(teacherId);
   if (!profile) {
     throw new HttpError(404, 'USER_NOT_FOUND', 'Teacher profile not found');
   }
 
   const [assignmentRows, replacementSessions] = await Promise.all([
-    listAssignmentsForTeacher(actor.id),
-    listReplacementSessionsForTeacher(actor.id),
+    listAssignmentsForTeacher(teacherId),
+    listReplacementSessionsForTeacher(teacherId),
   ]);
   const assignments = assignmentRows.filter((assignment) => assignment.status === 'VALIDATED');
 
@@ -211,7 +213,7 @@ export async function getTeacherWorkload(actor: Actor) {
   }
 
   return {
-    teacherId: actor.id,
+    teacherId,
     teacherStatus: profile.teacherStatus,
     grade: profile.grade,
     counts,
@@ -223,6 +225,18 @@ export async function getTeacherWorkload(actor: Actor) {
     configured,
     formula: '(CM + TD × pondération TD + TP × pondération TP) × 1,5 h',
   };
+}
+
+export async function getTeacherWorkload(actor: Actor) {
+  if (actor.role !== 'TEACHER') {
+    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can read their own workload');
+  }
+  return computeWorkloadForTeacher(actor.id);
+}
+
+// D-03/D-05: N1/N2/N3 editions compute the same RG-15 volume as the teacher.
+export async function getWorkloadForTeacher(teacherId: string) {
+  return computeWorkloadForTeacher(teacherId);
 }
 
 function campaignState(
@@ -703,6 +717,353 @@ export async function updateDepartmentSettings(actor: Actor, input: UpdateSettin
     details: { departmentId, before, after },
   });
   return after;
+}
+
+// ---------------------------------------------------------------------------
+// N1 charges workflow (V-01 → V-06, TB-03).
+// ---------------------------------------------------------------------------
+
+const DEFAULT_SETTINGS = {
+  tdWeight: null as number | null,
+  tpWeight: null as number | null,
+  referenceWorkloadByGrade: {} as Record<string, number>,
+  teacherAbsenceGraceMinutes: 15,
+  preferenceReminderDays: 2,
+  ramadanSlots: [] as { start: string; end: string }[],
+};
+
+export async function getDepartmentSettingsForActor(actor: Actor) {
+  const departmentId = requireOwnDepartment(actor);
+  const row = await getDepartmentSettings(departmentId);
+  return {
+    departmentId,
+    tdWeight: row?.tdWeight ?? DEFAULT_SETTINGS.tdWeight,
+    tpWeight: row?.tpWeight ?? DEFAULT_SETTINGS.tpWeight,
+    referenceWorkloadByGrade:
+      row?.referenceWorkloadByGrade ?? DEFAULT_SETTINGS.referenceWorkloadByGrade,
+    teacherAbsenceGraceMinutes:
+      row?.teacherAbsenceGraceMinutes ?? DEFAULT_SETTINGS.teacherAbsenceGraceMinutes,
+    preferenceReminderDays: row?.preferenceReminderDays ?? DEFAULT_SETTINGS.preferenceReminderDays,
+    ramadanSlots: row?.ramadanSlots ?? DEFAULT_SETTINGS.ramadanSlots,
+    updatedAt: row?.updatedAt ?? null,
+  };
+}
+
+function assignmentCoversNeed(
+  assignment: Pick<AssignmentRow, 'courseId' | 'groupId' | 'sessionType'>,
+  need: { courseId: string; groupId: string | null; sessionType: string },
+): boolean {
+  if (assignment.courseId !== need.courseId || assignment.sessionType !== need.sessionType) {
+    return false;
+  }
+  return need.groupId === null || assignment.groupId === need.groupId;
+}
+
+export async function getCampaignAdmin(actor: Actor, campaignId: string) {
+  const departmentId = requireOwnDepartment(actor);
+  const campaign = await findCampaignById(campaignId);
+  if (!campaign) {
+    throw new HttpError(404, 'CAMPAIGN_NOT_FOUND', 'Preference campaign not found');
+  }
+  if (campaign.departmentId !== departmentId) {
+    throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+  }
+
+  const [needs, assignments, preferences, permanentTeachers, submittedIds, settings] =
+    await Promise.all([
+      listNeeds(campaignId),
+      listAssignmentsForCampaign(campaignId),
+      listPreferencesForCampaign(campaignId),
+      listPermanentTeachers(departmentId),
+      listSubmittedTeacherIds(campaignId),
+      getDepartmentSettingsForActor(actor),
+    ]);
+
+  const preferenceDetails = await Promise.all(
+    preferences.map(async (preference) => ({
+      ...preference,
+      choices: await listPreferenceChoices(preference.id),
+    })),
+  );
+
+  const teacherIds = [
+    ...new Set([
+      ...permanentTeachers.map((teacher) => teacher.id),
+      ...preferenceDetails.map((preference) => preference.teacherId),
+      ...assignments.map((assignment) => assignment.teacherId),
+    ]),
+  ];
+  const teachers = await Promise.all(
+    teacherIds.map(async (teacherId) => {
+      const profile = await findUserById(teacherId);
+      const workload = await computeWorkloadForTeacher(teacherId);
+      return {
+        id: teacherId,
+        name: profile?.name ?? teacherId,
+        grade: profile?.grade ?? null,
+        teacherStatus: profile?.teacherStatus ?? null,
+        email: profile?.email ?? null,
+        permanent: permanentTeachers.some((teacher) => teacher.id === teacherId),
+        hasSubmitted: submittedIds.includes(teacherId),
+        workload,
+      };
+    }),
+  );
+
+  const needsWithCoverage = needs.map((need) => {
+    const matched = assignments.filter((assignment) => assignmentCoversNeed(assignment, need));
+    const validated = matched.filter((assignment) => assignment.status === 'VALIDATED');
+    return {
+      ...need,
+      coveredCount: matched.length,
+      validatedCount: validated.length,
+      covered: matched.length >= need.expectedCount,
+      assignmentIds: matched.map((assignment) => assignment.id),
+    };
+  });
+
+  const expectedTotal = needs.reduce((sum, need) => sum + need.expectedCount, 0);
+  const coveredTotal = needsWithCoverage.reduce(
+    (sum, need) => sum + Math.min(need.expectedCount, need.coveredCount),
+    0,
+  );
+  const submittedCount = permanentTeachers.filter((teacher) =>
+    submittedIds.includes(teacher.id),
+  ).length;
+
+  return {
+    campaign,
+    settings,
+    needs: needsWithCoverage,
+    assignments,
+    preferences: preferenceDetails,
+    teachers,
+    stats: {
+      permanentTeachers: permanentTeachers.length,
+      submitted: submittedCount,
+      missing: permanentTeachers.length - submittedCount,
+      submissionRate:
+        permanentTeachers.length === 0
+          ? 0
+          : Math.round((submittedCount / permanentTeachers.length) * 100),
+      expectedTotal,
+      coveredTotal,
+      uncoveredNeeds: needsWithCoverage.filter((need) => !need.covered).length,
+      proposed: assignments.filter((assignment) => assignment.status === 'PROPOSED').length,
+      validated: assignments.filter((assignment) => assignment.status === 'VALIDATED').length,
+      underloaded: teachers.filter((teacher) => teacher.workload.status === 'UNDERLOAD').length,
+      overloaded: teachers.filter((teacher) => teacher.workload.status === 'OVERLOAD').length,
+    },
+  };
+}
+
+// V-04: automatic proposal. It fills only uncovered needs, preferring the
+// lowest wish rank and then the least loaded candidate. Nothing is validated
+// automatically: the Chef reviews and validates (V-06).
+export async function buildAssignmentProposal(actor: Actor, campaignId: string) {
+  const departmentId = requireOwnDepartment(actor);
+  const campaign = await findCampaignById(campaignId);
+  if (!campaign) {
+    throw new HttpError(404, 'CAMPAIGN_NOT_FOUND', 'Preference campaign not found');
+  }
+  if (campaign.departmentId !== departmentId) {
+    throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+  }
+
+  const [needs, existing, preferences] = await Promise.all([
+    listNeeds(campaignId),
+    listAssignmentsForCampaign(campaignId),
+    listPreferencesForCampaign(campaignId),
+  ]);
+  const preferenceChoices = await Promise.all(
+    preferences.map(async (preference) => ({
+      teacherId: preference.teacherId,
+      choices: await listPreferenceChoices(preference.id),
+    })),
+  );
+
+  const loadByTeacher = new Map<string, number>();
+  for (const assignment of existing) {
+    loadByTeacher.set(assignment.teacherId, (loadByTeacher.get(assignment.teacherId) ?? 0) + 1);
+  }
+
+  const created: string[] = [];
+  const uncovered: {
+    courseCode: string;
+    courseName: string;
+    groupName: string | null;
+    sessionType: string;
+  }[] = [];
+
+  for (const need of needs) {
+    const matched = existing.filter((assignment) => assignmentCoversNeed(assignment, need));
+    let remaining = need.expectedCount - matched.length;
+    if (remaining <= 0) {
+      continue;
+    }
+
+    // An assignment always targets one group. A section-level need without a
+    // group cannot be proposed automatically.
+    if (!need.groupId) {
+      uncovered.push({
+        courseCode: need.courseCode,
+        courseName: need.courseName,
+        groupName: null,
+        sessionType: need.sessionType,
+      });
+      continue;
+    }
+
+    const assignedTeachers = new Set(matched.map((assignment) => assignment.teacherId));
+    const candidates = preferenceChoices
+      .flatMap((preference) =>
+        preference.choices
+          .filter(
+            (choice) =>
+              choice.courseId === need.courseId && choice.sessionType === need.sessionType,
+          )
+          .map((choice) => ({ teacherId: preference.teacherId, rank: choice.rank })),
+      )
+      .filter((candidate) => !assignedTeachers.has(candidate.teacherId))
+      .sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          (loadByTeacher.get(a.teacherId) ?? 0) - (loadByTeacher.get(b.teacherId) ?? 0),
+      );
+
+    for (const candidate of candidates) {
+      if (remaining <= 0) {
+        break;
+      }
+      if (assignedTeachers.has(candidate.teacherId)) {
+        continue;
+      }
+      const assignmentId = await createAssignmentRecord({
+        campaignId,
+        teacherId: candidate.teacherId,
+        courseId: need.courseId,
+        groupId: need.groupId,
+        departmentId,
+        sessionType: need.sessionType,
+        origin: 'PREFERENCE',
+        status: 'PROPOSED',
+        createdById: actor.id,
+      });
+      created.push(assignmentId);
+      assignedTeachers.add(candidate.teacherId);
+      loadByTeacher.set(candidate.teacherId, (loadByTeacher.get(candidate.teacherId) ?? 0) + 1);
+      remaining -= 1;
+    }
+
+    if (remaining > 0) {
+      uncovered.push({
+        courseCode: need.courseCode,
+        courseName: need.courseName,
+        groupName: need.groupName,
+        sessionType: need.sessionType,
+      });
+    }
+  }
+
+  await recordAudit({
+    actorId: actor.id,
+    action: 'TEACHING_ASSIGNMENT_PROPOSED',
+    details: { campaignId, departmentId, created, uncovered },
+  });
+
+  return { createdCount: created.length, uncovered, assignmentIds: created };
+}
+
+// V-06: the Chef validates the reviewed proposal. Every proposed assignment is
+// validated and the teacher is notified (RG-16 trace).
+export async function validateCampaignAssignments(actor: Actor, campaignId: string) {
+  const departmentId = requireOwnDepartment(actor);
+  const campaign = await findCampaignById(campaignId);
+  if (!campaign) {
+    throw new HttpError(404, 'CAMPAIGN_NOT_FOUND', 'Preference campaign not found');
+  }
+  if (campaign.departmentId !== departmentId) {
+    throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+  }
+
+  const assignments = await listAssignmentsForCampaign(campaignId);
+  const proposed = assignments.filter((assignment) => assignment.status === 'PROPOSED');
+  for (const assignment of proposed) {
+    await updateAssignmentRecord(assignment.id, { status: 'VALIDATED' });
+    await notifyAssignment(assignment.teacherId, { ...assignment, status: 'VALIDATED' }, true);
+  }
+
+  await recordAudit({
+    actorId: actor.id,
+    action: 'TEACHING_ASSIGNMENT_BATCH_VALIDATED',
+    details: { campaignId, departmentId, assignmentIds: proposed.map((entry) => entry.id) },
+  });
+
+  return { validated: proposed.length };
+}
+
+// TB-03: charges and wishes indicators for the N1/N2 dashboard.
+export async function getChargesDashboard(departmentId?: string) {
+  const campaigns = departmentId
+    ? await listCampaignsForDepartment(departmentId)
+    : await listAllCampaigns();
+
+  const rows = [];
+  for (const campaign of campaigns) {
+    const [needs, assignments, permanentTeachers, submittedIds] = await Promise.all([
+      listNeeds(campaign.id),
+      listAssignmentsForCampaign(campaign.id),
+      listPermanentTeachers(campaign.departmentId),
+      listSubmittedTeacherIds(campaign.id),
+    ]);
+    const expectedTotal = needs.reduce((sum, need) => sum + need.expectedCount, 0);
+    const coveredTotal = needs.reduce(
+      (sum, need) =>
+        sum +
+        Math.min(
+          need.expectedCount,
+          assignments.filter((assignment) => assignmentCoversNeed(assignment, need)).length,
+        ),
+      0,
+    );
+    rows.push({
+      id: campaign.id,
+      departmentId: campaign.departmentId,
+      departmentName: campaign.departmentName,
+      semester: campaign.semester,
+      label: campaign.label,
+      status: campaign.status,
+      opensAt: campaign.opensAt,
+      closesAt: campaign.closesAt,
+      permanentTeachers: permanentTeachers.length,
+      submitted: permanentTeachers.filter((teacher) => submittedIds.includes(teacher.id)).length,
+      submissionRate:
+        permanentTeachers.length === 0
+          ? 0
+          : Math.round(
+              (permanentTeachers.filter((teacher) => submittedIds.includes(teacher.id)).length /
+                permanentTeachers.length) *
+                100,
+            ),
+      expectedTotal,
+      coveredTotal,
+      uncovered: expectedTotal - coveredTotal,
+    });
+  }
+
+  const teachers = departmentId
+    ? await listDepartmentTeachers(departmentId)
+    : await listAllActiveTeachers();
+  const workloads = await Promise.all(
+    teachers.map((teacher) => computeWorkloadForTeacher(teacher.id)),
+  );
+
+  return {
+    campaigns: rows,
+    teachers: workloads.length,
+    underloaded: workloads.filter((workload) => workload.status === 'UNDERLOAD').length,
+    overloaded: workloads.filter((workload) => workload.status === 'OVERLOAD').length,
+  };
 }
 
 // RG-17: remind only permanent teachers who have not submitted, once.

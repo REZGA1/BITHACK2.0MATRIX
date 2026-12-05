@@ -249,6 +249,130 @@ export async function savePreference(input: {
   });
 }
 
+export type CampaignPreferenceRow = {
+  id: string;
+  teacherId: string;
+  teacherName: string;
+  submittedAt: Date | null;
+  updatedAt: Date | null;
+};
+
+export async function listPreferencesForCampaign(
+  campaignId: string,
+): Promise<CampaignPreferenceRow[]> {
+  return db
+    .select({
+      id: teachingPreference.id,
+      teacherId: teachingPreference.teacherId,
+      teacherName: user.name,
+      submittedAt: teachingPreference.submittedAt,
+      updatedAt: teachingPreference.updatedAt,
+    })
+    .from(teachingPreference)
+    .innerJoin(user, eq(teachingPreference.teacherId, user.id))
+    .where(eq(teachingPreference.campaignId, campaignId))
+    .orderBy(asc(user.name));
+}
+
+export async function listAssignmentsForCampaign(campaignId: string): Promise<AssignmentRow[]> {
+  return db
+    .select({
+      id: teachingAssignment.id,
+      campaignId: teachingAssignment.campaignId,
+      teacherId: teachingAssignment.teacherId,
+      teacherName: user.name,
+      courseId: teachingAssignment.courseId,
+      courseCode: course.code,
+      courseName: course.name,
+      groupId: teachingAssignment.groupId,
+      groupName: academicGroup.name,
+      departmentId: teachingAssignment.departmentId,
+      departmentName: department.name,
+      sessionType: teachingAssignment.sessionType,
+      origin: teachingAssignment.origin,
+      status: teachingAssignment.status,
+      sessionId: teachingAssignment.sessionId,
+      createdAt: teachingAssignment.createdAt,
+    })
+    .from(teachingAssignment)
+    .innerJoin(user, eq(teachingAssignment.teacherId, user.id))
+    .innerJoin(course, eq(teachingAssignment.courseId, course.id))
+    .innerJoin(academicGroup, eq(teachingAssignment.groupId, academicGroup.id))
+    .innerJoin(department, eq(teachingAssignment.departmentId, department.id))
+    .where(eq(teachingAssignment.campaignId, campaignId))
+    .orderBy(asc(course.code), asc(academicGroup.name), asc(user.name));
+}
+
+// Teachers who belong to the department, either by primary attachment or by a
+// validated assignment there (cross-department teacher). Used by V-04 to show
+// every eligible load.
+export async function listDepartmentTeachers(departmentId: string) {
+  return db
+    .selectDistinctOn([user.id], {
+      id: user.id,
+      name: user.name,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      grade: user.grade,
+      teacherStatus: user.teacherStatus,
+    })
+    .from(user)
+    .leftJoin(teachingAssignment, eq(teachingAssignment.teacherId, user.id))
+    .where(
+      and(
+        eq(user.role, 'TEACHER'),
+        eq(user.status, 'ACTIVE'),
+        or(
+          eq(user.departmentId, departmentId),
+          and(
+            eq(teachingAssignment.departmentId, departmentId),
+            eq(teachingAssignment.status, 'VALIDATED'),
+          ),
+        ),
+      ),
+    )
+    .orderBy(asc(user.id));
+}
+
+export async function listTeacherOptions(departmentId?: string) {
+  return db
+    .select({
+      id: user.id,
+      name: user.name,
+      grade: user.grade,
+      teacherStatus: user.teacherStatus,
+      departmentId: user.departmentId,
+      departmentName: department.name,
+    })
+    .from(user)
+    .leftJoin(department, eq(user.departmentId, department.id))
+    .where(
+      and(
+        eq(user.role, 'TEACHER'),
+        eq(user.status, 'ACTIVE'),
+        departmentId ? eq(user.departmentId, departmentId) : undefined,
+      ),
+    )
+    .orderBy(asc(user.lastName), asc(user.firstName));
+}
+
+export async function listAllActiveTeachers() {
+  return db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.role, 'TEACHER'), eq(user.status, 'ACTIVE')))
+    .orderBy(asc(user.lastName), asc(user.firstName));
+}
+
+export async function listAllCampaigns(): Promise<CampaignRow[]> {
+  return db
+    .select(campaignSelection)
+    .from(teachingCampaign)
+    .innerJoin(department, eq(teachingCampaign.departmentId, department.id))
+    .orderBy(desc(teachingCampaign.opensAt));
+}
+
 export async function listPermanentTeachers(departmentId: string) {
   return db
     .select({ id: user.id, name: user.name, email: user.email, grade: user.grade })

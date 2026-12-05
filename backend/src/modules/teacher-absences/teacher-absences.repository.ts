@@ -45,6 +45,7 @@ export type TeacherAbsenceRow = {
   departmentId: string;
   departmentName: string;
   sessionStatus: 'SCHEDULED' | 'CANCELLED';
+  replacementTeacherId: string | null;
   createdAt: Date;
 };
 
@@ -80,6 +81,7 @@ const absenceSelection = {
   departmentId: course.departmentId,
   departmentName: department.name,
   sessionStatus: classSession.status,
+  replacementTeacherId: classSession.replacementTeacherId,
   createdAt: teacherAbsence.createdAt,
 };
 
@@ -120,6 +122,13 @@ export async function listAbsencesForDepartment(
 ): Promise<TeacherAbsenceRow[]> {
   return absenceQuery()
     .where(eq(course.departmentId, departmentId))
+    .orderBy(desc(classSession.startsAt));
+}
+
+// TB-02/TB-05: absences across the department or the whole university.
+export async function listAbsencesForScope(departmentId?: string): Promise<TeacherAbsenceRow[]> {
+  return absenceQuery()
+    .where(departmentId ? eq(course.departmentId, departmentId) : undefined)
     .orderBy(desc(classSession.startsAt));
 }
 

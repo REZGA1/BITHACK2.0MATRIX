@@ -2,7 +2,7 @@ import { HttpError } from '../../shared/http-error.js';
 import { createTextPdf } from '../../shared/pdf.js';
 import type { Actor } from '../auth/auth.actor.js';
 import { findDepartmentById } from '../departments/departments.repository.js';
-import { getTeacherWorkload } from '../teaching/teaching.service.js';
+import { getWorkloadForTeacher } from '../teaching/teaching.service.js';
 import { findUserById } from '../users/users.repository.js';
 import { listSessions } from '../timetable/timetable.repository.js';
 
@@ -23,11 +23,11 @@ function formatDate(date: Date): string {
   });
 }
 
-async function headerLines(actor: Actor): Promise<{ lines: string[]; departmentName: string }> {
-  const profile = await findUserById(actor.id);
-  if (!profile) {
-    throw new HttpError(404, 'USER_NOT_FOUND', 'Teacher profile not found');
-  }
+type TeacherProfile = NonNullable<Awaited<ReturnType<typeof findUserById>>>;
+
+async function headerLines(
+  profile: TeacherProfile,
+): Promise<{ lines: string[]; departmentName: string }> {
   const department = profile.departmentId
     ? await findDepartmentById(profile.departmentId)
     : undefined;
@@ -46,17 +46,23 @@ async function headerLines(actor: Actor): Promise<{ lines: string[]; departmentN
   };
 }
 
-// D-03: official teacher timetable, strictly limited to the authenticated
-// teacher's own published sessions.
-export async function getTeacherTimetablePdf(actor: Actor) {
-  if (actor.role !== 'TEACHER') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only a teacher can download this document');
+async function loadTeacher(teacherId: string): Promise<TeacherProfile> {
+  const profile = await findUserById(teacherId);
+  if (!profile || profile.role !== 'TEACHER') {
+    throw new HttpError(404, 'TEACHER_NOT_FOUND', 'Teacher not found');
   }
-  const header = await headerLines(actor);
+  return profile;
+}
+
+// D-03: official teacher timetable, limited to the teacher's own published
+// sessions. Shared by the teacher self-service and the N1/N2/N3 edition.
+export async function getTeacherTimetableDocument(teacherId: string) {
+  const profile = await loadTeacher(teacherId);
+  const header = await headerLines(profile);
   const from = new Date(Date.now() - 30 * 24 * 3600 * 1000);
   const to = new Date(Date.now() + 120 * 24 * 3600 * 1000);
   const sessions = await listSessions({
-    teacherId: actor.id,
+    teacherId,
     from,
     to,
     publishedOnly: true,
@@ -87,18 +93,16 @@ export async function getTeacherTimetablePdf(actor: Actor) {
 
   return {
     body: createTextPdf(lines),
-    fileName: `emploi-du-temps-${actor.id.slice(0, 8)}.pdf`,
+    fileName: `emploi-du-temps-${teacherId.slice(0, 8)}.pdf`,
   };
 }
 
 // D-05: weekly workload detail. Uses exactly the same RG-15 computation as the
 // Teacher screen, including "non configuré" when N1 has not set a weight.
-export async function getTeacherWorkloadPdf(actor: Actor) {
-  if (actor.role !== 'TEACHER') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only a teacher can download this document');
-  }
-  const header = await headerLines(actor);
-  const workload = await getTeacherWorkload(actor);
+export async function getTeacherWorkloadDocument(teacherId: string) {
+  const profile = await loadTeacher(teacherId);
+  const header = await headerLines(profile);
+  const workload = await getWorkloadForTeacher(teacherId);
 
   const lines = [
     ...header.lines,
@@ -131,6 +135,20 @@ export async function getTeacherWorkloadPdf(actor: Actor) {
 
   return {
     body: createTextPdf(lines),
-    fileName: `charge-${actor.id.slice(0, 8)}.pdf`,
+    fileName: `charge-${teacherId.slice(0, 8)}.pdf`,
   };
+}
+
+export async function getTeacherTimetablePdf(actor: Actor) {
+  if (actor.role !== 'TEACHER') {
+    throw new HttpError(403, 'FORBIDDEN', 'Only a teacher can download this document');
+  }
+  return getTeacherTimetableDocument(actor.id);
+}
+
+export async function getTeacherWorkloadPdf(actor: Actor) {
+  if (actor.role !== 'TEACHER') {
+    throw new HttpError(403, 'FORBIDDEN', 'Only a teacher can download this document');
+  }
+  return getTeacherWorkloadDocument(actor.id);
 }

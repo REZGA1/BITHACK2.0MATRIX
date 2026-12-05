@@ -4,9 +4,12 @@ import { parse } from '../../shared/validate.js';
 import { toActor } from '../auth/auth.actor.js';
 import { getCurrentUser } from '../auth/auth.middleware.js';
 import {
+  buildAssignmentProposal,
   closeCampaign,
   createCampaign,
+  getCampaignAdmin,
   getCampaignDetail,
+  getDepartmentSettingsForActor,
   getEligibleTeachers,
   getMyAssignments,
   getMyTeachingOverview,
@@ -16,6 +19,7 @@ import {
   updateAssignment,
   updateDepartmentSettings,
   validateAssignment,
+  validateCampaignAssignments,
 } from './teaching.service.js';
 import {
   assignmentSchema,
@@ -183,6 +187,62 @@ export async function patchSettingsHandler(
     const actor = toActor(getCurrentUser(req));
     const input = parse(updateSettingsSchema, req.body);
     res.status(200).json({ success: true, data: await updateDepartmentSettings(actor, input) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getCampaignAdminHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    res.status(200).json({ success: true, data: await getCampaignAdmin(actor, param(req, 'id')) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postProposalHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    res
+      .status(201)
+      .json({ success: true, data: await buildAssignmentProposal(actor, param(req, 'id')) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function postValidateCampaignHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    res
+      .status(200)
+      .json({ success: true, data: await validateCampaignAssignments(actor, param(req, 'id')) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getSettingsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    res.status(200).json({ success: true, data: await getDepartmentSettingsForActor(actor) });
   } catch (error) {
     next(error);
   }

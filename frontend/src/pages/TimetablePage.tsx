@@ -79,6 +79,12 @@ export default function TimetablePage() {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [conflicts, setConflicts] = useState<{
+    sessions: number;
+    conflicts: { code: string; message: string; sessionIds: string[] }[];
+    blockingCount: number;
+  } | null>(null);
+  const [conflictLoading, setConflictLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,6 +275,27 @@ export default function TimetablePage() {
       URL.revokeObjectURL(url);
     } catch (exportError) {
       setError(exportError instanceof Error ? exportError.message : t('common.error'));
+    }
+  }
+
+  async function handleCheckConflicts() {
+    setConflictLoading(true);
+    setError(null);
+    try {
+      setConflicts(
+        await apiRequest<{
+          sessions: number;
+          conflicts: { code: string; message: string; sessionIds: string[] }[];
+          blockingCount: number;
+        }>('/api/timetable/conflicts'),
+      );
+    } catch (checkError) {
+      setConflicts(null);
+      setError(
+        checkError instanceof Error ? checkError.message : t('timetable.conflictCheckError'),
+      );
+    } finally {
+      setConflictLoading(false);
     }
   }
 
@@ -492,6 +519,46 @@ export default function TimetablePage() {
               <li key={warning}>{warning}</li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {admin ? (
+        <div className="space-y-2 rounded-lg border bg-card p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">{t('timetable.conflictReport')}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCheckConflicts}
+              disabled={conflictLoading}
+            >
+              {conflictLoading ? <Loader2 className="animate-spin" /> : null}
+              {t('timetable.checkConflicts')}
+            </Button>
+          </div>
+          {conflicts ? (
+            conflicts.blockingCount === 0 ? (
+              <p className="text-sm text-emerald-700 dark:text-emerald-300">
+                {t('timetable.conflictNone')} ·{' '}
+                {t('timetable.sessionCount', { count: conflicts.sessions })}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-destructive">
+                  {t('timetable.conflictCount', { count: conflicts.blockingCount })} ·{' '}
+                  {t('timetable.sessionCount', { count: conflicts.sessions })}
+                </p>
+                <ul className="list-inside list-disc space-y-1 text-sm text-muted-foreground">
+                  {conflicts.conflicts.map((conflict) => (
+                    <li key={`${conflict.code}-${conflict.sessionIds.join('-')}`}>
+                      {conflict.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          ) : null}
         </div>
       ) : null}
 

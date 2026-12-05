@@ -12,7 +12,7 @@ import {
 } from './departments.repository.js';
 
 export async function getDepartments(actor: Actor): Promise<DepartmentSummary[]> {
-  if (actor.role === 'DOYEN') {
+  if (actor.role === 'DOYEN' || actor.role === 'RECTORAT') {
     return listDepartments();
   }
 

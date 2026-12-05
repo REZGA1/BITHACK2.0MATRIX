@@ -483,7 +483,7 @@ test.describe('Emploi du temps et examens', () => {
     const response = await api.get('/api/exams/me');
     expect(response.ok()).toBeTruthy();
     const exams = (await response.json()).data.exams;
-    const inf301 = exams.find((exam: { courseCode: string }) => exam.courseCode === 'INF301');
+    const inf301 = exams.find((exam: { id: string }) => exam.id === 'demo-exam-inf301');
     expect(inf301).toBeTruthy();
     expect(inf301.roomName).toBe('B12');
     expect(inf301.rooms.length).toBe(2);
@@ -1333,6 +1333,221 @@ test.describe('A2 — Enseignant', () => {
     await chef.dispose();
   });
 
+  test('M0 : le chef suit les vœux, propose puis valide les affectations', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const teacher = await signedInRequest(accounts.teacher);
+    const now = Date.now();
+
+    const campaign = await chef.post('/api/teaching/campaigns', {
+      data: {
+        semester: 'S1',
+        label: 'Campagne propositions de test',
+        opensAt: new Date(now - 3600_000).toISOString(),
+        closesAt: new Date(now + 2 * 24 * 3600 * 1000).toISOString(),
+        needs: [
+          {
+            courseId: 'demo-course-inf301',
+            groupId: 'demo-group-l3a',
+            sessionType: 'TUTORIAL',
+            expectedCount: 1,
+          },
+        ],
+      },
+    });
+    expect(campaign.status()).toBe(201);
+    const campaignId = (await campaign.json()).data.id as string;
+
+    const preference = await teacher.put(`/api/teaching/campaigns/${campaignId}/preference`, {
+      data: {
+        choices: [
+          {
+            rank: 1,
+            courseId: 'demo-course-inf301',
+            specialization: 'Développement Web',
+            level: 'Licence 3',
+            sessionType: 'TUTORIAL',
+            preferredSlots: ['Samedi 08:00-09:30'],
+            unavailableSlots: [],
+          },
+          {
+            rank: 2,
+            courseId: 'demo-course-inf302',
+            specialization: 'Bases de données',
+            level: 'Licence 3',
+            sessionType: 'TUTORIAL',
+            preferredSlots: [],
+            unavailableSlots: [],
+          },
+          {
+            rank: 3,
+            courseId: 'demo-course-inf303',
+            specialization: 'Algorithmique',
+            level: 'Licence 3',
+            sessionType: 'PRACTICAL',
+            preferredSlots: [],
+            unavailableSlots: [],
+          },
+        ],
+      },
+    });
+    expect(preference.status()).toBe(200);
+
+    const admin = await chef.get(`/api/teaching/campaigns/${campaignId}/admin`);
+    expect(admin.status()).toBe(200);
+    const adminBody = (await admin.json()).data;
+    expect(adminBody.stats.submitted).toBe(1);
+    expect(adminBody.stats.proposed).toBe(0);
+    expect(adminBody.preferences.length).toBe(1);
+    expect(
+      adminBody.teachers.some(
+        (entry: { id: string; workload: { totalHours: number | null } }) =>
+          entry.id === 'demo-teacher-info' && entry.workload.totalHours !== undefined,
+      ),
+    ).toBe(true);
+
+    const proposal = await chef.post(`/api/teaching/campaigns/${campaignId}/proposal`);
+    expect(proposal.status()).toBe(201);
+    expect((await proposal.json()).data.createdCount).toBeGreaterThanOrEqual(1);
+
+    const afterProposal = (
+      await (await chef.get(`/api/teaching/campaigns/${campaignId}/admin`)).json()
+    ).data;
+    expect(afterProposal.stats.proposed).toBeGreaterThanOrEqual(1);
+
+    const validation = await chef.post(`/api/teaching/campaigns/${campaignId}/validate`);
+    expect(validation.status()).toBe(200);
+    expect((await validation.json()).data.validated).toBeGreaterThanOrEqual(1);
+
+    const afterValidation = (
+      await (await chef.get(`/api/teaching/campaigns/${campaignId}/admin`)).json()
+    ).data;
+    expect(afterValidation.stats.proposed).toBe(0);
+    expect(afterValidation.stats.validated).toBeGreaterThanOrEqual(1);
+    expect(
+      afterValidation.assignments.some(
+        (entry: { teacherId: string; status: string; courseId: string }) =>
+          entry.teacherId === 'demo-teacher-info' &&
+          entry.status === 'VALIDATED' &&
+          entry.courseId === 'demo-course-inf301',
+      ),
+    ).toBe(true);
+
+    await teacher.dispose();
+    await chef.dispose();
+  });
+
+  test('M0 : les paramètres du département sont lisibles et modifiables par le chef', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const current = await chef.get('/api/teaching/settings');
+    expect(current.ok()).toBeTruthy();
+    const settings = (await current.json()).data;
+    expect(settings.departmentId).toBe('demo-dept-info');
+    expect(settings.tdWeight).not.toBeUndefined();
+
+    const updated = await chef.patch('/api/teaching/settings', {
+      data: {
+        tdWeight: settings.tdWeight,
+        tpWeight: settings.tpWeight,
+        teacherAbsenceGraceMinutes: settings.teacherAbsenceGraceMinutes,
+        preferenceReminderDays: settings.preferenceReminderDays,
+      },
+    });
+    expect(updated.status()).toBe(200);
+    expect((await updated.json()).data.departmentId).toBe('demo-dept-info');
+    await chef.dispose();
+
+    const teacher = await signedInRequest(accounts.teacher);
+    expect((await teacher.get('/api/teaching/settings')).status()).toBe(403);
+    await teacher.dispose();
+  });
+
+  test('E-04/E-05 : propositions de résolution et rapport de conflits', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const report = await chef.get('/api/timetable/conflicts');
+    expect(report.ok()).toBeTruthy();
+    const reportBody = (await report.json()).data;
+    expect(reportBody.sessions).toBeGreaterThan(0);
+    expect(Array.isArray(reportBody.conflicts)).toBe(true);
+    expect(reportBody.blockingCount).toBe(reportBody.conflicts.length);
+
+    const startsAt = new Date('2027-03-06T07:00:00.000Z');
+    const proposal = await chef.post('/api/sessions/proposals', {
+      data: {
+        courseId: 'demo-course-inf301',
+        teacherId: 'demo-teacher-info',
+        groupId: 'demo-group-l3a',
+        roomId: 'demo-room-a101',
+        startsAt: startsAt.toISOString(),
+        endsAt: new Date(startsAt.getTime() + 90 * 60 * 1000).toISOString(),
+        sessionType: 'LECTURE',
+        semester: 'S1',
+      },
+    });
+    expect(proposal.status()).toBe(200);
+    expect((await proposal.json()).data.proposals.length).toBeGreaterThan(0);
+    await chef.dispose();
+
+    const teacher = await signedInRequest(accounts.teacher);
+    expect((await teacher.get('/api/timetable/conflicts')).status()).toBe(403);
+    expect(
+      (await teacher.post('/api/sessions/proposals', { data: {} })).status(),
+    ).toBeGreaterThanOrEqual(400);
+    await teacher.dispose();
+  });
+
+  test('M5 : le chef édite l’EDT et la charge d’un enseignant et le plan d’occupation', async () => {
+    const chef = await signedInRequest(accounts.chef);
+
+    const teachers = await chef.get('/api/editions/teachers');
+    expect(teachers.ok()).toBeTruthy();
+    const teacherList = (await teachers.json()).data.teachers as Array<{ id: string }>;
+    expect(teacherList.some((entry) => entry.id === 'demo-teacher-info')).toBe(true);
+    expect(teacherList.some((entry) => entry.id === 'demo-teacher-math')).toBe(false);
+
+    for (const kind of ['teacher-timetable', 'teacher-workload']) {
+      const pdf = await chef.get(`/api/editions/${kind}.pdf?teacherId=demo-teacher-info`);
+      expect(pdf.status()).toBe(200);
+      expect(pdf.headers()['content-type']).toContain('application/pdf');
+      expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+    }
+
+    const foreignTeacher = await chef.get(
+      '/api/editions/teacher-timetable.pdf?teacherId=demo-teacher-math',
+    );
+    expect(foreignTeacher.status()).toBe(403);
+
+    const weekStart = '2026-11-28';
+    const occupancy = await chef.get(`/api/rooms/demo-room-b12/occupancy?weekStart=${weekStart}`);
+    expect(occupancy.ok()).toBeTruthy();
+    const occupancyBody = (await occupancy.json()).data;
+    expect(occupancyBody.totalSlots).toBeGreaterThan(0);
+    expect(occupancyBody.occupancyRate).toBeGreaterThanOrEqual(0);
+
+    expect(
+      (await chef.get(`/api/rooms/demo-room-c201/occupancy?weekStart=${weekStart}`)).status(),
+    ).toBe(403);
+    await chef.dispose();
+
+    const teacher = await signedInRequest(accounts.teacher);
+    expect((await teacher.get('/api/editions/teachers')).status()).toBe(403);
+    expect(
+      (
+        await teacher.get('/api/editions/teacher-workload.pdf?teacherId=demo-teacher-info')
+      ).status(),
+    ).toBe(403);
+    await teacher.dispose();
+
+    const rectorat = await signedInRequest(accounts.rectorat);
+    expect((await rectorat.get('/api/departments')).status()).toBe(200);
+    expect((await rectorat.get('/api/editions/teachers')).ok()).toBeTruthy();
+    expect(
+      (
+        await rectorat.get('/api/editions/teacher-timetable.pdf?teacherId=demo-teacher-info')
+      ).status(),
+    ).toBe(200);
+    await rectorat.dispose();
+  });
+
   test('E-09 : EMD, conflits, propositions, publication et notifications', async () => {
     const chef = await signedInRequest(accounts.chef);
     const clock = new Date();
@@ -1581,11 +1796,26 @@ test.describe('N3 — Rectorat et pilotage', () => {
         (row: { departmentId: string }) => row.departmentId === 'demo-dept-info',
       ),
     ).toBeTruthy();
+    expect(chefBody.teacherAbsences.totals.confirmed).toBeGreaterThanOrEqual(0);
+    expect(
+      chefBody.charges.campaigns.every(
+        (row: { departmentId: string }) => row.departmentId === 'demo-dept-info',
+      ),
+    ).toBeTruthy();
+    expect(
+      chefBody.rooms.rows.every(
+        (row: { departmentName: string | null; departmentId: string }) =>
+          row.departmentId === 'demo-dept-info',
+      ),
+    ).toBeTruthy();
     await chef.dispose();
 
     const doyen = await signedInRequest(accounts.doyen);
     const doyenDashboard = await doyen.get('/api/dashboard');
-    expect((await doyenDashboard.json()).data.scope).toBe('UNIVERSITY');
+    const doyenBody = (await doyenDashboard.json()).data;
+    expect(doyenBody.scope).toBe('UNIVERSITY');
+    expect(doyenBody.charges.campaigns.length).toBeGreaterThanOrEqual(2);
+    expect(doyenBody.rooms.rows.length).toBeGreaterThanOrEqual(chefBody.rooms.rows.length);
     await doyen.dispose();
 
     const student = await signedInRequest(accounts.student);

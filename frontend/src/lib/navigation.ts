@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   ClipboardCheck,
+  FileText,
   GraduationCap,
   LayoutDashboard,
   Settings2,
@@ -168,6 +169,7 @@ export function navigationFor(user: AppUser): NavGroup[] {
   if (user.role === 'CHEF_DE_DEPARTEMENT') {
     return [
       single('steering', 'navGroup.steering', BarChart3, 'pilotage', 'navDesc.dashboardAdmin'),
+      single('teaching', 'nav.voeux', BookOpen, 'voeux', 'navDesc.voeux'),
       {
         id: 'planning',
         labelKey: 'navGroup.schedule',
@@ -208,6 +210,7 @@ export function navigationFor(user: AppUser): NavGroup[] {
           {
             titleKey: 'navColumn.management',
             items: [
+              item('editions', 'nav.editions', 'navDesc.editions'),
               item('supports', 'nav.materialsAdmin', 'navDesc.materialsAdmin'),
               item('administration', 'nav.admin', 'navDesc.admin'),
             ],
@@ -270,6 +273,7 @@ export function navigationFor(user: AppUser): NavGroup[] {
           {
             titleKey: 'navColumn.management',
             items: [
+              item('editions', 'nav.editions', 'navDesc.editions'),
               item('supports', 'nav.materialsAdmin', 'navDesc.materialsAdmin'),
               item('administration', 'nav.admin', 'navDesc.admin'),
             ],
@@ -304,6 +308,7 @@ export function navigationFor(user: AppUser): NavGroup[] {
         'emploi-du-temps',
         'navDesc.timetable',
       ),
+      single('editions', 'nav.editions', FileText, 'editions', 'navDesc.editions'),
       {
         id: 'account',
         labelKey: 'navGroup.account',

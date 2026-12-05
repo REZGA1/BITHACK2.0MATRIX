@@ -131,6 +131,26 @@ test('un chef de département accède à l’administration et à la création d
   await expect(page.getByLabel('Heure de fin')).toBeVisible();
 });
 
+test('un chef ouvre les vœux et charges puis les éditions', async ({ page }) => {
+  await signIn(page, 'chef.info@demo.test', 'Amel');
+  await page.waitForURL('**/app/pilotage');
+
+  await openNav(page, 'Vœux et charges');
+  await page.getByRole('link', { name: 'Vœux et charges' }).click();
+  await page.waitForURL('**/app/voeux');
+  await expect(page.getByRole('heading', { name: 'Vœux et charges' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Couverture des besoins (V-04)' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Enseignants du département' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Proposer une affectation' })).toBeVisible();
+
+  await openNav(page, 'Ressources');
+  await page.getByRole('link', { name: 'Éditions' }).click();
+  await page.waitForURL('**/app/editions');
+  await expect(page.getByRole('heading', { name: 'Éditions', exact: true })).toBeVisible();
+  await expect(page.getByText('EDT par spécialité (D-01)')).toBeVisible();
+  await expect(page.getByText('Plan d’occupation (D-04)')).toBeVisible();
+});
+
 test('un chef programme un EMD depuis l’écran dédié', async ({ page }) => {
   await signIn(page, 'chef.info@demo.test', 'Amel');
   await page.waitForURL('**/app/pilotage');

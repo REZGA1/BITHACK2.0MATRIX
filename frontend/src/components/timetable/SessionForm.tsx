@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
-import { apiRequest } from '@/lib/api';
+import { ApiError, apiRequest } from '@/lib/api';
 import { dateInputValue, isTeachingDate, toIsoFromLocal } from '@/lib/format';
 import { NORMAL_SLOTS, slotFromKey, slotKey, type TimeSlot } from '@/lib/time-grid';
 import type { AppUser, Course, Department, Room, TimetableSession } from '@/lib/types';
@@ -33,6 +33,19 @@ type EligibleTeacher = {
   preferredSlots: string[];
   unavailableSlots: string[];
 };
+
+type SessionProposal = {
+  startsAt: string;
+  endsAt: string;
+  roomId: string;
+  roomName: string;
+  reason: 'SAME_TRIO' | 'FREE_SLOT';
+};
+
+function timePart(value: string): string {
+  const date = new Date(value);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
 
 const SESSION_TYPES = ['LECTURE', 'TUTORIAL', 'PRACTICAL'] as const;
 const SEMESTERS = ['S1', 'S2'] as const;
@@ -91,6 +104,9 @@ export default function SessionForm({
   const [eligibleTeachers, setEligibleTeachers] = useState<EligibleTeacher[]>([]);
   const [eligibleLoading, setEligibleLoading] = useState(false);
   const [eligibleError, setEligibleError] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<SessionProposal[]>([]);
+  const [proposalsLoading, setProposalsLoading] = useState(false);
+  const [proposalStatus, setProposalStatus] = useState<string | null>(null);
 
   const selectedDepartment = departments.find((entry) => entry.id === departmentId);
   const availableCourses = useMemo(
@@ -240,30 +256,67 @@ export default function SessionForm({
       return;
     }
 
+    const payload = {
+      courseId,
+      groupId,
+      teacherId,
+      roomId,
+      startsAt: toIsoFromLocal(date, selectedSlot.start),
+      endsAt: toIsoFromLocal(date, selectedSlot.end),
+      sessionType,
+      semester,
+    };
+
     setIsSubmitting(true);
+    setProposals([]);
+    setProposalStatus(null);
     try {
       const result = await apiRequest<{ session: TimetableSession; warnings?: string[] }>(
         '/api/sessions',
         {
           method: 'POST',
-          data: {
-            courseId,
-            groupId,
-            teacherId,
-            roomId,
-            startsAt: toIsoFromLocal(date, selectedSlot.start),
-            endsAt: toIsoFromLocal(date, selectedSlot.end),
-            sessionType,
-            semester,
-          },
+          data: payload,
         },
       );
       onCreated(result.session, result.warnings);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : t('sessionForm.submitError'));
+      if (
+        submitError instanceof ApiError &&
+        (submitError.code === 'TIMETABLE_CONFLICT' || submitError.status === 409)
+      ) {
+        setProposalsLoading(true);
+        try {
+          const result = await apiRequest<{ proposals: SessionProposal[] }>(
+            '/api/sessions/proposals',
+            { method: 'POST', data: payload },
+          );
+          setProposals(result.proposals);
+        } catch {
+          setProposals([]);
+        } finally {
+          setProposalsLoading(false);
+        }
+      }
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function applyProposal(proposal: SessionProposal) {
+    setDate(dateInputValue(new Date(proposal.startsAt)));
+    setRoomId(proposal.roomId);
+    const start = timePart(proposal.startsAt);
+    const end = timePart(proposal.endsAt);
+    if (isChef) {
+      setStartTime(start);
+      setEndTime(end);
+    } else {
+      setSlot(`${start}-${end}`);
+    }
+    setError(null);
+    setProposals([]);
+    setProposalStatus(t('sessionForm.proposalApplied'));
   }
 
   return (
@@ -276,6 +329,49 @@ export default function SessionForm({
       </div>
 
       <ErrorAlert message={error} />
+
+      {proposalStatus ? (
+        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
+          {proposalStatus}
+        </p>
+      ) : null}
+
+      {proposalsLoading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {t('sessionForm.proposals')}
+        </p>
+      ) : proposals.length > 0 ? (
+        <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3">
+          <p className="text-sm font-medium">{t('sessionForm.proposals')}</p>
+          <ul className="space-y-1.5">
+            {proposals.map((proposal) => (
+              <li
+                key={`${proposal.startsAt}-${proposal.roomId}`}
+                className="flex flex-wrap items-center justify-between gap-2 text-sm"
+              >
+                <span>
+                  {new Date(proposal.startsAt).toLocaleString('fr-FR', {
+                    weekday: 'short',
+                    day: '2-digit',
+                    month: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}{' '}
+                  · {proposal.roomName}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => applyProposal(proposal)}
+                >
+                  {t('sessionForm.applyProposal')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {gridBlocked ? (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">

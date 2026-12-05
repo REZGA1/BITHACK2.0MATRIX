@@ -1,4 +1,18 @@
-import { and, asc, eq, gt, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../shared/db.js';
 import type { Semester, SessionStatus, SessionType, WeekParity } from '../auth/auth.constants.js';
@@ -416,6 +430,26 @@ export async function updateRoomAttributionRecord(
 ) {
   const rows = await db.update(room).set(input).where(eq(room.id, id)).returning();
   return rows[0];
+}
+
+// E-05 / RG-07: roster size per group, used by the conflict report.
+export async function countActiveStudentsByGroup(
+  departmentId?: string,
+): Promise<Map<string, number>> {
+  const conditions: SQL[] = [eq(user.role, 'STUDENT'), eq(user.status, 'ACTIVE')];
+  if (departmentId) {
+    conditions.push(eq(user.departmentId, departmentId));
+  }
+  const rows = await db
+    .select({ groupId: user.groupId, value: count() })
+    .from(user)
+    .where(and(...conditions, isNotNull(user.groupId)))
+    .groupBy(user.groupId);
+  return new Map(
+    rows
+      .filter((row): row is { groupId: string; value: number } => Boolean(row.groupId))
+      .map((row) => [row.groupId, Number(row.value)]),
+  );
 }
 
 export async function listDepartmentGroups(departmentId: string) {

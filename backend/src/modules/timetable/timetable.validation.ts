@@ -154,3 +154,10 @@ export type CreateMakeupInput = z.infer<typeof createMakeupSchema>;
 export type RescheduleSessionInput = z.infer<typeof rescheduleSessionSchema>;
 export type ListTimetableQuery = z.infer<typeof listTimetableQuerySchema>;
 export type TimeGridQuery = z.infer<typeof timeGridQuerySchema>;
+
+// E-05: N2/N3 may target one department; N1 is always scoped server-side.
+export const conflictReportQuerySchema = z.object({
+  departmentId: idField.optional(),
+});
+
+export type ConflictReportQuery = z.infer<typeof conflictReportQuerySchema>;

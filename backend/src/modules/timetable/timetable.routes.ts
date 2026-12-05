@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireSession } from '../auth/auth.middleware.js';
 import {
   getCalendarHandler,
+  getConflictReportHandler,
   getCoursesHandler,
   getIcalHandler,
   getRoomOccupancyHandler,
@@ -19,6 +20,7 @@ import {
   postRescheduleSession,
   postRoom,
   postSession,
+  postSessionProposalsHandler,
   publishSessionHandler,
   removeSession,
 } from './timetable.controller.js';
@@ -28,9 +30,13 @@ export const timetableRouter = Router();
 timetableRouter.get('/timetable', requireSession, getTimetableHandler);
 timetableRouter.get('/timetable/grid', requireSession, getTimeGridHandler);
 timetableRouter.get('/timetable/filters', requireSession, getTimetableFiltersHandler);
+// E-05: blocking conflicts before publication (read-only).
+timetableRouter.get('/timetable/conflicts', requireSession, getConflictReportHandler);
 timetableRouter.get('/timetable/ical', requireSession, getIcalHandler);
 timetableRouter.get('/calendar/me', requireSession, getCalendarHandler);
 
+// E-04: conflict resolution proposals (read-only computation).
+timetableRouter.post('/sessions/proposals', requireSession, postSessionProposalsHandler);
 timetableRouter.post('/sessions', requireSession, postSession);
 timetableRouter.post('/sessions/:id/publish', requireSession, publishSessionHandler);
 timetableRouter.post('/sessions/:id/reschedule', requireSession, postRescheduleSession);

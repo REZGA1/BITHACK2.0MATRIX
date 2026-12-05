@@ -101,29 +101,40 @@ réponse contient les totaux, les départements agrégés, la liste des étudian
 compteurs par étudiant et matière (absences justifiées, comptées, seuil, taux). Le compteur est le
 même que celui de l'étudiant (séances publiées et non annulées uniquement).
 
+Le tableau de bord expose aussi les indicateurs N1/N2 :
+
+- `teacherAbsences` (TB-02) : totaux déclarées/présumées/confirmées, séances **à remplacer ou
+  rattraper**, agrégats par enseignant et par matière, et les 100 dernières lignes.
+- `charges` (TB-03) : par campagne, nombre de permanents, fiches soumises, taux de soumission,
+  besoins attendus/couverts/non couverts, puis les sous-charges et surcharges RG-18.
+- `rooms` (TB-04) : semaine courante (samedi → jeudi), taux moyen et taux par salle attribuée. Le
+  taux est calculé par la même fonction que l'édition D-04.
+
 ## Emploi du temps (étudiant)
 
-| Méthode | Route                                                                                      | Accès                              |
-| ------- | ------------------------------------------------------------------------------------------ | ---------------------------------- |
-| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&specialization=&semester=` | Session, filtré par rôle           |
-| GET     | `/api/timetable/filters`                                                                   | Personnel, Chef de département     |
-| GET     | `/api/timetable/grid?departmentId=&date=`                                                  | Chef de département, Doyen         |
-| GET     | `/api/timetable/ical`                                                                      | Étudiant                           |
-| POST    | `/api/sessions`                                                                            | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/publish`                                                                | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/reschedule`                                                             | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/absence`                                                                | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/replacement`                                                            | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/makeup`                                                                 | Chef de département, Doyen         |
-| PATCH   | `/api/sessions/:id`                                                                        | Chef de département, Doyen         |
-| DELETE  | `/api/sessions/:id`                                                                        | Chef de département, Doyen         |
-| GET     | `/api/rooms`                                                                               | Doyen, Chef, Enseignant, Personnel |
-| POST    | `/api/rooms`                                                                               | Chef de département, Doyen         |
-| PATCH   | `/api/rooms/:id/assignment`                                                                | Doyen                              |
-| GET     | `/api/rooms/:id/occupancy?weekStart=`                                                      | Doyen, Chef, Personnel, Rectorat   |
-| GET     | `/api/courses`                                                                             | Doyen, Chef, Enseignant, Personnel |
-| POST    | `/api/courses`                                                                             | Chef de département, Doyen         |
-| PATCH   | `/api/courses/:id`                                                                         | Chef de département, Doyen         |
+| Méthode | Route                                                                                      | Accès                                |
+| ------- | ------------------------------------------------------------------------------------------ | ------------------------------------ |
+| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&specialization=&semester=` | Session, filtré par rôle             |
+| GET     | `/api/timetable/filters`                                                                   | Personnel, Chef de département       |
+| GET     | `/api/timetable/grid?departmentId=&date=`                                                  | Chef de département, Doyen           |
+| GET     | `/api/timetable/ical`                                                                      | Étudiant                             |
+| GET     | `/api/timetable/conflicts?departmentId=`                                                   | Chef de département, Doyen, Rectorat |
+| POST    | `/api/sessions/proposals`                                                                  | Chef de département, Doyen           |
+| POST    | `/api/sessions`                                                                            | Chef de département, Doyen           |
+| POST    | `/api/sessions/:id/publish`                                                                | Chef de département, Doyen           |
+| POST    | `/api/sessions/:id/reschedule`                                                             | Chef de département, Doyen           |
+| POST    | `/api/sessions/:id/absence`                                                                | Chef de département, Doyen           |
+| POST    | `/api/sessions/:id/replacement`                                                            | Chef de département, Doyen           |
+| POST    | `/api/sessions/:id/makeup`                                                                 | Chef de département, Doyen           |
+| PATCH   | `/api/sessions/:id`                                                                        | Chef de département, Doyen           |
+| DELETE  | `/api/sessions/:id`                                                                        | Chef de département, Doyen           |
+| GET     | `/api/rooms`                                                                               | Doyen, Chef, Enseignant, Personnel   |
+| POST    | `/api/rooms`                                                                               | Chef de département, Doyen           |
+| PATCH   | `/api/rooms/:id/assignment`                                                                | Doyen                                |
+| GET     | `/api/rooms/:id/occupancy?weekStart=`                                                      | Doyen, Chef, Personnel, Rectorat     |
+| GET     | `/api/courses`                                                                             | Doyen, Chef, Enseignant, Personnel   |
+| POST    | `/api/courses`                                                                             | Chef de département, Doyen           |
+| PATCH   | `/api/courses/:id`                                                                         | Chef de département, Doyen           |
 
 Une séance contient : cours, enseignant (et remplaçant éventuel), groupe, salle, début, fin, type
 (`LECTURE`, `TUTORIAL`, `PRACTICAL`), semestre (`S1`, `S2`), statut, parité A/B, sous-groupe TP,
@@ -140,6 +151,16 @@ exposé. Le filtre `specialization` s’applique à l’EDT (D-01/E-07).
 avertissements RG-08 non bloquants (plus de 4 séances le même jour pour l’enseignant, plus de 5 pour
 le groupe, créneau déclaré indisponible dans les vœux, chevauchement d’une séance d’un étudiant
 endetté).
+
+`GET /api/timetable/conflicts` (E-05) renvoie `{ sessions, conflicts, blockingCount }` pour les
+chevauchements enseignant/salle/groupe (RG-04/05/06) de l’EDT complet. Le Chef est limité à son
+département, le Doyen/Rectorat peuvent cibler `departmentId`. Les types/capacités de salle (RG-07)
+sont refusés à l’enregistrement et ne peuvent donc pas subsister dans le rapport.
+
+`POST /api/sessions/proposals` (E-04) reçoit la même charge utile qu’une création de séance et
+renvoie jusqu’à six propositions `{ startsAt, endsAt, roomId, roomName, reason }` : créneaux libres
+pour le même enseignant et le même groupe, avec une salle attribuée libre, de type et de capacité
+conformes. Aucune proposition n’est enregistrée automatiquement.
 
 La semaine d’enseignement va du **samedi au jeudi**. Seul le vendredi est refusé
 (`400 NON_TEACHING_DAY`) ; les jours fériés et les vacances le sont aussi (`409
@@ -229,19 +250,28 @@ indiquée comme « à confirmer ».
 département de la session, avec `rooms` et `invigilators`. Les filtres `specialization` et `section`
 sont optionnels ; aucun autre département n’est accessible.
 
-## Éditions (M5 — D-01/D-02)
+## Éditions (M5 — D-01 à D-05)
 
 | Méthode | Route                                                            | Accès                                |
 | ------- | ---------------------------------------------------------------- | ------------------------------------ |
 | GET     | `/api/editions/timetable.pdf?specialization=&section=&semester=` | Personnel ATS, Chef, Doyen, Rectorat |
 | GET     | `/api/editions/emd.pdf?specialization=&section=&semester=`       | Personnel ATS, Chef, Doyen, Rectorat |
+| GET     | `/api/editions/teachers`                                         | Chef, Doyen, Rectorat                |
+| GET     | `/api/editions/teacher-timetable.pdf?teacherId=`                 | Chef, Doyen, Rectorat                |
+| GET     | `/api/editions/teacher-workload.pdf?teacherId=`                  | Chef, Doyen, Rectorat                |
+| GET     | `/api/rooms/:id/occupancy?weekStart=`                            | Doyen, Chef, Personnel, Rectorat     |
 
-Les deux routes renvoient un PDF (`application/pdf`, `Content-Disposition: attachment`) conforme aux
-données **publiées** : l’EDT est groupé par section et groupe, le planning EMD contient la matière,
-la date, le créneau, la ou les salles, la section/groupe et les surveillants. Le personnel ATS est
-limité à son département ; le Chef à son département ; le Doyen et le Rectorat peuvent cibler un
-département avec `departmentId`. `specialization` est obligatoire (`400` sinon). Les rôles
-Enseignant et Étudiant reçoivent `403`.
+Les routes PDF renvoient un document (`application/pdf`, `Content-Disposition: attachment`) conforme
+aux données **publiées** : D-01 groupe l’EDT par section/groupe, D-02 contient matière, date,
+créneau, salle(s), section/groupe et surveillants, D-03 l’EDT d’un enseignant et D-05 sa charge
+RG-15 avec l’écart RG-18. Le personnel ATS est limité à son département ; le Chef à son département
+(y compris un enseignant transversal qui y a une affectation validée) ; le Doyen et le Rectorat
+peuvent cibler un département avec `departmentId`. `specialization` est obligatoire (`400` sinon).
+Les rôles Enseignant et Étudiant reçoivent `403`.
+
+`GET /api/rooms/:id/occupancy` (D-04) renvoie la grille d’une semaine (samedi → jeudi) avec
+`occupiedSlots`, `freeSlots` et `occupancyRate`; le Chef ne peut lire que les salles de son
+département et le taux est identique à celui du tableau de bord TB-04.
 
 ## Dettes académiques (RG-21)
 
@@ -442,9 +472,12 @@ La clôture d’appel marque absents les étudiants non pointés et déclenche l
 synchronisation hors ligne n’insère que les enregistrements manquants ; les corrections passent par
 la feuille manuelle avec un motif obligatoire et sont auditées.
 
-Les écrans N1 de campagne et d’affectation ne sont pas encore exposés ; leurs routes backend
-existent : `GET/POST /api/teaching/campaigns`, `POST /api/teaching/campaigns/:id/close`,
+Le Chef dispose de l’écran **Vœux et charges** (`/app/voeux`) et des routes suivantes :
+`GET/POST /api/teaching/campaigns`, `GET /api/teaching/campaigns/:id/admin` (suivi, besoins,
+affectations, fiches et charges), `POST /api/teaching/campaigns/:id/close`,
+`POST /api/teaching/campaigns/:id/proposal` (proposition automatique V-04),
+`POST /api/teaching/campaigns/:id/validate` (validation en lot V-06),
 `POST /api/teaching/reminders`, `POST /api/teaching/assignments`,
-`PATCH /api/teaching/assignments/:id`, `PATCH /api/teaching/settings`,
+`PATCH /api/teaching/assignments/:id`, `GET/PATCH /api/teaching/settings`,
 `GET /api/teacher-absences`, `POST /api/teacher-absences/:id/decision`. La programmation EMD dispose
 en revanche de l’écran Chef/Doyen `/app/examens-admin`.

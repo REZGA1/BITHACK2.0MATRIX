@@ -7,7 +7,7 @@ export const departmentsRouter = Router();
 departmentsRouter.get(
   '/departments',
   requireSession,
-  requireRole('DOYEN', 'CHEF_DE_DEPARTEMENT'),
+  requireRole('DOYEN', 'CHEF_DE_DEPARTEMENT', 'RECTORAT'),
   listDepartments,
 );
 

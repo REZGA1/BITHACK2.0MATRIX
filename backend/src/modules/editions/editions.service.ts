@@ -8,7 +8,17 @@ import {
   listRoomsForExams,
 } from '../exams/exams.repository.js';
 import { listSessions } from '../timetable/timetable.repository.js';
-import type { EditionQuery } from './editions.validation.js';
+import {
+  listDepartmentTeachers,
+  listTeacherOptions,
+  teacherTeachesInDepartment,
+} from '../teaching/teaching.repository.js';
+import {
+  getTeacherTimetableDocument,
+  getTeacherWorkloadDocument,
+} from '../teacher-documents/teacher-documents.service.js';
+import { findUserById } from '../users/users.repository.js';
+import type { EditionQuery, EditionTeacherQuery } from './editions.validation.js';
 
 const TYPE_LABEL: Record<string, string> = {
   LECTURE: 'CM',
@@ -156,6 +166,63 @@ export async function getSpecialtyTimetablePdf(actor: Actor, query: EditionQuery
     body: createTextPdf(lines),
     fileName: `EDT-${asciiFileName(query.specialization)}-${semesterLabel(query.semester)}.pdf`,
   };
+}
+
+// D-03/D-05 selector: the Chef sees the department teachers (including a
+// cross-department teacher with a validated assignment there); N2/N3 see all.
+export async function getEditionTeachers(actor: Actor) {
+  if (actor.role === 'CHEF_DE_DEPARTEMENT') {
+    if (!actor.departmentId) {
+      throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+    }
+    const teachers = await listDepartmentTeachers(actor.departmentId);
+    return teachers
+      .map((teacher) => ({
+        id: teacher.id,
+        name: teacher.name,
+        grade: teacher.grade,
+        teacherStatus: teacher.teacherStatus,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  }
+  if (actor.role === 'DOYEN' || actor.role === 'RECTORAT') {
+    return listTeacherOptions();
+  }
+  throw new HttpError(403, 'FORBIDDEN', 'You cannot list edition teachers');
+}
+
+// D-03/D-05: the Chef may print a teacher of their own department (including a
+// cross-department teacher with a validated assignment there). N2/N3 see all.
+async function assertTeacherEditionAccess(actor: Actor, teacherId: string): Promise<void> {
+  if (actor.role === 'DOYEN' || actor.role === 'RECTORAT') {
+    return;
+  }
+  if (actor.role !== 'CHEF_DE_DEPARTEMENT') {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot download this document');
+  }
+  if (!actor.departmentId) {
+    throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+  }
+  const teacher = await findUserById(teacherId);
+  if (!teacher || teacher.role !== 'TEACHER') {
+    throw new HttpError(404, 'TEACHER_NOT_FOUND', 'Teacher not found');
+  }
+  if (
+    teacher.departmentId !== actor.departmentId &&
+    !(await teacherTeachesInDepartment(teacherId, actor.departmentId))
+  ) {
+    throw new HttpError(403, 'FORBIDDEN', 'This teacher is not in your department');
+  }
+}
+
+export async function getTeacherTimetablePdfForManager(actor: Actor, query: EditionTeacherQuery) {
+  await assertTeacherEditionAccess(actor, query.teacherId);
+  return getTeacherTimetableDocument(query.teacherId);
+}
+
+export async function getTeacherWorkloadPdfForManager(actor: Actor, query: EditionTeacherQuery) {
+  await assertTeacherEditionAccess(actor, query.teacherId);
+  return getTeacherWorkloadDocument(query.teacherId);
 }
 
 // D-02: published EMD planning of a specialty with rooms and invigilators.

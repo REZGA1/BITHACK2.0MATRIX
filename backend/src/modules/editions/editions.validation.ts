@@ -14,3 +14,10 @@ export const editionQuerySchema = z.object({
 });
 
 export type EditionQuery = z.infer<typeof editionQuerySchema>;
+
+// D-03/D-05: the Chef/Doyen/Rectorat targets one teacher.
+export const editionTeacherQuerySchema = z.object({
+  teacherId: idField,
+});
+
+export type EditionTeacherQuery = z.infer<typeof editionTeacherQuerySchema>;
