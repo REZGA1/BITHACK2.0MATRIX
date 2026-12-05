@@ -1495,6 +1495,80 @@ test.describe('A2 — Enseignant', () => {
     await teacher.dispose();
   });
 
+  test('RG-07/RG-21 : la capacité compte les étudiants endettés et les salles libres sont listées', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const startsAt = '2027-04-03T07:00:00.000Z';
+    const endsAt = '2027-04-03T08:30:00.000Z';
+
+    const withDebt = await chef.get(
+      `/api/rooms/available?courseId=demo-course-inf302&groupId=demo-group-l3b&sessionType=PRACTICAL&startsAt=${encodeURIComponent(startsAt)}&endsAt=${encodeURIComponent(endsAt)}`,
+    );
+    expect(withDebt.ok()).toBeTruthy();
+    const debtBody = (await withDebt.json()).data as {
+      headcount: number;
+      homeCount: number;
+      debtCount: number;
+      rooms: Array<{ name: string; capacity: number | null }>;
+    };
+    expect(debtBody.homeCount).toBe(30);
+    expect(debtBody.debtCount).toBe(2);
+    expect(debtBody.headcount).toBe(32);
+    expect(debtBody.rooms.every((room) => (room.capacity ?? 0) >= 32)).toBe(true);
+    // B14 has 30 seats: enough for the 30 home students, not for the 2 debts.
+    expect(debtBody.rooms.some((room) => room.name === 'B14')).toBe(false);
+
+    const withoutDebt = await chef.get(
+      `/api/rooms/available?courseId=demo-course-inf302&groupId=demo-group-l3a&sessionType=PRACTICAL&startsAt=${encodeURIComponent(startsAt)}&endsAt=${encodeURIComponent(endsAt)}`,
+    );
+    const noDebtBody = (await withoutDebt.json()).data as {
+      headcount: number;
+      debtCount: number;
+      rooms: Array<{ name: string }>;
+    };
+    expect(noDebtBody.debtCount).toBe(0);
+    expect(noDebtBody.headcount).toBe(30);
+    expect(noDebtBody.rooms.some((room) => room.name === 'B14')).toBe(true);
+
+    const tooSmall = await chef.post('/api/sessions', {
+      data: {
+        courseId: 'demo-course-inf301',
+        teacherId: 'demo-teacher-info',
+        groupId: 'demo-group-l3a',
+        roomId: 'demo-room-c301',
+        startsAt,
+        endsAt,
+        sessionType: 'LECTURE',
+        semester: 'S1',
+      },
+    });
+    expect(tooSmall.status()).toBe(409);
+    expect((await tooSmall.json()).error.code).toBe('ROOM_CAPACITY');
+
+    const fits = await chef.post('/api/sessions', {
+      data: {
+        courseId: 'demo-course-inf301',
+        teacherId: 'demo-teacher-info',
+        groupId: 'demo-group-l3a',
+        roomId: 'demo-room-a101',
+        startsAt,
+        endsAt,
+        sessionType: 'LECTURE',
+        semester: 'S1',
+      },
+    });
+    expect(fits.status()).toBe(201);
+    const createdId = (await fits.json()).data.session.id as string;
+    expect((await chef.delete(`/api/sessions/${createdId}`)).status()).toBe(204);
+    await chef.dispose();
+
+    const teacher = await signedInRequest(accounts.teacher);
+    const forbidden = await teacher.get(
+      `/api/rooms/available?courseId=demo-course-inf302&groupId=demo-group-l3b&sessionType=TUTORIAL&startsAt=${encodeURIComponent(startsAt)}&endsAt=${encodeURIComponent(endsAt)}`,
+    );
+    expect(forbidden.status()).toBe(403);
+    await teacher.dispose();
+  });
+
   test('M5 : le chef édite l’EDT et la charge d’un enseignant et le plan d’occupation', async () => {
     const chef = await signedInRequest(accounts.chef);
 

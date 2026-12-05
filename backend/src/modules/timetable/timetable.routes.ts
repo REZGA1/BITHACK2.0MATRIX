@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireSession } from '../auth/auth.middleware.js';
 import {
+  getAvailableRoomsHandler,
   getCalendarHandler,
   getConflictReportHandler,
   getCoursesHandler,
@@ -47,6 +48,8 @@ timetableRouter.patch('/sessions/:id', requireSession, patchSession);
 timetableRouter.delete('/sessions/:id', requireSession, removeSession);
 
 timetableRouter.get('/rooms', requireSession, getRoomsHandler);
+// RG-07 / RG-21: available rooms for a slot, debt students included.
+timetableRouter.get('/rooms/available', requireSession, getAvailableRoomsHandler);
 timetableRouter.post('/rooms', requireSession, postRoom);
 timetableRouter.patch('/rooms/:id/assignment', requireSession, patchRoomAssignment);
 timetableRouter.get('/rooms/:id/occupancy', requireSession, getRoomOccupancyHandler);

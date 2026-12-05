@@ -412,6 +412,13 @@ dépendance.
 - **Propositions de résolution** (E-04) : calculées à la demande après un `409 TIMETABLE_CONFLICT`,
   elles proposent des créneaux libres avec une salle attribuée compatible ; le Chef applique la
   proposition puis enregistre. Rien n’est déplacé implicitement.
+- **Capacité et dettes (RG-07/RG-21)** : l’effectif d’une séance est le groupe d’accueil **plus**
+  les étudiants endettés inscrits à la même matière et au même groupe. Le dépassement de capacité est
+  bloquant (`409 ROOM_CAPACITY`), et les propositions de résolution filtrent les salles avec ce même
+  effectif. `GET /api/rooms/available` renvoie l’effectif, la part en dette et les salles libres
+  compatibles ; le formulaire de séance les affiche et permet de sélectionner une salle directement.
+  L’appel et les absences utilisaient déjà `listStudentsForCourseGroup`, donc l’effectif affiché est
+  cohérent avec la feuille de présence.
 - **Éditions** (`/app/editions`), D-01 à D-05 : les PDF D-03/D-05 sont générés par les mêmes
   fonctions que côté enseignant et filtrés par département ; D-04 réutilise exactement le calcul de
   `GET /api/rooms/:id/occupancy`, donc le taux du tableau de bord TB-04 et celui de l’édition sont

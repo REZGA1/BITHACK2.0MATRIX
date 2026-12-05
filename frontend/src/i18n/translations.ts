@@ -1183,6 +1183,15 @@ const fr = {
   'sessionForm.noProposals': 'Aucune proposition disponible.',
   'sessionForm.proposalsError': 'Impossible de calculer les propositions.',
   'sessionForm.proposalApplied': 'Proposition appliquée, vous pouvez enregistrer la séance.',
+  'sessionForm.headcount': 'Effectif : {count} étudiant(s)',
+  'sessionForm.debtCount': 'dont {count} en dette',
+  'sessionForm.capacityHint':
+    'Le comptage inclut les étudiants endettés inscrits à cette matière et à ce groupe (RG-21).',
+  'sessionForm.availableRooms': 'Salles disponibles',
+  'sessionForm.noAvailableRoom': 'Aucune salle disponible pour ce créneau.',
+  'sessionForm.groupBusy': 'Le groupe a déjà une séance sur ce créneau.',
+  'sessionForm.teacherBusy': 'L’enseignant a déjà une séance sur ce créneau.',
+  'sessionForm.pickRoom': 'Choisir cette salle',
 
   'dashboardAdmin.teacherAbsences': 'Absences des enseignants',
   'dashboardAdmin.presumed': 'Présumées',
@@ -2370,6 +2379,15 @@ const en: Record<TranslationKey, string> = {
   'sessionForm.noProposals': 'No proposal available.',
   'sessionForm.proposalsError': 'Unable to compute proposals.',
   'sessionForm.proposalApplied': 'Proposal applied, you can now save the session.',
+  'sessionForm.headcount': 'Headcount: {count} student(s)',
+  'sessionForm.debtCount': 'including {count} with an academic debt',
+  'sessionForm.capacityHint':
+    'The headcount includes indebted students registered for this module and group (RG-21).',
+  'sessionForm.availableRooms': 'Available rooms',
+  'sessionForm.noAvailableRoom': 'No room is available for this slot.',
+  'sessionForm.groupBusy': 'The group already has a session in this slot.',
+  'sessionForm.teacherBusy': 'The teacher already has a session in this slot.',
+  'sessionForm.pickRoom': 'Choose this room',
 
   'dashboardAdmin.teacherAbsences': 'Teacher absences',
   'dashboardAdmin.presumed': 'Presumed',
@@ -3537,6 +3555,15 @@ const ar: Record<TranslationKey, string> = {
   'sessionForm.noProposals': 'لا يوجد اقتراح متاح.',
   'sessionForm.proposalsError': 'تعذر حساب الاقتراحات.',
   'sessionForm.proposalApplied': 'تم تطبيق الاقتراح، يمكنك حفظ الحصة الآن.',
+  'sessionForm.headcount': 'العدد: {count} طالباً',
+  'sessionForm.debtCount': 'منهم {count} بدين أكاديمي',
+  'sessionForm.capacityHint':
+    'يشمل العدد الطلبة المدينين المسجلين في هذه المادة وهذا الفوج (RG-21).',
+  'sessionForm.availableRooms': 'القاعات المتاحة',
+  'sessionForm.noAvailableRoom': 'لا توجد قاعة متاحة لهذه الحصة.',
+  'sessionForm.groupBusy': 'الفوج لديه حصة أخرى في هذا التوقيت.',
+  'sessionForm.teacherBusy': 'الأستاذ لديه حصة أخرى في هذا التوقيت.',
+  'sessionForm.pickRoom': 'اختيار هذه القاعة',
 
   'dashboardAdmin.teacherAbsences': 'غيابات الأساتذة',
   'dashboardAdmin.presumed': 'مفترضة',

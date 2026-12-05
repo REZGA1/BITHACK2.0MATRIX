@@ -13,6 +13,7 @@ import {
   createRoom,
   createSession,
   deleteSession,
+  getAvailableRooms,
   getConflictReport,
   getCourses,
   getRoomOccupancy,
@@ -29,6 +30,7 @@ import {
 } from './timetable.service.js';
 import {
   assignReplacementSchema,
+  availableRoomsQuerySchema,
   cancelSessionSchema,
   conflictReportQuerySchema,
   createCourseSchema,
@@ -253,6 +255,20 @@ export async function getIcalHandler(
     res.setHeader('Content-Disposition', 'attachment; filename="emploi-du-temps.ics"');
     res.setHeader('Cache-Control', 'private, no-store');
     res.status(200).send(ics);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getAvailableRoomsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(availableRoomsQuerySchema, req.query);
+    res.status(200).json({ success: true, data: await getAvailableRooms(actor, query) });
   } catch (error) {
     next(error);
   }

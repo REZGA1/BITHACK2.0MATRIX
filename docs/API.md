@@ -132,6 +132,7 @@ Le tableau de bord expose aussi les indicateurs N1/N2 :
 | POST    | `/api/rooms`                                                                               | Chef de département, Doyen           |
 | PATCH   | `/api/rooms/:id/assignment`                                                                | Doyen                                |
 | GET     | `/api/rooms/:id/occupancy?weekStart=`                                                      | Doyen, Chef, Personnel, Rectorat     |
+| GET     | `/api/rooms/available?courseId=&groupId=&startsAt=&endsAt=&sessionType=&teacherId=`        | Chef de département, Doyen           |
 | GET     | `/api/courses`                                                                             | Doyen, Chef, Enseignant, Personnel   |
 | POST    | `/api/courses`                                                                             | Chef de département, Doyen           |
 | PATCH   | `/api/courses/:id`                                                                         | Chef de département, Doyen           |
@@ -161,6 +162,13 @@ sont refusés à l’enregistrement et ne peuvent donc pas subsister dans le rap
 renvoie jusqu’à six propositions `{ startsAt, endsAt, roomId, roomName, reason }` : créneaux libres
 pour le même enseignant et le même groupe, avec une salle attribuée libre, de type et de capacité
 conformes. Aucune proposition n’est enregistrée automatiquement.
+
+`POST /api/sessions` applique RG-07 avec l’effectif réel de la séance : les étudiants du groupe
+**plus** les étudiants endettés inscrits à cette matière et à ce groupe (RG-21). Si la salle est trop
+petite, la requête est refusée avec `409 ROOM_CAPACITY`. `GET /api/rooms/available` expose le même
+calcul et renvoie `{ headcount, homeCount, debtCount, groupBusy, teacherBusy, rooms }` : uniquement
+les salles disponibles, du bon type, assez grandes et libres sur le créneau. Le formulaire de séance
+affiche cet effectif (dont la part en dette) et permet de choisir directement une salle proposée.
 
 La semaine d’enseignement va du **samedi au jeudi**. Seul le vendredi est refusé
 (`400 NON_TEACHING_DAY`) ; les jours fériés et les vacances le sont aussi (`409

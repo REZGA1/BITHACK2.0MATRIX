@@ -1,6 +1,6 @@
 ---
 project: BITHACK2.0MATRIX
-memory_token: sha256:49f78f1e7c8b9920
+memory_token: sha256:2732d250053849c2
 updated_at: 2026-12-05
 base_commit: 0a58f97
 verified_checks:
@@ -90,34 +90,34 @@ Replace the placeholder names with the real team names.
 
 ## 4. Completed tasks
 
-| Date       | Owner | Completed task                                                                         | Evidence                                                                                                                                  |
-| ---------- | ----- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-03 | Team  | Monorepo foundation, pinned Node.js/npm, cross-platform docs                           | root `package.json`, `.nvmrc`, `README.md`                                                                                                |
-| 2026-12-03 | Team  | Better Auth, profile page and private avatar storage                                   | `backend/src/modules/auth/*`, `profile/*`                                                                                                 |
-| 2026-12-03 | Team  | Roles, departments, groups, account administration and audit                           | `users/*`, `departments/*`, migration `0001`                                                                                              |
-| 2026-12-03 | Team  | Timetable, attendance, materials, read-only grades and French UI                       | `timetable/*`, `attendance/*`, `materials/*`, `grades/*`, `frontend`                                                                      |
-| 2026-12-03 | Team  | Migration `0002` with conflict exclusion constraints and demo seed                     | `backend/drizzle/0002_*.sql`, `backend/src/scripts/seed.ts`                                                                               |
-| 2026-12-03 | Team  | Axios client, React Router and role-based navigation                                   | `frontend/src/lib/api.ts`, `App.tsx`, `components/AppLayout.tsx`                                                                          |
-| 2026-12-03 | Team  | Playwright API/E2E specs and French documentation                                      | `tests/*`, `docs/API.md`, `docs/decisions.md`                                                                                             |
-| 2026-12-04 | Team  | Student MVP: registration login, timetable, resources, QR, absences                    | migration `0003`, `attendance/*`, `justifications/*`, `notifications/*`                                                                   |
-| 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions          | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                                                                                  |
-| 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                         | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests                                                                  |
-| 2026-12-04 | Team  | Complete Teacher (A2): preferences, workload, absences, attendance, EMD, PDFs          | migration `0006`, `teaching/*`, `teacher-absences/*`, `teacher-documents/*`, tests API 29 / E2E 6 / i18n 2                                |
-| 2026-12-05 | Team  | M1 timetable rules: normal/Ramadan grid, holidays blocked                              | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests                  |
-| 2026-12-05 | Team  | Error visibility and Student navigation cleanup                                        | shared `ErrorAlert`, QR/scanner inline errors, justifications + decisions merged, `DecisionsPage.tsx` removed                             |
-| 2026-12-05 | Team  | Six-role specification split and A2 docs folded                                        | `docs/roles/00-index.md`, `A1`…`N3`, `README.md`, `docs/decisions.md`                                                                     |
-| 2026-12-05 | Team  | Student e-mail notifications (N-03/N-04) and A1 kit seed                               | migration `0009`, `notifications/*`, `NotificationsPage.tsx`, `seed.ts`, API/E2E tests                                                    |
-| 2026-12-05 | Team  | N3 rectorate, calendar CRUD, N1/N2/N3 dashboard, privacy and expanded kit              | `calendar/*`, `dashboard/*`, `RECTORAT`, `DashboardPage.tsx`, `CalendarPage.tsx`, `seed.ts`, API/E2E tests                                |
-| 2026-12-05 | Team  | Light/dark/system theme and A2 gaps V-07, RG-08, AE-06                                 | `lib/theme.tsx`, `ThemeToggle.tsx`, `index.css`, `timetable.service.ts`, `teaching.service.ts`, `theme.spec.ts`                           |
-| 2026-12-05 | Team  | True-black theme and student e-mail preference fix                                     | `index.css`, `NotificationsPage.tsx`, `translations.ts`, `e2e.spec.ts`, `theme.spec.ts`                                                   |
-| 2026-12-05 | Team  | Saturday–Thursday week and Chef-defined session times                                  | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `format.ts`, `TimetablePage.tsx`, `seed.ts`, API tests                    |
-| 2026-12-05 | Team  | Resend e-mail chain fixed; Lina (12345) inbox linked and opt-in enabled                | `email.ts`, `env.ts`, `index.ts`, `.env.example`, `README.md`, `docs/decisions.md`, real Resend send                                      |
-| 2026-12-05 | Team  | A2 remaining MVPs: V-01, V-03, V-07, E-09, AE-02                                       | migration `0010`, `background-tasks.ts`, `exams/*`, `ExamAdminPage.tsx`, tests API 46 / E2E 12                                            |
-| 2026-12-05 | Team  | Complete A3 Personnel ATS: calendar read, room attribution, occupancy, editions        | migration `0011`, `editions/*`, `RoomsPage.tsx`, `AtsExamsPage.tsx`, seed 12 typed rooms, tests API 52 / E2E 13                           |
-| 2026-12-05 | Team  | Professional UI/UX redesign: tokens, mega menu, mobile drawer, dashboards, footer      | `index.css`, `AppLayout.tsx`, `navigation.ts`, `ui/page.tsx`, dashboards, login, notifications; tests 68/68                               |
-| 2026-12-05 | Team  | Academic login panel image, left drawer, navy navbar and muted footer                  | `frontend/public/rectorat.webp`, `LoginPage.tsx`, `AppLayout.tsx`, `Brand.tsx`, `index.css`                                               |
-| 2026-12-05 | Team  | Trigger-anchored nav dropdowns, responsive login, navbar language selector             | `AppLayout.tsx`, `LoginPage.tsx`; typecheck/build/format and browser E2E 13/13 pass                                                       |
-| 2026-12-05 | Team  | N1 MVP completion: M0 UI, proposals, conflict report, editions D-03/04/05, TB-02/03/04 | `TeachingAdminPage.tsx`, `EditionsPage.tsx`, `teaching.service.ts`, `timetable.service.ts`, `dashboard.service.ts`, tests API 56 / E2E 14 |
+| Date       | Owner | Completed task                                                                                              | Evidence                                                                                                                                  |
+| ---------- | ----- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-03 | Team  | Monorepo foundation, pinned Node.js/npm, cross-platform docs                                                | root `package.json`, `.nvmrc`, `README.md`                                                                                                |
+| 2026-12-03 | Team  | Better Auth, profile page and private avatar storage                                                        | `backend/src/modules/auth/*`, `profile/*`                                                                                                 |
+| 2026-12-03 | Team  | Roles, departments, groups, account administration and audit                                                | `users/*`, `departments/*`, migration `0001`                                                                                              |
+| 2026-12-03 | Team  | Timetable, attendance, materials, read-only grades and French UI                                            | `timetable/*`, `attendance/*`, `materials/*`, `grades/*`, `frontend`                                                                      |
+| 2026-12-03 | Team  | Migration `0002` with conflict exclusion constraints and demo seed                                          | `backend/drizzle/0002_*.sql`, `backend/src/scripts/seed.ts`                                                                               |
+| 2026-12-03 | Team  | Axios client, React Router and role-based navigation                                                        | `frontend/src/lib/api.ts`, `App.tsx`, `components/AppLayout.tsx`                                                                          |
+| 2026-12-03 | Team  | Playwright API/E2E specs and French documentation                                                           | `tests/*`, `docs/API.md`, `docs/decisions.md`                                                                                             |
+| 2026-12-04 | Team  | Student MVP: registration login, timetable, resources, QR, absences                                         | migration `0003`, `attendance/*`, `justifications/*`, `notifications/*`                                                                   |
+| 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions                               | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                                                                                  |
+| 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                                              | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests                                                                  |
+| 2026-12-04 | Team  | Complete Teacher (A2): preferences, workload, absences, attendance, EMD, PDFs                               | migration `0006`, `teaching/*`, `teacher-absences/*`, `teacher-documents/*`, tests API 29 / E2E 6 / i18n 2                                |
+| 2026-12-05 | Team  | M1 timetable rules: normal/Ramadan grid, holidays blocked                                                   | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests                  |
+| 2026-12-05 | Team  | Error visibility and Student navigation cleanup                                                             | shared `ErrorAlert`, QR/scanner inline errors, justifications + decisions merged, `DecisionsPage.tsx` removed                             |
+| 2026-12-05 | Team  | Six-role specification split and A2 docs folded                                                             | `docs/roles/00-index.md`, `A1`…`N3`, `README.md`, `docs/decisions.md`                                                                     |
+| 2026-12-05 | Team  | Student e-mail notifications (N-03/N-04) and A1 kit seed                                                    | migration `0009`, `notifications/*`, `NotificationsPage.tsx`, `seed.ts`, API/E2E tests                                                    |
+| 2026-12-05 | Team  | N3 rectorate, calendar CRUD, N1/N2/N3 dashboard, privacy and expanded kit                                   | `calendar/*`, `dashboard/*`, `RECTORAT`, `DashboardPage.tsx`, `CalendarPage.tsx`, `seed.ts`, API/E2E tests                                |
+| 2026-12-05 | Team  | Light/dark/system theme and A2 gaps V-07, RG-08, AE-06                                                      | `lib/theme.tsx`, `ThemeToggle.tsx`, `index.css`, `timetable.service.ts`, `teaching.service.ts`, `theme.spec.ts`                           |
+| 2026-12-05 | Team  | True-black theme and student e-mail preference fix                                                          | `index.css`, `NotificationsPage.tsx`, `translations.ts`, `e2e.spec.ts`, `theme.spec.ts`                                                   |
+| 2026-12-05 | Team  | Saturday–Thursday week and Chef-defined session times                                                       | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `format.ts`, `TimetablePage.tsx`, `seed.ts`, API tests                    |
+| 2026-12-05 | Team  | Resend e-mail chain fixed; Lina (12345) inbox linked and opt-in enabled                                     | `email.ts`, `env.ts`, `index.ts`, `.env.example`, `README.md`, `docs/decisions.md`, real Resend send                                      |
+| 2026-12-05 | Team  | A2 remaining MVPs: V-01, V-03, V-07, E-09, AE-02                                                            | migration `0010`, `background-tasks.ts`, `exams/*`, `ExamAdminPage.tsx`, tests API 46 / E2E 12                                            |
+| 2026-12-05 | Team  | Complete A3 Personnel ATS: calendar read, room attribution, occupancy, editions                             | migration `0011`, `editions/*`, `RoomsPage.tsx`, `AtsExamsPage.tsx`, seed 12 typed rooms, tests API 52 / E2E 13                           |
+| 2026-12-05 | Team  | Professional UI/UX redesign: tokens, mega menu, mobile drawer, dashboards, footer                           | `index.css`, `AppLayout.tsx`, `navigation.ts`, `ui/page.tsx`, dashboards, login, notifications; tests 68/68                               |
+| 2026-12-05 | Team  | Academic login panel image, left drawer, navy navbar and muted footer                                       | `frontend/public/rectorat.webp`, `LoginPage.tsx`, `AppLayout.tsx`, `Brand.tsx`, `index.css`                                               |
+| 2026-12-05 | Team  | Trigger-anchored nav dropdowns, responsive login, navbar language selector                                  | `AppLayout.tsx`, `LoginPage.tsx`; typecheck/build/format and browser E2E 13/13 pass                                                       |
+| 2026-12-05 | Team  | N1 MVP completion: M0 UI, proposals, conflict report, editions D-03/04/05, TB-02/03/04, debt-aware capacity | `TeachingAdminPage.tsx`, `EditionsPage.tsx`, `teaching.service.ts`, `timetable.service.ts`, `dashboard.service.ts`, tests API 57 / E2E 15 |
 
 ## 5. Current state and next work
 
@@ -238,7 +238,11 @@ Replace the placeholder names with the real team names.
   teacher timetable/workload PDF, room occupancy grid). `GET /api/dashboard` adds TB-02
   (`teacherAbsences`), TB-03 (`charges`) and TB-04 (`rooms`). `POST /api/sessions/proposals` (E-04)
   and `GET /api/timetable/conflicts` (E-05) are wired into `SessionForm` and `TimetablePage`.
-  Overkill test data (campaigns labelled "… de test") is removed by the next seed.
+  RG-07 is now debt-aware (RG-21): the headcount is the group plus indebted students registered for
+  the module/group, `POST /api/sessions` refuses an undersized room (`409 ROOM_CAPACITY`), and
+  `GET /api/rooms/available` lists compatible free rooms. The session form shows the headcount, the
+  debt breakdown and clickable available rooms. Overkill test data (campaigns labelled "… de test")
+  is removed by the next seed.
 - The interface was redesigned without changing routes or permissions: a restrained navy/neutral
   token system, serif academic accents on the public side, a desktop mega menu, a mobile accordion
   drawer, shared page/stat/empty components, refined dashboards, tables, forms, notifications and a
@@ -334,6 +338,10 @@ Implemented API endpoints are documented in `docs/API.md`.
   a true neutral black (`0 0% 0%`) labelled « Noir ».
 - Session creation refuses a teacher without a validated assignment for the course/type/group
   (`409 TEACHER_NOT_ASSIGNED`) and returns RG-08 `warnings`; the teacher picker is not filtered.
+- Session room capacity (RG-07) counts the home group **plus** active indebted students registered
+  for the same module/group (RG-21). An undersized room is blocking (`409 ROOM_CAPACITY`).
+  `GET /api/rooms/available` returns the headcount, debt share, busy flags and free compatible
+  rooms; `SessionForm` displays them and lets the Chef pick one.
 - The teaching week is Saturday–Thursday (Friday only is non-instructional). The Chef de département
   sets each session's start/end time freely; the Doyen and automatic actions keep the shared grid.
 - Replacement dated sessions count in the replacement teacher's RG-15 workload (AE-06).
@@ -419,12 +427,13 @@ Verified on 2026-12-04:
   global dashboard still lists both departments.
 
 - 2026-12-05 (N1 MVP): `npm run typecheck`, `npm run build` and Prettier (`backend/src`,
-  `frontend/src`) pass. `npm run test:api` passes **56/56** after a reseed; the browser E2E suite
-  passes **14/14** (`E2E_NO_SEED=1` on the freshly seeded branch). New API coverage: campaign admin,
-  proposal + validation, settings, E-04/E-05, D-03/D-05 PDFs, D-04 occupancy and the new dashboard
-  blocks. The pre-existing EMD test now targets `demo-exam-inf301` so leftover ad-hoc EMDs cannot
-  make it flaky. Note: `npm run format:check` still warns about the untracked `.tmp-lang.mjs`, which
-  is outside `backend/src`/`frontend/src` and was not touched.
+  `frontend/src`) pass. `npm run test:api` passes **57/57** after a reseed; the browser E2E suite
+  passes **15/15** (`E2E_NO_SEED=1` on the freshly seeded branch). New API coverage: campaign admin,
+  proposal + validation, settings, E-04/E-05, D-03/D-05 PDFs, D-04 occupancy, the new dashboard
+  blocks, and the debt-aware capacity rule (`ROOM_CAPACITY`, `GET /api/rooms/available`). The
+  pre-existing EMD test now targets `demo-exam-inf301` so leftover ad-hoc EMDs cannot make it flaky.
+  Note: `npm run format:check` still warns about the untracked `.tmp-lang.mjs`, which is outside
+  `backend/src`/`frontend/src` and was not touched.
 
 Known gaps:
 

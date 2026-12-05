@@ -161,3 +161,21 @@ export const conflictReportQuerySchema = z.object({
 });
 
 export type ConflictReportQuery = z.infer<typeof conflictReportQuerySchema>;
+
+// RG-07: rooms available for one session slot. The headcount is the group plus
+// every active academic-debt student registered for the same module/group.
+export const availableRoomsQuerySchema = z
+  .object({
+    courseId: idField,
+    groupId: idField,
+    teacherId: idField.optional(),
+    startsAt: dateTimeField,
+    endsAt: dateTimeField,
+    sessionType: z.enum(SESSION_TYPES).optional(),
+  })
+  .refine((value) => new Date(value.endsAt) > new Date(value.startsAt), {
+    message: 'The end time must be after the start time',
+    path: ['endsAt'],
+  });
+
+export type AvailableRoomsQuery = z.infer<typeof availableRoomsQuerySchema>;

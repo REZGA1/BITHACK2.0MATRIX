@@ -363,70 +363,70 @@ TB-05 et TB-06 sont hors rôle N1 (respectivement N2 et N3).
 | Modules backend | `timetable/`, `teaching/`, `editions/`, `dashboard/`, `attendance/`, `justifications/`, `teacher-absences/`, `exams/`, `departments/`, `calendar/`, `audit/`                                                                                                                                                                                                                                                                                                          |
 | Routes N1 (API) | `POST/PATCH /api/sessions*`, `POST /api/sessions/proposals`, `GET /api/timetable/conflicts`, `GET/POST /api/teaching/campaigns*`, `POST /api/teaching/campaigns/:id/{proposal,validate,close}`, `GET /api/teaching/campaigns/:id/admin`, `PATCH /api/teaching/assignments/:id`, `GET/PATCH /api/teaching/settings`, `GET /api/editions/*`, `GET /api/dashboard`, `PATCH /api/justifications/:id`, `POST /api/teacher-absences/:id/decision`, `PATCH /api/courses/:id` |
 
-| ID    | État                  | Écart constaté                                                                |
-| ----- | --------------------- | ----------------------------------------------------------------------------- |
-| V-01  | `Vérifié`             | Création de campagne et needs dans `/app/voeux`, notifications à l'ouverture. |
-| V-02  | `Existant`            | Côté A2 (fiche verrouillée).                                                  |
-| V-03  | `Vérifié`             | Suivi des soumissions, retardataires et relance depuis `/app/voeux`.          |
-| V-04  | `Vérifié`             | Tableau besoins × vœux, proposition automatique par rang puis charge.         |
-| V-05  | `Vérifié`             | Affectation directe / vacataire dans `/app/voeux`.                            |
-| V-06  | `Vérifié`             | Validation par affectation ou en lot, notifications et audit.                 |
-| V-07  | `Vérifié`             | `TEACHER_NOT_ASSIGNED` + avertissements RG-08 à la création de séance.        |
-| V-08  | `Manquant`            | Pas de PDF récapitulatif des charges.                                         |
-| C-01  | `Vérifié`             | CRUD du calendrier par le Rectorat (N3).                                      |
-| C-02  | `Existant`            | Attribution N2 avec motif et audit, garde serveur par département.            |
-| E-00  | `Partiel`             | Grille normale codée en dur ; grille Ramadan configurable.                    |
-| E-01  | `Existant`            | `POST /api/sessions` + formulaire.                                            |
-| E-02  | `Existant`            | `409 TIMETABLE_CONFLICT` + exclusion PostgreSQL.                              |
-| E-03  | `Vérifié`             | Avertissements RG-08 renvoyés par la création de séance.                      |
-| E-04  | `Vérifié`             | `POST /api/sessions/proposals` + application dans le formulaire.              |
-| E-05  | `Vérifié`             | `GET /api/timetable/conflicts` (enseignant/salle/groupe).                     |
-| E-06  | `Partiel`             | Refus serveur d'une salle en maintenance ; pas de mock REST séparé.           |
-| E-07  | `Partiel`             | Vue département via `/timetable/grid` ; filtres incomplets.                   |
-| E-08  | `Partiel`             | Publication séance par séance ; pas de génération des dates.                  |
-| E-09  | `Existant`            | `exams/*` + `/app/examens-admin` (conflits, propositions, publication).       |
-| E-10  | `Partiel`             | Choix A1 existe ; avertissement N1 absent.                                    |
-| E-11  | `Partiel`             | Parité A/B et sous-groupes TP modélisés ; TP 3 h non vérifié.                 |
-| E-12  | `Manquant`            | Détails EMD non programmables.                                                |
-| E-13  | `Manquant`            | Pas de reconduction.                                                          |
-| E-14  | `Manquant`            | Pas d'import CSV.                                                             |
-| E-15  | `Existant`            | iCal étudiant/enseignant.                                                     |
-| P-00  | `Existant`            | Réglages par matière dans Administration → Ressources et seuil par module.    |
-| P-01  | `Existant`            | Feuille pré-remplie.                                                          |
-| P-02  | `Existant`            | QR 20 s.                                                                      |
-| P-03  | `Existant`            | Clôture + correction auditée.                                                 |
-| P-04  | `Vérifié`             | Compteurs conformes côté étudiant et tableau de bord N1.                      |
-| P-05  | `Vérifié`             | Préavis unique.                                                               |
-| P-06  | `Vérifié`             | Alerte + liste « au-delà du seuil » dans `GET /api/dashboard`.                |
-| P-07  | `Vérifié`             | Décision + recalcul + sortie de la liste d'alerte N1.                         |
-| P-08  | `Existant`            | Synchronisation hors ligne.                                                   |
-| P-09  | `Existant`            | PDF d'appel A2.                                                               |
-| P-10  | `Manquant`            | Pas de rapport d'assiduité.                                                   |
-| P-11  | `Partiel`             | Décisions de démo seedées ; pas de workflow N1→N2.                            |
-| P-12  | `Manquant`            | PROGRES non branché.                                                          |
-| AE-01 | `Vérifié`             | Déclaration + notifications.                                                  |
-| AE-02 | `Vérifié`             | Détection + notification N1.                                                  |
-| AE-03 | `Vérifié`             | Décision N1.                                                                  |
-| AE-04 | `Vérifié`             | Séance annulée visible.                                                       |
-| AE-05 | `Vérifié`             | TB-02 dans `GET /api/dashboard` (par enseignant, par matière, à remplacer).   |
-| AE-06 | `Partiel`             | Remplacement possible ; pas de proposition automatique.                       |
-| AE-07 | `Existant`            | Rattrapage.                                                                   |
-| AE-08 | `Manquant`            | Pas de synthèse mensuelle.                                                    |
-| N-01  | `Vérifié`             | Centre + compteur.                                                            |
-| N-02  | `Vérifié`             | WebSocket + repli.                                                            |
-| N-03  | `Vérifié` (optionnel) | Resend + adresse déclarée ; payload capturé sur serveur de test.              |
-| N-04  | `Vérifié`             | Préférences.                                                                  |
-| D-01  | `Vérifié`             | `/app/editions` + `GET /api/editions/timetable.pdf`.                          |
-| D-02  | `Vérifié`             | `/app/editions` + `GET /api/editions/emd.pdf`.                                |
-| D-03  | `Vérifié`             | `GET /api/editions/teacher-timetable.pdf?teacherId=` et `/app/editions`.      |
-| D-04  | `Vérifié`             | `/app/editions` + `GET /api/rooms/:id/occupancy`.                             |
-| D-05  | `Vérifié`             | `GET /api/editions/teacher-workload.pdf?teacherId=` et `/app/editions`.       |
-| TB-01 | `Vérifié`             | `GET /api/dashboard` : compteurs, seuils et liste d'alerte.                   |
-| TB-02 | `Vérifié`             | `teacherAbsences` + section « Absences des enseignants » du dashboard.        |
-| TB-03 | `Vérifié`             | `charges` + section « Charges et vœux » du dashboard.                         |
-| TB-04 | `Vérifié`             | `rooms` + section « Occupation des salles » du dashboard.                     |
-| B-01  | `Manquant`            | Pas de délégation.                                                            |
-| B-02  | `Partiel`             | Supports versionnés existants ; accès par module à vérifier.                  |
+| ID    | État                  | Écart constaté                                                                  |
+| ----- | --------------------- | ------------------------------------------------------------------------------- |
+| V-01  | `Vérifié`             | Création de campagne et needs dans `/app/voeux`, notifications à l'ouverture.   |
+| V-02  | `Existant`            | Côté A2 (fiche verrouillée).                                                    |
+| V-03  | `Vérifié`             | Suivi des soumissions, retardataires et relance depuis `/app/voeux`.            |
+| V-04  | `Vérifié`             | Tableau besoins × vœux, proposition automatique par rang puis charge.           |
+| V-05  | `Vérifié`             | Affectation directe / vacataire dans `/app/voeux`.                              |
+| V-06  | `Vérifié`             | Validation par affectation ou en lot, notifications et audit.                   |
+| V-07  | `Vérifié`             | `TEACHER_NOT_ASSIGNED` + avertissements RG-08 à la création de séance.          |
+| V-08  | `Manquant`            | Pas de PDF récapitulatif des charges.                                           |
+| C-01  | `Vérifié`             | CRUD du calendrier par le Rectorat (N3).                                        |
+| C-02  | `Existant`            | Attribution N2 avec motif et audit, garde serveur par département.              |
+| E-00  | `Partiel`             | Grille normale codée en dur ; grille Ramadan configurable.                      |
+| E-01  | `Existant`            | `POST /api/sessions` + formulaire.                                              |
+| E-02  | `Vérifié`             | `409 TIMETABLE_CONFLICT` + RG-07 `ROOM_CAPACITY` avec effectif groupe + dettes. |
+| E-03  | `Vérifié`             | Avertissements RG-08 renvoyés par la création de séance.                        |
+| E-04  | `Vérifié`             | `POST /api/sessions/proposals` + `GET /api/rooms/available` dans le formulaire. |
+| E-05  | `Vérifié`             | `GET /api/timetable/conflicts` (enseignant/salle/groupe).                       |
+| E-06  | `Partiel`             | Refus serveur d'une salle en maintenance ; pas de mock REST séparé.             |
+| E-07  | `Partiel`             | Vue département via `/timetable/grid` ; filtres incomplets.                     |
+| E-08  | `Partiel`             | Publication séance par séance ; pas de génération des dates.                    |
+| E-09  | `Existant`            | `exams/*` + `/app/examens-admin` (conflits, propositions, publication).         |
+| E-10  | `Partiel`             | Choix A1 existe ; avertissement N1 absent.                                      |
+| E-11  | `Partiel`             | Parité A/B et sous-groupes TP modélisés ; TP 3 h non vérifié.                   |
+| E-12  | `Manquant`            | Détails EMD non programmables.                                                  |
+| E-13  | `Manquant`            | Pas de reconduction.                                                            |
+| E-14  | `Manquant`            | Pas d'import CSV.                                                               |
+| E-15  | `Existant`            | iCal étudiant/enseignant.                                                       |
+| P-00  | `Existant`            | Réglages par matière dans Administration → Ressources et seuil par module.      |
+| P-01  | `Existant`            | Feuille pré-remplie.                                                            |
+| P-02  | `Existant`            | QR 20 s.                                                                        |
+| P-03  | `Existant`            | Clôture + correction auditée.                                                   |
+| P-04  | `Vérifié`             | Compteurs conformes côté étudiant et tableau de bord N1.                        |
+| P-05  | `Vérifié`             | Préavis unique.                                                                 |
+| P-06  | `Vérifié`             | Alerte + liste « au-delà du seuil » dans `GET /api/dashboard`.                  |
+| P-07  | `Vérifié`             | Décision + recalcul + sortie de la liste d'alerte N1.                           |
+| P-08  | `Existant`            | Synchronisation hors ligne.                                                     |
+| P-09  | `Existant`            | PDF d'appel A2.                                                                 |
+| P-10  | `Manquant`            | Pas de rapport d'assiduité.                                                     |
+| P-11  | `Partiel`             | Décisions de démo seedées ; pas de workflow N1→N2.                              |
+| P-12  | `Manquant`            | PROGRES non branché.                                                            |
+| AE-01 | `Vérifié`             | Déclaration + notifications.                                                    |
+| AE-02 | `Vérifié`             | Détection + notification N1.                                                    |
+| AE-03 | `Vérifié`             | Décision N1.                                                                    |
+| AE-04 | `Vérifié`             | Séance annulée visible.                                                         |
+| AE-05 | `Vérifié`             | TB-02 dans `GET /api/dashboard` (par enseignant, par matière, à remplacer).     |
+| AE-06 | `Partiel`             | Remplacement possible ; pas de proposition automatique.                         |
+| AE-07 | `Existant`            | Rattrapage.                                                                     |
+| AE-08 | `Manquant`            | Pas de synthèse mensuelle.                                                      |
+| N-01  | `Vérifié`             | Centre + compteur.                                                              |
+| N-02  | `Vérifié`             | WebSocket + repli.                                                              |
+| N-03  | `Vérifié` (optionnel) | Resend + adresse déclarée ; payload capturé sur serveur de test.                |
+| N-04  | `Vérifié`             | Préférences.                                                                    |
+| D-01  | `Vérifié`             | `/app/editions` + `GET /api/editions/timetable.pdf`.                            |
+| D-02  | `Vérifié`             | `/app/editions` + `GET /api/editions/emd.pdf`.                                  |
+| D-03  | `Vérifié`             | `GET /api/editions/teacher-timetable.pdf?teacherId=` et `/app/editions`.        |
+| D-04  | `Vérifié`             | `/app/editions` + `GET /api/rooms/:id/occupancy`.                               |
+| D-05  | `Vérifié`             | `GET /api/editions/teacher-workload.pdf?teacherId=` et `/app/editions`.         |
+| TB-01 | `Vérifié`             | `GET /api/dashboard` : compteurs, seuils et liste d'alerte.                     |
+| TB-02 | `Vérifié`             | `teacherAbsences` + section « Absences des enseignants » du dashboard.          |
+| TB-03 | `Vérifié`             | `charges` + section « Charges et vœux » du dashboard.                           |
+| TB-04 | `Vérifié`             | `rooms` + section « Occupation des salles » du dashboard.                       |
+| B-01  | `Manquant`            | Pas de délégation.                                                              |
+| B-02  | `Partiel`             | Supports versionnés existants ; accès par module à vérifier.                    |
 
 Comptes de démo du dépôt (hors CDC) : `chef.info@demo.test` / `Amel` (Informatique) et
 `chef.math@demo.test` / `Karim` (Mathématiques), pour démontrer l'isolation.

@@ -55,6 +55,7 @@ import {
   type TimetableSession,
 } from './timetable.repository.js';
 import type {
+  AvailableRoomsQuery,
   ConflictReportQuery,
   CreateCourseInput,
   CreateMakeupInput,
@@ -273,6 +274,20 @@ async function validateSessionInput(
   }
   if (input.endsAt <= input.startsAt) {
     throw new HttpError(400, 'INVALID_TIME_RANGE', 'The end time must be after the start time');
+  }
+
+  // RG-07 / RG-21: the attendance headcount includes the home group and every
+  // indebted student registered for this module in that group. A room that
+  // cannot seat that headcount is a blocking conflict.
+  if (room.capacity !== null) {
+    const headcount = (await listStudentsForCourseGroup(input.courseId, input.groupId)).length;
+    if (headcount > room.capacity) {
+      throw new HttpError(
+        409,
+        'ROOM_CAPACITY',
+        `La salle ${room.name} (capacité ${room.capacity}) ne peut pas accueillir ${headcount} étudiants, étudiants endettés inclus. Choisissez une salle disponible de capacité suffisante.`,
+      );
+    }
   }
 
   if (options.enforceGrid !== false) {
@@ -1567,10 +1582,10 @@ export async function buildSessionProposals(
   const { from: firstDay } = dayBounds(base);
   const rangeEnd = new Date(firstDay.getTime() + 10 * 86_400_000);
 
-  const [sessions, rooms, rosterCounts, calendarEntries, settings] = await Promise.all([
+  const [sessions, rooms, studentIds, calendarEntries, settings] = await Promise.all([
     listSessions({ from: firstDay, to: rangeEnd }),
     listRooms(departmentId),
-    countActiveStudentsByGroup(departmentId),
+    listStudentsForCourseGroup(input.courseId, input.groupId),
     listCalendarEntries({ departmentId, from: firstDay, to: rangeEnd }),
     getDepartmentSettings(departmentId),
   ]);
@@ -1578,10 +1593,12 @@ export async function buildSessionProposals(
   const sessionType = input.sessionType ?? 'LECTURE';
   const expectedTypes =
     sessionType === 'LECTURE' ? ['AMPHI'] : sessionType === 'TUTORIAL' ? ['TD'] : ['TP', 'LABO'];
-  const roster = rosterCounts.get(input.groupId) ?? 0;
+  // RG-21: indebted students attend the debt group sessions, so they count in
+  // the room capacity.
+  const headcount = studentIds.length;
   const eligibleRooms = rooms
     .filter((room) => room.status === 'AVAILABLE' && expectedTypes.includes(room.type))
-    .filter((room) => room.capacity === null || roster <= room.capacity)
+    .filter((room) => room.capacity === null || headcount <= room.capacity)
     .sort((a, b) => {
       if (a.id === input.roomId) return -1;
       if (b.id === input.roomId) return 1;
@@ -1730,6 +1747,100 @@ export async function getConflictReport(actor: Actor, query: ConflictReportQuery
     sessions: active.length,
     conflicts,
     blockingCount: conflicts.length,
+  };
+}
+
+// RG-07 / RG-21: list the rooms that can actually host this session. The
+// headcount is the group roster plus indebted students registered for the same
+// module in that group; only available, type-compatible, large-enough and free
+// rooms are returned.
+export async function getAvailableRooms(actor: Actor, query: AvailableRoomsQuery) {
+  assertCanManage(actor);
+  const [course, group] = await Promise.all([
+    findCourseById(query.courseId),
+    findGroupById(query.groupId),
+  ]);
+  if (!course) {
+    throw new HttpError(404, 'COURSE_NOT_FOUND', 'The selected module does not exist');
+  }
+  if (!group) {
+    throw new HttpError(404, 'GROUP_NOT_FOUND', 'The selected group does not exist');
+  }
+  if (group.departmentId !== course.departmentId) {
+    throw new HttpError(
+      400,
+      'GROUP_DEPARTMENT_MISMATCH',
+      'The selected group does not belong to the course department',
+    );
+  }
+  if (
+    actor.role === 'CHEF_DE_DEPARTEMENT' &&
+    course.departmentId !== requireActorDepartment(actor)
+  ) {
+    throw new HttpError(403, 'FORBIDDEN', 'This module is not in your department');
+  }
+
+  const startsAt = parseDate(query.startsAt, 'startsAt');
+  const endsAt = parseDate(query.endsAt, 'endsAt');
+  if (endsAt <= startsAt) {
+    throw new HttpError(400, 'INVALID_TIME_RANGE', 'The end time must be after the start time');
+  }
+
+  const sessionType = query.sessionType ?? 'LECTURE';
+  const requiredTypes =
+    sessionType === 'LECTURE' ? ['AMPHI'] : sessionType === 'TUTORIAL' ? ['TD'] : ['TP', 'LABO'];
+
+  const [studentIds, homeCounts, rooms, sessions] = await Promise.all([
+    listStudentsForCourseGroup(course.id, group.id),
+    countActiveStudentsByGroup(course.departmentId),
+    listRooms(course.departmentId),
+    listSessions({ from: startsAt, to: endsAt }),
+  ]);
+
+  const headcount = studentIds.length;
+  const homeCount = homeCounts.get(group.id) ?? 0;
+  const scheduled = sessions.filter(
+    (session) =>
+      session.status === 'SCHEDULED' &&
+      overlaps(session.startsAt, session.endsAt, startsAt, endsAt),
+  );
+  const busyRoomIds = new Set(scheduled.map((session) => session.roomId));
+  const groupBusy = scheduled.some((session) => session.groupId === group.id);
+  const teacherBusy = query.teacherId
+    ? scheduled.some(
+        (session) =>
+          session.teacherId === query.teacherId || session.replacementTeacherId === query.teacherId,
+      )
+    : false;
+
+  const available = rooms
+    .filter(
+      (room) =>
+        room.status === 'AVAILABLE' &&
+        requiredTypes.includes(room.type) &&
+        !busyRoomIds.has(room.id) &&
+        (room.capacity === null || room.capacity >= headcount),
+    )
+    .map((room) => ({
+      id: room.id,
+      name: room.name,
+      building: room.building,
+      capacity: room.capacity,
+      type: room.type,
+      departmentId: room.departmentId,
+      departmentName: room.departmentName,
+    }))
+    .sort((a, b) => (a.capacity ?? 0) - (b.capacity ?? 0) || a.name.localeCompare(b.name, 'fr'));
+
+  return {
+    headcount,
+    homeCount,
+    debtCount: Math.max(0, headcount - homeCount),
+    sessionType,
+    requiredTypes,
+    groupBusy,
+    teacherBusy,
+    rooms: available,
   };
 }
 

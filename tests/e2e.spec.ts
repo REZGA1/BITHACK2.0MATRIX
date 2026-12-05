@@ -151,6 +151,21 @@ test('un chef ouvre les vœux et charges puis les éditions', async ({ page }) =
   await expect(page.getByText('Plan d’occupation (D-04)')).toBeVisible();
 });
 
+test('un chef voit l’effectif et les salles disponibles pour une séance', async ({ page }) => {
+  await signIn(page, 'chef.info@demo.test', 'Amel');
+  await page.waitForURL('**/app/pilotage');
+
+  await openNav(page, 'Planification');
+  await page.getByRole('link', { name: 'Emploi du temps' }).click();
+  await page.getByRole('button', { name: 'Nouvelle séance' }).click();
+  await page.locator('#session-course').selectOption('demo-course-inf301');
+  await page.locator('#session-group').selectOption('demo-group-l3a');
+
+  await expect(page.getByText('Salles disponibles')).toBeVisible();
+  await expect(page.getByText('Le comptage inclut les étudiants endettés')).toBeVisible();
+  await expect(page.getByRole('button', { name: /A101/ })).toBeVisible();
+});
+
 test('un chef programme un EMD depuis l’écran dédié', async ({ page }) => {
   await signIn(page, 'chef.info@demo.test', 'Amel');
   await page.waitForURL('**/app/pilotage');

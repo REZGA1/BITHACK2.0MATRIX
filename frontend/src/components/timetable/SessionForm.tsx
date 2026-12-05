@@ -42,6 +42,23 @@ type SessionProposal = {
   reason: 'SAME_TRIO' | 'FREE_SLOT';
 };
 
+type AvailableRoom = {
+  id: string;
+  name: string;
+  building: string | null;
+  capacity: number | null;
+  type: string;
+};
+
+type AvailableRooms = {
+  headcount: number;
+  homeCount: number;
+  debtCount: number;
+  groupBusy: boolean;
+  teacherBusy: boolean;
+  rooms: AvailableRoom[];
+};
+
 function timePart(value: string): string {
   const date = new Date(value);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
@@ -107,6 +124,8 @@ export default function SessionForm({
   const [proposals, setProposals] = useState<SessionProposal[]>([]);
   const [proposalsLoading, setProposalsLoading] = useState(false);
   const [proposalStatus, setProposalStatus] = useState<string | null>(null);
+  const [available, setAvailable] = useState<AvailableRooms | null>(null);
+  const [availableLoading, setAvailableLoading] = useState(false);
 
   const selectedDepartment = departments.find((entry) => entry.id === departmentId);
   const availableCourses = useMemo(
@@ -170,6 +189,7 @@ export default function SessionForm({
   }, [courseId, groupId, sessionType, t]);
 
   const slotStart = isChef ? startTime : (slotFromKey(slot)?.start ?? '');
+  const slotEnd = isChef ? endTime : (slotFromKey(slot)?.end ?? '');
   const orderedTeachers = useMemo(() => {
     const preferred = (teacher: EligibleTeacher) =>
       teacher.preferredSlots.some((entry) => matchesSlot(entry, date, slotStart)) ? 0 : 1;
@@ -186,6 +206,46 @@ export default function SessionForm({
       return `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'fr');
     });
   }, [eligibleTeachers, date, slotStart]);
+
+  // RG-07 / RG-21: live headcount and rooms that fit it for the selected slot.
+  useEffect(() => {
+    if (!courseId || !groupId || !date || !slotStart || !slotEnd || gridBlocked) {
+      setAvailable(null);
+      setAvailableLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAvailableLoading(true);
+    const params = new URLSearchParams({
+      courseId,
+      groupId,
+      startsAt: toIsoFromLocal(date, slotStart),
+      endsAt: toIsoFromLocal(date, slotEnd),
+      sessionType,
+    });
+    if (teacherId) {
+      params.set('teacherId', teacherId);
+    }
+    void apiRequest<AvailableRooms>(`/api/rooms/available?${params.toString()}`)
+      .then((result) => {
+        if (!cancelled) {
+          setAvailable(result);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAvailable(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAvailableLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, groupId, date, slotStart, slotEnd, sessionType, teacherId, gridBlocked]);
 
   useEffect(() => {
     if (!departmentId) {
@@ -502,6 +562,58 @@ export default function SessionForm({
           </Select>
         </div>
       </div>
+
+      {availableLoading ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t('sessionForm.availableRooms')}
+        </p>
+      ) : available ? (
+        <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+          <p className="text-sm font-medium">
+            {t('sessionForm.headcount', { count: available.headcount })}
+            {available.debtCount > 0 ? (
+              <span className="ms-2 text-xs font-normal text-amber-700 dark:text-amber-300">
+                {t('sessionForm.debtCount', { count: available.debtCount })}
+              </span>
+            ) : null}
+          </p>
+          <p className="text-xs text-muted-foreground">{t('sessionForm.capacityHint')}</p>
+          {available.groupBusy ? (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              {t('sessionForm.groupBusy')}
+            </p>
+          ) : null}
+          {available.teacherBusy ? (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              {t('sessionForm.teacherBusy')}
+            </p>
+          ) : null}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              {t('sessionForm.availableRooms')}
+            </p>
+            {available.rooms.length === 0 ? (
+              <p className="text-xs text-destructive">{t('sessionForm.noAvailableRoom')}</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {available.rooms.map((room) => (
+                  <Button
+                    key={room.id}
+                    type="button"
+                    variant={room.id === roomId ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setRoomId(room.id)}
+                    title={t('sessionForm.pickRoom')}
+                  >
+                    {room.name}
+                    {room.capacity !== null ? ` · ${room.capacity} pl.` : ''}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
