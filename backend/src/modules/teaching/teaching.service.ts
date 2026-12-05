@@ -25,6 +25,7 @@ import {
   listOpenCampaignsDueForReminder,
   listPermanentTeachers,
   listPreferenceChoices,
+  listReplacementSessionsForTeacher,
   listSubmittedTeacherIds,
   markReminderSent,
   savePreference,
@@ -56,6 +57,35 @@ function countType(counts: WorkloadCounts, type: AssignmentRow['sessionType']) {
     counts.tutorial += 1;
   } else {
     counts.practical += 1;
+  }
+}
+
+type WorkloadEntry = {
+  departmentId: string;
+  departmentName: string;
+  tdWeight: number | null;
+  tpWeight: number | null;
+  counts: WorkloadCounts;
+  hours: number | null;
+  configured: boolean;
+};
+
+// RG-15: one CM counts 1.5 h, one TD/TP counts weight × 1.5 h. A missing
+// department weight makes the entry not computable instead of guessing.
+function addToEntry(entry: WorkloadEntry, sessionType: AssignmentRow['sessionType']): void {
+  countType(entry.counts, sessionType);
+  if (sessionType === 'LECTURE') {
+    if (entry.hours !== null) {
+      entry.hours += SESSION_HOURS;
+    }
+    return;
+  }
+  const weight = sessionType === 'TUTORIAL' ? entry.tdWeight : entry.tpWeight;
+  if (weight === null) {
+    entry.configured = false;
+    entry.hours = null;
+  } else if (entry.hours !== null) {
+    entry.hours += weight * SESSION_HOURS;
   }
 }
 
@@ -91,11 +121,18 @@ export async function getTeacherWorkload(actor: Actor) {
     throw new HttpError(404, 'USER_NOT_FOUND', 'Teacher profile not found');
   }
 
-  const assignments = (await listAssignmentsForTeacher(actor.id)).filter(
-    (assignment) => assignment.status === 'VALIDATED',
-  );
+  const [assignmentRows, replacementSessions] = await Promise.all([
+    listAssignmentsForTeacher(actor.id),
+    listReplacementSessionsForTeacher(actor.id),
+  ]);
+  const assignments = assignmentRows.filter((assignment) => assignment.status === 'VALIDATED');
 
-  const departmentIds = [...new Set(assignments.map((assignment) => assignment.departmentId))];
+  const departmentIds = [
+    ...new Set([
+      ...assignments.map((assignment) => assignment.departmentId),
+      ...replacementSessions.map((session) => session.departmentId),
+    ]),
+  ];
   if (profile.departmentId) {
     departmentIds.push(profile.departmentId);
   }
@@ -104,46 +141,34 @@ export async function getTeacherWorkload(actor: Actor) {
     settingsRows.map((settings) => [settings.departmentId, settings]),
   );
 
-  const byDepartment = new Map<
-    string,
-    {
-      departmentId: string;
-      departmentName: string;
-      tdWeight: number | null;
-      tpWeight: number | null;
-      counts: WorkloadCounts;
-      hours: number | null;
-      configured: boolean;
-    }
-  >();
+  const byDepartment = new Map<string, WorkloadEntry>();
+
+  const entryFor = (departmentId: string, departmentName: string): WorkloadEntry => {
+    const settings = settingsByDepartment.get(departmentId);
+    return (
+      byDepartment.get(departmentId) ?? {
+        departmentId,
+        departmentName,
+        tdWeight: settings?.tdWeight ?? null,
+        tpWeight: settings?.tpWeight ?? null,
+        counts: emptyCounts(),
+        hours: 0,
+        configured: true,
+      }
+    );
+  };
 
   for (const assignment of assignments) {
-    const settings = settingsByDepartment.get(assignment.departmentId);
-    const entry = byDepartment.get(assignment.departmentId) ?? {
-      departmentId: assignment.departmentId,
-      departmentName: assignment.departmentName,
-      tdWeight: settings?.tdWeight ?? null,
-      tpWeight: settings?.tpWeight ?? null,
-      counts: emptyCounts(),
-      hours: 0,
-      configured: true,
-    };
-    countType(entry.counts, assignment.sessionType);
-
-    if (assignment.sessionType === 'LECTURE') {
-      if (entry.hours !== null) {
-        entry.hours += SESSION_HOURS;
-      }
-    } else {
-      const weight = assignment.sessionType === 'TUTORIAL' ? entry.tdWeight : entry.tpWeight;
-      if (weight === null) {
-        entry.configured = false;
-        entry.hours = null;
-      } else if (entry.hours !== null) {
-        entry.hours += weight * SESSION_HOURS;
-      }
-    }
+    const entry = entryFor(assignment.departmentId, assignment.departmentName);
+    addToEntry(entry, assignment.sessionType);
     byDepartment.set(assignment.departmentId, entry);
+  }
+
+  // AE-06: the designated replacement carries the session in their volume.
+  for (const session of replacementSessions) {
+    const entry = entryFor(session.departmentId, session.departmentName);
+    addToEntry(entry, session.sessionType);
+    byDepartment.set(session.departmentId, entry);
   }
 
   const departments = [...byDepartment.values()].map((entry) => ({

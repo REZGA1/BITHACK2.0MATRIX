@@ -5,17 +5,17 @@ import { cn } from '@/lib/utils';
 
 const roleClasses: Record<Role, string> = {
   DOYEN: 'border-primary/25 bg-primary/10 text-primary',
-  CHEF_DE_DEPARTEMENT: 'border-blue-200 bg-blue-50 text-blue-800',
-  STAFF: 'border-slate-200 bg-slate-100 text-slate-700',
-  TEACHER: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  STUDENT: 'border-amber-200 bg-amber-50 text-amber-800',
-  RECTORAT: 'border-purple-200 bg-purple-50 text-purple-800',
+  CHEF_DE_DEPARTEMENT: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+  STAFF: 'border-border bg-muted text-muted-foreground',
+  TEACHER: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  STUDENT: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  RECTORAT: 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
 };
 
 const statusClasses: Record<UserStatus, string> = {
-  ACTIVE: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  PENDING_APPROVAL: 'border-amber-200 bg-amber-50 text-amber-800',
-  INACTIVE: 'border-slate-200 bg-slate-100 text-slate-600',
+  ACTIVE: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  PENDING_APPROVAL: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  INACTIVE: 'border-border bg-muted text-muted-foreground',
 };
 
 export function RoleBadge({ role, className }: { role: Role; className?: string }) {

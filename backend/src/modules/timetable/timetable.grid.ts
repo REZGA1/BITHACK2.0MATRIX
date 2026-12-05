@@ -1,6 +1,6 @@
 export type TimeSlot = { start: string; end: string };
 
-// Mandatory normal teaching grid (M1): Sunday–Thursday, 08:00–17:50.
+// Mandatory normal teaching grid (M1): Saturday–Thursday, 08:00–17:50.
 export const NORMAL_SLOTS: TimeSlot[] = [
   { start: '08:00', end: '09:30' },
   { start: '09:40', end: '11:10' },
@@ -10,7 +10,8 @@ export const NORMAL_SLOTS: TimeSlot[] = [
   { start: '16:20', end: '17:50' },
 ];
 
-export const TEACHING_WEEKDAYS = new Set(['Sun', 'Mon', 'Tue', 'Wed', 'Thu']);
+// Friday is the only non-teaching day; the week runs Saturday → Thursday.
+export const TEACHING_WEEKDAYS = new Set(['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu']);
 
 const algeriaTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Algiers',

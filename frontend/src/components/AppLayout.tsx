@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import Brand from '@/components/Brand';
 import LanguageSelector from '@/components/LanguageSelector';
+import ThemeToggle from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RoleBadge, StatusBadge } from '@/components/UserBadges';
@@ -95,7 +96,7 @@ function navigationFor(user: AppUser): NavItem[] {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+    <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
       {children}
     </div>
   );
@@ -199,6 +200,7 @@ export default function AppLayout() {
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <Brand />
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             <LanguageSelector />
             <div className="hidden text-end md:block">
               <p className="text-sm font-medium">{displayName(me)}</p>

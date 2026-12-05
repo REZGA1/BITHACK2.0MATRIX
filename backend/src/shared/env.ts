@@ -32,6 +32,13 @@ const optionalUrl = (fallback: string) =>
       .default(fallback),
   );
 
+// Empty values from a copied `.env.example` must mean "not configured", not an
+// invalid variable that prevents the API from starting.
+const optionalText = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   AWS_ACCESS_KEY_ID: z.string().min(1, 'AWS_ACCESS_KEY_ID is required'),
@@ -44,8 +51,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().max(65535).default(3001),
   // Optional e-mail notification channel (Bonus N-03). When absent, the API
   // simply keeps in-app notifications only.
-  RESEND_API_KEY: z.string().min(1).optional(),
-  EMAIL_FROM: z.string().min(1).optional(),
+  RESEND_API_KEY: optionalText,
+  EMAIL_FROM: optionalText,
   // Optional override for a local capture server in tests. Production uses the
   // real Resend endpoint by default.
   RESEND_API_URL: optionalUrl('https://api.resend.com/emails'),

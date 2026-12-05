@@ -182,6 +182,11 @@ TB-05 et TB-06 sont hors rôle N1 (respectivement N2 et N3).
 | RG-21 | Étudiants endettés                                                                                                                                                     | L'étudiant reste rattaché à son groupe et est inscrit individuellement aux matières en dette d'un autre groupe. Un chevauchement déclenche un avertissement au chef ; l'étudiant choisit la séance qu'il suit. L'appel et les absences de la dette sont suivis dans le groupe de la dette                                            |
 | RG-22 | Enseignants vacataires                                                                                                                                                 | Pas de fiche de vœux : le chef les affecte directement sur les besoins non couverts. Leur volume horaire suit RG-15                                                                                                                                                                                                                  |
 
+> **Décision projet (hors CDC)** : le prototype applique une semaine du **samedi au jeudi** — seul le
+> vendredi est non instructionnel — et le chef de département saisit librement l'heure de début et de
+> fin de chaque séance. Le texte CDC ci-dessus (dimanche à jeudi, grille fixe) reste la référence
+> d'origine.
+
 ## 11. Workflows (CDC §6)
 
 ### W0 — Vœux et affectation des charges (MVP)

@@ -108,6 +108,9 @@ test('un chef de département accède à l’administration et à la création d
   await page.getByRole('link', { name: 'Emploi du temps' }).click();
   await page.getByRole('button', { name: 'Nouvelle séance' }).click();
   await expect(page.getByRole('heading', { name: 'Nouvelle séance' })).toBeVisible();
+  // The department head sets the session times freely instead of a fixed slot.
+  await expect(page.getByLabel('Heure de début')).toBeVisible();
+  await expect(page.getByLabel('Heure de fin')).toBeVisible();
 });
 
 test('un enseignant consulte son enseignement, sa charge et ses absences', async ({ page }) => {
@@ -141,10 +144,24 @@ test('un étudiant enregistre une adresse e-mail de notification', async ({ page
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByText('Préférences enregistrées.')).toBeVisible();
 
+  // The opt-in checkbox must work even when the server has no Resend key.
+  // The state only flips after the PUT resolves, so click then wait.
+  const emailToggle = page.getByLabel('Recevoir les notifications par e-mail');
+  await expect(emailToggle).toBeEnabled();
+  if (await emailToggle.isChecked()) {
+    await emailToggle.click();
+    await expect(emailToggle).not.toBeChecked();
+  }
+  await emailToggle.click();
+  await expect(emailToggle).toBeChecked();
+
   await page.reload();
   await expect(page.getByLabel('Adresse e-mail de réception')).toHaveValue('lina.e2e@example.test');
+  await expect(page.getByLabel('Recevoir les notifications par e-mail')).toBeChecked();
 
   // Leave the seeded demo account without a test address.
+  await page.getByLabel('Recevoir les notifications par e-mail').click();
+  await expect(page.getByLabel('Recevoir les notifications par e-mail')).not.toBeChecked();
   await page.getByLabel('Adresse e-mail de réception').fill('');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByText('Préférences enregistrées.')).toBeVisible();

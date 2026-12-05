@@ -4,6 +4,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import Brand from '@/components/Brand';
 import LanguageSelector from '@/components/LanguageSelector';
+import ThemeToggle from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -98,7 +99,7 @@ export default function LoginPage() {
       <div className="h-1.5 brand-gradient" aria-hidden="true" />
       <div className="flex flex-1 items-center justify-center p-4">
         <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl border bg-card shadow-sm lg:grid-cols-[1.05fr_1fr]">
-          <aside className="brand-gradient hidden flex-col justify-between p-8 text-primary-foreground lg:flex">
+          <aside className="brand-gradient hidden flex-col justify-between p-8 text-white lg:flex">
             <div className="space-y-6">
               <div className="rounded-xl bg-white p-3 shadow-sm">
                 <img
@@ -110,22 +111,26 @@ export default function LoginPage() {
                 />
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-[0.18em] text-primary-foreground/80">
+                <p className="text-xs font-medium uppercase tracking-[0.18em] text-white/80">
                   {t('brand.portal')}
                 </p>
                 <h1 className="text-2xl font-semibold leading-tight">{t('common.university')}</h1>
-                <p className="text-sm text-primary-foreground/85">{t('brand.tagline')}</p>
+                <p className="text-sm text-white/85">{t('brand.tagline')}</p>
               </div>
             </div>
-            <p className="text-xs text-primary-foreground/70">{t('brand.space')}</p>
+            <p className="text-xs text-white/70">{t('brand.space')}</p>
           </aside>
 
           <div className="p-5 sm:p-8">
             <div className="mb-6 flex items-start justify-between gap-3 lg:hidden">
               <Brand variant="login" />
-              <LanguageSelector />
+              <div className="flex items-center gap-2">
+                <ThemeToggle />
+                <LanguageSelector />
+              </div>
             </div>
-            <div className="mb-4 hidden justify-end lg:flex">
+            <div className="mb-4 hidden items-center justify-end gap-2 lg:flex">
+              <ThemeToggle />
               <LanguageSelector />
             </div>
             <Card className="border-0 shadow-none">

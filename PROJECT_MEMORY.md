@@ -1,6 +1,6 @@
 ---
 project: BITHACK2.0MATRIX
-memory_token: sha256:2db48a0c72e7f3d4
+memory_token: sha256:492a5d8f571d23be
 updated_at: 2026-12-05
 base_commit: 0a58f97
 verified_checks:
@@ -103,11 +103,15 @@ Replace the placeholder names with the real team names.
 | 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                                                                 |
 | 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests                                                 |
 | 2026-12-04 | Team  | Complete Teacher (A2): preferences, workload, absences, attendance, EMD, PDFs | migration `0006`, `teaching/*`, `teacher-absences/*`, `teacher-documents/*`, tests API 29 / E2E 6 / i18n 2               |
-| 2026-12-05 | Team  | M1 timetable rules: Sunday–Thursday, normal/Ramadan grid, holidays blocked    | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests |
+| 2026-12-05 | Team  | M1 timetable rules: normal/Ramadan grid, holidays blocked                     | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests |
 | 2026-12-05 | Team  | Error visibility and Student navigation cleanup                               | shared `ErrorAlert`, QR/scanner inline errors, justifications + decisions merged, `DecisionsPage.tsx` removed            |
 | 2026-12-05 | Team  | Six-role specification split and A2 docs folded                               | `docs/roles/00-index.md`, `A1`…`N3`, `README.md`, `docs/decisions.md`                                                    |
 | 2026-12-05 | Team  | Student e-mail notifications (N-03/N-04) and A1 kit seed                      | migration `0009`, `notifications/*`, `NotificationsPage.tsx`, `seed.ts`, API/E2E tests                                   |
 | 2026-12-05 | Team  | N3 rectorate, calendar CRUD, N1/N2/N3 dashboard, privacy and expanded kit     | `calendar/*`, `dashboard/*`, `RECTORAT`, `DashboardPage.tsx`, `CalendarPage.tsx`, `seed.ts`, API/E2E tests               |
+| 2026-12-05 | Team  | Light/dark/system theme and A2 gaps V-07, RG-08, AE-06                        | `lib/theme.tsx`, `ThemeToggle.tsx`, `index.css`, `timetable.service.ts`, `teaching.service.ts`, `theme.spec.ts`          |
+| 2026-12-05 | Team  | True-black theme and student e-mail preference fix                            | `index.css`, `NotificationsPage.tsx`, `translations.ts`, `e2e.spec.ts`, `theme.spec.ts`                                  |
+| 2026-12-05 | Team  | Saturday–Thursday week and Chef-defined session times                         | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `format.ts`, `TimetablePage.tsx`, `seed.ts`, API tests   |
+| 2026-12-05 | Team  | Resend e-mail chain fixed; Lina (12345) inbox linked and opt-in enabled       | `email.ts`, `env.ts`, `index.ts`, `.env.example`, `README.md`, `docs/decisions.md`, real Resend send                     |
 
 ## 5. Current state and next work
 
@@ -125,6 +129,11 @@ Replace the placeholder names with the real team names.
   server. The API suite includes a real WebSocket delivery assertion and A2 permission checks.
 - A2 adds `teaching`, `teacher-absences` and `teacher-documents` modules, teacher attendance
   corrections/offline sync/PDF, teacher exams/calendar/iCal, and FR/EN/AR UI pages.
+- Session creation enforces V-07 (`TEACHER_NOT_ASSIGNED`) and returns RG-08 `warnings` (teacher/group
+  daily load, unavailable wish slot, indebted overlap); AE-06 replacements count in the workload.
+- The UI has a 3-state theme (light/black/system, `pui.theme`) on the login page and every role shell.
+  The dark option is a true neutral black (`0 0% 0%`, greyscale surfaces) labelled « Noir », not a
+  navy tint, with `dark:` variants on badges/alerts.
 - N3 (`RECTORAT`) is implemented: `rectorat@demo.test` / `Rectorat`, calendar CRUD, global timetable
   read and the global dashboard. `GET /api/dashboard` also serves N1 (department scope) and N2
   (university scope). Justifications are now visible only to the student and the Chef.
@@ -155,10 +164,11 @@ Replace the placeholder names with the real team names.
 - Student audit fixes: enrollment and absence queries only use published, non-cancelled sessions;
   students cannot read the course/room catalogue; deleting a published session notifies the group
   and teacher.
-- M1 timetable rules are enforced in the API and UI: Sunday–Thursday only, the mandatory
-  `08:00–09:30` … `16:20–17:50` grid, a blocked `12:50–13:00` break, public holidays/vacations
-  refused, and an optional Chef-configured Ramadan grid. The seed no longer creates Friday/Saturday
-  or weekend live sessions.
+- M1 timetable rules are enforced in the API and UI: the week runs Saturday–Thursday with Friday as
+  the only non-teaching weekday, the shared `08:00–09:30` … `16:20–17:50` grid for the Doyen and
+  automatic actions, public holidays/vacations refused, and an optional Chef-configured Ramadan grid.
+  The Chef sets the start and end time of each session freely (including Saturday). The seed creates
+  Saturday sessions and no longer skips the live QR session on Saturday.
 - Student UI errors use the shared `ErrorAlert` (smooth scroll + focus). QR check-in and session
   creation also show the message inline next to the triggering control.
 - The standalone `Décisions` tab is removed; official decisions now render inside
@@ -191,7 +201,14 @@ Replace the placeholder names with the real team names.
 - N-03/N-04: e-mail is opt-in and disabled by default. Migration `0009` adds
   `notification_preference.contact_email`; students declare their own address in the Notifications
   page, while staff/teachers fall back to the account e-mail. Resend needs `RESEND_API_KEY` and a
-  verified `EMAIL_FROM`.
+  valid `EMAIL_FROM`; a personal Gmail address is refused (`403`), so the demo uses
+  `onboarding@resend.dev`, which only delivers to the Resend account owner. The key is configured in
+  the root `.env.local` and in Vercel Production/Preview; production needs a new deployment to read
+  it. Lina (`demo-student`, registration `12345`) is linked to `rezigabderahmane@gmail.com` with the
+  opt-in enabled. The API logs the channel state at startup and every delivery failure with the
+  recipient; empty `RESEND_API_KEY` / `EMAIL_FROM` mean "disabled" and no longer break startup.
+  The preferences UI still saves the address and the opt-in when Resend is not configured (the
+  checkbox only requires a deliverable address, not a server key).
 
 **Next tasks**
 
@@ -203,7 +220,7 @@ Replace the placeholder names with the real team names.
       6 modules (1 uncounted), 3 indebted students, absence history, Ramadan grid and sessions.
 - [ ] Align the remaining seed kit: 8 faculties, 12 typed rooms (1 maintenance), 5 starting
       conflicts.
-- [ ] Implement RG-08 warnings, E-04 proposals, E-05 conflict report and the R13 mock.
+- [ ] Implement E-04 proposals, E-05 conflict report and the R13 mock.
 - [ ] Add room attribution (C-02), the N1 editions (D-01…D-05), TB-02 (teacher absences) and
       TB-04 (room occupancy). TB-01 and TB-06 are implemented through `GET /api/dashboard`.
 - [ ] Deploy to Vercel and set `BETTER_AUTH_URL` / `WEB_ORIGIN` to the public URL.
@@ -272,6 +289,14 @@ Implemented API endpoints are documented in `docs/API.md`.
   accounts; only the named demo accounts can sign in.
 - Role specifications are split per role in `docs/roles/`; do not duplicate the RBAC matrix, RG table
   or notification matrix in role files — reference `00-index.md`.
+- Theme is UI-only: `pui.theme` in `localStorage` (`light`/`dark`/`system`), applied before first
+  paint; never stored server-side. `system` follows `prefers-color-scheme`. The `dark` value renders
+  a true neutral black (`0 0% 0%`) labelled « Noir ».
+- Session creation refuses a teacher without a validated assignment for the course/type/group
+  (`409 TEACHER_NOT_ASSIGNED`) and returns RG-08 `warnings`; the teacher picker is not filtered.
+- The teaching week is Saturday–Thursday (Friday only is non-instructional). The Chef de département
+  sets each session's start/end time freely; the Doyen and automatic actions keep the shared grid.
+- Replacement dated sessions count in the replacement teacher's RG-15 workload (AE-06).
 - Do not add Docker, microservices or a custom DI container.
 
 ## 8. AI handoff protocol
@@ -329,11 +354,34 @@ Verified on 2026-12-04:
 - Avatar test confirms distinct HTTPS portraits per role, `403 AVATAR_READ_ONLY`, Better Auth
   `image` update refusal and an unchanged image; the Profile page exposes no file input.
 - Teacher material upload/version/download was exercised manually against Neon Object Storage.
+- 2026-12-05 (theme + A2 gaps): `npm run typecheck`, `npm run build` and `npm run format:check` pass.
+  `npm run test:api` passes 39/40 (1 QR test skipped on Saturday), browser E2E 11/11, i18n/RTL 2/2
+  and the new theme test 1/1. New API assertions cover `TEACHER_NOT_ASSIGNED`, RG-08 warnings on the
+  fifth same-day session, and the AE-06 replacement workload.
+- 2026-12-05 (black theme + e-mail preferences): `npm run typecheck` and `npm run format:check` pass;
+  the student e-mail E2E test and the theme test pass. The theme test asserts a `rgb(0, 0, 0)` body
+  background in dark mode; the E2E test enables, reloads and disables the e-mail opt-in without a
+  Resend key configured.
+- 2026-12-05 (e-mail réel): Resend accepted a real send (`200`) to `rezigabderahmane@gmail.com` from
+  `onboarding@resend.dev`. The full path was exercised for `demo-student`: preference lookup
+  (`emailEnabled: true`, `contactEmail`), `app_notification` insert and actual Resend delivery; the
+  test notification was then deleted. Empty `RESEND_API_KEY` / `EMAIL_FROM` were verified to disable
+  the channel without breaking startup. A capture server still matches the Resend payload
+  (`from`, `to`, `subject`, `text`). The API preference test now snapshots and restores the account's
+  declared address in a `try/finally`; it passes against the running server and Lina's real address
+  survives the run. Running the whole API suite with the live key can still deliver a few real
+  notifications; use `RESEND_API_URL` with a capture server to avoid that.
+- 2026-12-05 (Saturday–Thursday + Chef times): `npm run typecheck`, `npm run build` and
+  `npm run format:check` pass; `npm run test:api` passes 41/41 (the QR test now runs on Saturday),
+  and browser E2E/i18n/theme pass 14/14. The API covers Saturday as a teaching day, Friday still
+  refused, free off-grid Chef times accepted, and a deterministic teacher-conflict case. The seed
+  adds a recent counted absence for the justification workflow and a past Mathematics session so the
+  global dashboard still lists both departments.
 
 Known gaps:
 
-- A2: V-07 (assigned-teacher check at assignment time) is partial; AE-06 does not yet recalculate
-  the replacement teacher’s workload; N1 has backend actions but no UI.
+- A2: N1 has backend actions but no UI; the session teacher picker still lists every active teacher
+  even though the API refuses unassigned ones.
 - A2: B-02 (material deposit) and P-10 (group report) are not granted; P-12 stays blocked without a
   PROGRES write contract.
 - The network to Neon can be intermittent; the seed may need one retry.
@@ -343,14 +391,15 @@ Known gaps:
   The Student-facing W4 decision view is implemented, but the N1/N2 proposal/confirmation screens
   are out of scope.
 - E-08 dated-session generation is not implemented; the Ramadan sessions in the seed are dated rows,
-  not generated from a weekly template. RG-08 warnings, E-04 proposals, E-05 conflict reports, the
-  R13 mock, C-02 room attribution, D-01…D-05 editions, TB-02 and TB-04 remain missing.
+  not generated from a weekly template. E-04 proposals, E-05 conflict reports, the R13 mock, C-02
+  room attribution, D-01…D-05 editions, TB-02 and TB-04 remain missing.
 - PROGRES grades are synthetic demo data, not a real integration. Finalized-absence synchronization
   has no real/mock PROGRES write contract and is not faked.
 - Enrolled modules are derived from the group's planned sessions and active debts, not from a
   separate PROGRES enrollment table.
 - WebSockets work locally/self-hosted; Vercel serverless functions fall back to REST polling.
-- E-mail notifications require optional Resend configuration (`RESEND_API_KEY`, verified
-  `EMAIL_FROM`); without it the application stays in-app only. Student addresses are self-declared
-  and not verified by a confirmation e-mail.
+- E-mail notifications use Resend (`RESEND_API_KEY`, `EMAIL_FROM`). The key is set locally and in
+  Vercel, but the live deployment only picks it up after a redeploy; local `.env.local` changes need
+  an API restart (the dev watcher restarts automatically). Student addresses are self-declared and
+  not verified by a confirmation e-mail.
 - The camera scanner requires localhost or HTTPS; manual token entry is available as fallback.

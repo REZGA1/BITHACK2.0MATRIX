@@ -78,8 +78,8 @@ export function formatFileSize(bytes: number): string {
 export function startOfWeek(value: Date = new Date()): Date {
   const date = new Date(value);
   date.setHours(0, 0, 0, 0);
-  // M1: the teaching week starts on Sunday.
-  date.setDate(date.getDate() - date.getDay());
+  // M1: the teaching week starts on Saturday.
+  date.setDate(date.getDate() - ((date.getDay() + 1) % 7));
   return date;
 }
 
@@ -90,13 +90,13 @@ export function addDays(value: Date, days: number): Date {
 }
 
 export function weekDays(weekStart: Date): Date[] {
-  // Sunday to Thursday: Friday and Saturday are not teaching days.
-  return Array.from({ length: 5 }, (_, index) => addDays(weekStart, index));
+  // Saturday to Thursday: Friday is the only non-teaching day.
+  return Array.from({ length: 6 }, (_, index) => addDays(weekStart, index));
 }
 
 export function nextTeachingDay(value: Date, direction: 1 | -1): Date {
   const date = addDays(value, direction);
-  while (date.getDay() === 5 || date.getDay() === 6) {
+  while (date.getDay() === 5) {
     date.setDate(date.getDate() + direction);
   }
   return date;
@@ -104,8 +104,7 @@ export function nextTeachingDay(value: Date, direction: 1 | -1): Date {
 
 export function isTeachingDate(value: string | Date): boolean {
   const date = typeof value === 'string' ? new Date(`${value}T12:00:00`) : value;
-  const day = date.getDay();
-  return day !== 5 && day !== 6;
+  return date.getDay() !== 5;
 }
 
 export function dateInputValue(value: Date): string {

@@ -63,6 +63,22 @@ Les vacataires n'ont pas besoin de compte pour la démo.
 | N-03  | Bonus    | Envoi par e-mail en plus de l'in-app                                                                                                                                                                                                             | E-mail visible dans un serveur SMTP de test                                                                                    |
 | N-04  | Bonus    | Préférences : chaque utilisateur choisit ses canaux                                                                                                                                                                                              | Les choix sont respectés                                                                                                       |
 
+### 3.1 Exigences transverses qui concernent A2 (CDC §5)
+
+Ces exigences sont portées par N1, mais elles produisent pour A2 un résultat visible ou une
+notification. Elles complètent le tableau ci-dessus, qui ne liste que les exigences où A2 agit.
+
+| ID   | Priorité | Ce que A2 en reçoit                                                                                    | Critère d'acceptation                            |
+| ---- | -------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| V-01 | MVP      | Notification d'ouverture de la campagne de vœux (enseignants permanents)                               | reçue à l'ouverture                              |
+| V-03 | MVP      | Relance automatique si la fiche n'est pas soumise, 2 jours avant la clôture                            | seuls les retardataires sont relancés            |
+| V-04 | MVP      | Charge définitive affichée avec volume (RG-15) et sous-charge/surcharge (RG-18)                        | volume et écart conformes au calcul manuel       |
+| V-05 | MVP      | Affectation directe des vacataires ; leur volume suit RG-15                                            | visible dans la charge du vacataire              |
+| E-08 | MVP      | EDT publié verrouillé ; modifications ultérieures tracées et notifiées aux seules personnes concernées | A2 ne reçoit que les changements qui le touchent |
+| E-10 | MVP      | La liste d'appel reflète la séance choisie par l'étudiant endetté                                      | liste = inscrits de la séance datée              |
+| D-03 | MVP (M5) | PDF « emploi du temps par enseignant » limité à ses propres séances                                    | conforme à l'EDT publié                          |
+| D-05 | MVP (M5) | PDF « volume horaire hebdomadaire » (CM/TD/TP, pondérations, écart à la référence)                     | total = calcul manuel                            |
+
 ## 4. Règles métier (CDC §4)
 
 | Code  | Règle                                                                                                                                                                  | Valeur par défaut                                                                                                                                                                                                                                                                                                                    |
@@ -191,34 +207,36 @@ Tableau complet des événements : `00-index.md` §6. Le tableau ci-dessous ne r
 | Modules backend | `teaching/`, `teacher-absences/`, `teacher-documents/`, `attendance/`, `exams/`, `calendar/`, `timetable/`                                                                                                                                                                                                                                                                                               |
 | Routes A2       | `GET /api/teaching/overview/me`, `GET /api/teaching/assignments/me`, `GET /api/teaching/campaigns/:id`, `PUT /api/teaching/campaigns/:id/preference`, `POST/GET /api/teacher-absences*`, `GET /api/teacher-documents/*.pdf`, `GET /api/exams/teacher/me`, `GET /api/calendar/me`, `GET /api/timetable/ical`, `POST /api/sessions/:id/attendance/{qr,close,sync}`, `GET /api/sessions/:id/attendance/pdf` |
 
-| ID    | État                  | Écart constaté                                                 |
-| ----- | --------------------- | -------------------------------------------------------------- |
-| V-01  | `Vérifié`             | Notification d'ouverture aux permanents.                       |
-| V-02  | `Vérifié`             | ≥ 3 choix, verrouillage à la clôture.                          |
-| V-03  | `Vérifié`             | Relance unique des retardataires.                              |
-| V-06  | `Vérifié`             | Charge validée, notification + audit.                          |
-| V-07  | `Partiel`             | Contrôle « enseignant affecté » incomplet ; RG-08 non émis.    |
-| E-07  | `Vérifié`             | Vue « mes séances ».                                           |
-| E-09  | `Partiel`             | Lecture des surveillances ; aucune route d'écriture EMD.       |
-| E-15  | `Vérifié`             | iCal `text/calendar`.                                          |
-| P-01  | `Vérifié`             | Liste pré-remplie groupe + dettes.                             |
-| P-02  | `Vérifié`             | QR 20 s, code expiré/doublon/non-inscrit refusés.              |
-| P-03  | `Vérifié`             | Clôture + correction motivée auditée.                          |
-| P-08  | `Vérifié`             | Synchronisation idempotente.                                   |
-| P-09  | `Vérifié`             | PDF d'appel.                                                   |
-| AE-01 | `Vérifié`             | Déclaration + notification N1/groupes.                         |
-| AE-02 | `Vérifié`             | Détection présumée à +15 min.                                  |
-| AE-03 | `Vérifié`             | Régularisation + décision N1.                                  |
-| AE-06 | `Partiel`             | Remplacement possible ; charge non recalculée automatiquement. |
-| AE-07 | `Vérifié`             | Rattrapage sans conflit.                                       |
-| N-01  | `Vérifié`             | Centre, compteur, lu / tout lu.                                |
-| N-02  | `Vérifié`             | WebSocket + repli REST.                                        |
-| N-03  | `Vérifié` (optionnel) | Resend configurable.                                           |
-| N-04  | `Vérifié`             | Préférences de canal.                                          |
+| ID    | État                        | Écart constaté                                                                                                                                      |
+| ----- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V-01  | `Vérifié`                   | Notification d'ouverture aux permanents.                                                                                                            |
+| V-02  | `Vérifié`                   | ≥ 3 choix, verrouillage à la clôture.                                                                                                               |
+| V-03  | `Vérifié`                   | Relance unique des retardataires.                                                                                                                   |
+| V-06  | `Vérifié`                   | Charge validée, notification + audit.                                                                                                               |
+| V-07  | `Vérifié` (critère : refus) | Refus `TEACHER_NOT_ASSIGNED` ; avertissements RG-08 renvoyés à la création. Le sélecteur propose encore tous les enseignants actifs du département. |
+| E-07  | `Vérifié`                   | Vue « mes séances ».                                                                                                                                |
+| E-09  | `Partiel`                   | Lecture des surveillances ; aucune route d'écriture EMD.                                                                                            |
+| E-15  | `Vérifié`                   | iCal `text/calendar`.                                                                                                                               |
+| P-01  | `Vérifié`                   | Liste pré-remplie groupe + dettes.                                                                                                                  |
+| P-02  | `Vérifié`                   | QR 20 s, code expiré/doublon/non-inscrit refusés.                                                                                                   |
+| P-03  | `Vérifié`                   | Clôture + correction motivée auditée.                                                                                                               |
+| P-08  | `Vérifié`                   | Synchronisation idempotente.                                                                                                                        |
+| P-09  | `Vérifié`                   | PDF d'appel.                                                                                                                                        |
+| AE-01 | `Vérifié`                   | Déclaration + notification N1/groupes.                                                                                                              |
+| AE-02 | `Vérifié`                   | Détection présumée à +15 min.                                                                                                                       |
+| AE-03 | `Vérifié`                   | Régularisation + décision N1.                                                                                                                       |
+| AE-06 | `Vérifié`                   | Les séances de remplacement datées comptent dans la charge du remplaçant.                                                                           |
+| AE-07 | `Vérifié`                   | Rattrapage sans conflit.                                                                                                                            |
+| N-01  | `Vérifié`                   | Centre, compteur, lu / tout lu.                                                                                                                     |
+| N-02  | `Vérifié`                   | WebSocket + repli REST.                                                                                                                             |
+| N-03  | `Vérifié` (optionnel)       | Resend configurable.                                                                                                                                |
+| N-04  | `Vérifié`                   | Préférences de canal.                                                                                                                               |
 
 Autres écarts : la génération des séances datées (E-08 / RG-20) n'existe pas ; la publication EMD
 n'existe pas ; P-09 est une décision d'équipe documentée ; P-10 et B-02 ne sont pas accordés à A2
-dans l'ancien périmètre, à revalider sur ce CDC.
+dans l'ancien périmètre, à revalider sur ce CDC. RG-08 est émis pour les quatre sous-règles (plus de
+4 séances/jour enseignant, plus de 5/jour groupe, créneau déclaré indisponible, chevauchement d'un
+étudiant endetté) ; les propositions E-04 et le rapport E-05 restent des écrans N1 non implémentés.
 
 Comptes de démo du dépôt (hors CDC) : `teacher.info@demo.test` / `Yacine` (permanent),
 `teacher.math@demo.test` / `Omar` (vacataire), `teacher.cross@demo.test` / `Ines`

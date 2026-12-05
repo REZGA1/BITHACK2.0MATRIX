@@ -47,7 +47,7 @@ function SuccessNotice({ message }: { message: string | null }) {
     return null;
   }
   return (
-    <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+    <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
       <CheckCircle2 size={16} />
       {message}
     </div>
@@ -159,7 +159,7 @@ function StudentAttendance() {
           </p>
         </div>
       ) : warned.size > 0 ? (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
           <p className="font-medium">{t('attendance.warning')}</p>
           <p>
             {(data?.absenceRates ?? [])
@@ -284,8 +284,8 @@ function StudentAttendance() {
                     <span
                       className={
                         accepted
-                          ? 'rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700'
-                          : 'rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-red-700'
+                          ? 'rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-700 dark:text-emerald-300'
+                          : 'rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-red-600 dark:text-red-400'
                       }
                     >
                       {accepted ? t('attendanceStatus.EXCUSED') : t('attendance.absent')}
@@ -298,7 +298,7 @@ function StudentAttendance() {
                           : t('attendance.notJustified')}
                     </span>
                     {row.counted ? (
-                      <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800">
+                      <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-amber-700 dark:text-amber-300">
                         {t('attendance.countedShort')}
                       </span>
                     ) : null}
@@ -646,7 +646,7 @@ function TeacherAttendance() {
       <SuccessNotice message={success} />
 
       {pendingSync > 0 ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
           <WifiOff size={16} />
           <span>{t('attendance.pendingOffline', { count: pendingSync })}</span>
           <Button

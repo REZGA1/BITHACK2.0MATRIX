@@ -190,7 +190,7 @@ export default function DecisionsPanel() {
           <div
             className={`rounded-md border p-3 text-sm ${
               verifyResult.valid
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                 : 'border-destructive/40 bg-destructive/10 text-destructive'
             }`}
           >

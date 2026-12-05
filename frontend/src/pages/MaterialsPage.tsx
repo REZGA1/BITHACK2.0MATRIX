@@ -227,7 +227,7 @@ export default function MaterialsPage() {
 
       <ErrorAlert message={error} />
       {success ? (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
           {success}
         </div>
       ) : null}

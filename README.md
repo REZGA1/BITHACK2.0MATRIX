@@ -118,6 +118,9 @@ PORT=3001
 
 # Facultatif : canal e-mail des notifications (Bonus N-03).
 # EMAIL_FROM doit être un expéditeur vérifié dans Resend.
+# Sans domaine vérifié, utilisez onboarding@resend.dev : Resend ne livre alors
+# qu'à l'adresse propriétaire du compte Resend. Une adresse Gmail personnelle
+# n'est pas un expéditeur valide (réponse 403 de Resend).
 RESEND_API_KEY=
 EMAIL_FROM=
 

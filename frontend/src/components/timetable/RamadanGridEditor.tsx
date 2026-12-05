@@ -107,7 +107,9 @@ export default function RamadanGridEditor() {
       )}
       <ErrorAlert message={error} className="mt-2" />
       {saved ? (
-        <p className="mt-2 text-xs text-emerald-700">{t('timetable.ramadanGridSaved')}</p>
+        <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
+          {t('timetable.ramadanGridSaved')}
+        </p>
       ) : null}
     </details>
   );

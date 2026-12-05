@@ -47,7 +47,7 @@ function sessionDate(session: TimetableSession): string {
 
 function nearestTeachingDay(value: Date): Date {
   const date = new Date(value);
-  while (date.getDay() === 5 || date.getDay() === 6) {
+  while (date.getDay() === 5) {
     date.setDate(date.getDate() + 1);
   }
   return date;
@@ -71,6 +71,7 @@ export default function TimetablePage() {
   const [loading, setLoading] = useState(true);
   const [adminLoading, setAdminLoading] = useState(admin);
   const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -177,8 +178,9 @@ export default function TimetablePage() {
     setRefreshKey((value) => value + 1);
   }
 
-  function handleCreated() {
+  function handleCreated(_session: TimetableSession, createdWarnings?: string[]) {
     setShowForm(false);
+    setWarnings(createdWarnings ?? []);
     refresh();
   }
 
@@ -355,7 +357,7 @@ export default function TimetablePage() {
           {view === 'day'
             ? formatDate(dayDate)
             : view === 'week'
-              ? `${formatShortDate(weekStart)} — ${formatShortDate(addDays(weekStart, 4))}`
+              ? `${formatShortDate(weekStart)} — ${formatShortDate(addDays(weekStart, 5))}`
               : t('timetable.semesterView')}
         </span>
         <span>·</span>
@@ -375,6 +377,19 @@ export default function TimetablePage() {
       </div>
 
       <ErrorAlert message={error} />
+
+      {warnings.length > 0 ? (
+        <div
+          role="status"
+          className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"
+        >
+          <ul className="list-inside list-disc space-y-1">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {calendar.length > 0 ? (
         <div className="flex flex-wrap gap-2 rounded-lg border bg-card p-3 text-xs">
@@ -489,7 +504,7 @@ export default function TimetablePage() {
                       <span className="text-muted-foreground">{t('common.published')}</span>
                     )}
                     {session.isDebt ? (
-                      <span className="ms-1 text-amber-800">
+                      <span className="ms-1 text-amber-700 dark:text-amber-300">
                         {t('timetable.debt', { group: session.groupName })}
                       </span>
                     ) : null}
@@ -508,7 +523,7 @@ export default function TimetablePage() {
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         {session.isPublished ? (
-                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                             {t('common.published')}
                           </span>
                         ) : (
@@ -550,7 +565,7 @@ export default function TimetablePage() {
           </table>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-5">
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
           {days.map((day) => {
             const daySessions = sessions
               .filter((entry) => sessionDate(entry) === dateInputValue(day))
@@ -617,7 +632,7 @@ export default function TimetablePage() {
                           {session.requiresChoice && !session.selected ? (
                             <Link
                               to="/app/dettes"
-                              className="ms-1 font-medium text-amber-800 underline"
+                              className="ms-1 font-medium text-amber-700 dark:text-amber-300 underline"
                             >
                               {t('timetable.chooseDebtSession')}
                             </Link>
@@ -637,7 +652,7 @@ export default function TimetablePage() {
                       {admin ? (
                         <div className="flex flex-wrap gap-1">
                           {session.isPublished ? (
-                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
+                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                               {t('common.published')}
                             </span>
                           ) : (

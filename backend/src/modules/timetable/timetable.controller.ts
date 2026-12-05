@@ -78,8 +78,8 @@ export async function postSession(req: Request, res: Response, next: NextFunctio
   try {
     const actor = toActor(getCurrentUser(req));
     const input = parse(createSessionSchema, req.body);
-    const session = await createSession(actor, input);
-    res.status(201).json({ success: true, data: { session } });
+    const result = await createSession(actor, input);
+    res.status(201).json({ success: true, data: result });
   } catch (error) {
     next(error);
   }

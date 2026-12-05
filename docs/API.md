@@ -126,13 +126,21 @@ Une séance contient : cours, enseignant (et remplaçant éventuel), groupe, sal
 séance d’origine (rattrapage) et état de publication. Les dates sont en ISO 8601 et stockées en
 `timestamptz`.
 
-La semaine d’enseignement va du **dimanche au jeudi**. Le vendredi, le samedi, les jours fériés et
-les vacances sont refusés (`400 NON_TEACHING_DAY`, `409 ACADEMIC_CALENDAR_BLOCKED`). La grille
-normale impose six créneaux : `08:00–09:30`, `09:40–11:10`, `11:20–12:50`, puis la pause
-`12:50–13:00`, `13:00–14:30`, `14:40–16:10` et `16:20–17:50` ; tout autre horaire renvoie
-`400 INVALID_TIME_SLOT`. Le Chef peut configurer `ramadanSlots` via
-`PATCH /api/teaching/settings` ; la grille Ramadan est appliquée automatiquement aux dates couvertes
-par une entrée `RAMADAN` du calendrier.
+`POST /api/sessions` refuse un enseignant non affecté à la matière, au type et au groupe
+(`409 TEACHER_NOT_ASSIGNED`, hors rattrapage validé par N1) et renvoie `data.warnings` : les
+avertissements RG-08 non bloquants (plus de 4 séances le même jour pour l’enseignant, plus de 5 pour
+le groupe, créneau déclaré indisponible dans les vœux, chevauchement d’une séance d’un étudiant
+endetté).
+
+La semaine d’enseignement va du **samedi au jeudi**. Seul le vendredi est refusé
+(`400 NON_TEACHING_DAY`) ; les jours fériés et les vacances le sont aussi (`409
+ACADEMIC_CALENDAR_BLOCKED`). La grille normale propose six créneaux : `08:00–09:30`, `09:40–11:10`,
+`11:20–12:50`, puis la pause `12:50–13:00`, `13:00–14:30`, `14:40–16:10` et `16:20–17:50` ; un autre
+horaire renvoie `400 INVALID_TIME_SLOT` pour le Doyen et les actions automatiques. Le **chef de
+département** saisit librement l’heure de début et de fin de chaque séance : ces horaires libres sont
+acceptés pour les routes de création, de modification et de replanification. Le Chef peut configurer
+`ramadanSlots` via `PATCH /api/teaching/settings` ; la grille Ramadan est appliquée automatiquement
+aux dates couvertes par une entrée `RAMADAN` du calendrier.
 
 La réponse étudiant contient `sessions` et `calendar` (Ramadan, jours fériés, vacances). Le serveur
 ajoute les séances de dette, les indicateurs `isDebt`, `requiresChoice`, `selected`, le remplaçant,

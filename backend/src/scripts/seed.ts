@@ -649,8 +649,8 @@ const seedAvatars: Record<string, string> = {
 
 function startOfWeek(now: Date): Date {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  // M1: the teaching week starts on Sunday and ends on Thursday.
-  date.setDate(date.getDate() - date.getDay());
+  // M1: the teaching week starts on Saturday and ends on Thursday.
+  date.setDate(date.getDate() - ((date.getDay() + 1) % 7));
   date.setHours(0, 0, 0, 0);
   return date;
 }
@@ -1166,7 +1166,40 @@ const sessions: SeedSession[] = [
     sessionType: 'LECTURE',
     semester: 'S2',
   },
+  // A past Mathematics session keeps the second department represented in the
+  // global dashboard and in the attendance history.
+  {
+    id: 'demo-session-math-history',
+    courseId: 'demo-course-mat201',
+    teacherId: 'demo-teacher-math',
+    groupId: 'demo-group-m1',
+    roomId: 'demo-room-c201',
+    startsAt: at(weekStart, -7, 8, 0),
+    endsAt: at(weekStart, -7, 9, 30),
+    sessionType: 'LECTURE',
+  },
 ];
+
+// A recent past session keeps an unjustified absence inside the three-working-
+// day justification window no matter when the seed runs. Friday is the only
+// non-teaching day, so stepping back at most two days lands on a class day.
+const recentJustificationDay = new Date();
+recentJustificationDay.setDate(recentJustificationDay.getDate() - 1);
+while (recentJustificationDay.getDay() === 5) {
+  recentJustificationDay.setDate(recentJustificationDay.getDate() - 1);
+}
+recentJustificationDay.setHours(18, 0, 0, 0);
+sessions.push({
+  id: 'demo-session-recent-justification',
+  courseId: 'demo-course-inf301',
+  teacherId: 'demo-teacher-info',
+  groupId: 'demo-group-l3a',
+  roomId: 'demo-room-b12',
+  startsAt: recentJustificationDay,
+  endsAt: new Date(recentJustificationDay.getTime() + 90 * 60 * 1000),
+  // INF301 lectures are not counted, so use a TD to keep the absence counted.
+  sessionType: 'TUTORIAL',
+});
 
 async function seedSessions(): Promise<void> {
   // Remove every demo-owned session (including sessions created by older demo
@@ -1207,11 +1240,11 @@ async function seedSessions(): Promise<void> {
   // A live session for the QR demonstration. It is inserted separately so a
   // conflict at the current time does not fail the whole seed. The first group
   // whose group/teacher/room are free is used.
-  // M1: Friday and Saturday are not teaching days, so no live session is
-  // created on those days.
+  // M1: Friday is the only non-teaching day, so no live session is created
+  // on Friday.
   const liveDay = new Date().getDay();
-  if (liveDay === 5 || liveDay === 6) {
-    console.warn('Live QR demo session skipped (weekend).');
+  if (liveDay === 5) {
+    console.warn('Live QR demo session skipped (Friday).');
     return;
   }
   const liveStartsAt = new Date(now.getTime() - 5 * 60 * 1000);

@@ -72,7 +72,7 @@ export default function DebtsPage() {
         </div>
       ) : null}
       {success ? (
-        <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+        <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 size={16} /> {success}
         </div>
       ) : null}
@@ -85,7 +85,7 @@ export default function DebtsPage() {
           />
         </div>
       ) : debts.length === 0 ? (
-        <p className="flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-6 text-center text-sm font-medium text-emerald-800">
+        <p className="flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-6 text-center text-sm font-medium text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 size={16} className="shrink-0" />
           {t('debts.noDebt')}
         </p>
@@ -103,7 +103,7 @@ export default function DebtsPage() {
                   </p>
                 </div>
                 {debt.hasConflict ? (
-                  <span className="flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                  <span className="flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
                     <AlertTriangle size={13} /> {t('debts.conflict')}
                   </span>
                 ) : null}
@@ -114,7 +114,7 @@ export default function DebtsPage() {
                   <div
                     key={session.id}
                     className={`rounded-md border p-3 text-sm ${
-                      session.selected ? 'border-emerald-200 bg-emerald-50/50' : 'bg-background'
+                      session.selected ? 'border-emerald-500/30 bg-emerald-500/5' : 'bg-background'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -126,7 +126,7 @@ export default function DebtsPage() {
                           {session.teacherName} · {t('common.room')} {session.roomName}
                         </p>
                         {session.requiresChoice ? (
-                          <p className="mt-1 text-xs text-amber-800">
+                          <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
                             {t('timetable.debtOverlap')}
                             {session.overlaps.length > 0
                               ? ` · ${session.overlaps
@@ -140,7 +140,7 @@ export default function DebtsPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         {session.selected ? (
-                          <span className="flex items-center gap-1 text-xs font-medium text-emerald-700">
+                          <span className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
                             <CheckCircle2 size={14} /> {t('debts.selected')}
                           </span>
                         ) : (

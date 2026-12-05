@@ -63,7 +63,7 @@ function Notice({
       className={
         tone === 'error'
           ? 'rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive'
-          : 'rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900'
+          : 'rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300'
       }
     >
       {children}

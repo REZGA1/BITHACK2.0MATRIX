@@ -88,7 +88,7 @@ export default function TeacherExamsPage() {
                     {exam.courseCode} — {exam.courseName}
                   </CardTitle>
                   {exam.invigilator ? (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
                       {t('teacherExams.invigilation')}
                     </span>
                   ) : null}
@@ -112,7 +112,7 @@ export default function TeacherExamsPage() {
                   </p>
                 ) : null}
                 {exam.invigilationRooms.length > 0 ? (
-                  <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-900">
+                  <p className="rounded-md bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
                     {t('teacherExams.myRoom')} :{' '}
                     {exam.invigilationRooms.map((room) => room.roomName).join(', ')}
                   </p>

@@ -195,13 +195,64 @@ test.describe('Authentification et rôles', () => {
 test.describe('Emploi du temps et examens', () => {
   test('un conflit enseignant est refusé avec un message explicite', async () => {
     const api = await signedInRequest(accounts.doyen);
+    // 2027-01-16 is a Saturday outside the seeded sessions, vacations and
+    // Ramadan. The base session is created so the test does not depend on
+    // whichever seeded session happens to be in the future.
+    const date = '2027-01-16';
+    const createdIds: string[] = [];
+    const base = {
+      courseId: 'demo-course-inf301',
+      teacherId: 'demo-teacher-info',
+      groupId: 'demo-group-l3a',
+      startsAt: `${date}T08:00:00+01:00`,
+      endsAt: `${date}T09:30:00+01:00`,
+      sessionType: 'LECTURE',
+      semester: 'S1',
+    };
+
+    try {
+      // Remove leftovers from a previously interrupted run of this test.
+      const day = await api.get(
+        `/api/timetable?from=${date}T00:00:00%2B01:00&to=2027-01-17T00:00:00%2B01:00`,
+      );
+      for (const session of (await day.json()).data.sessions as Array<{
+        id: string;
+        groupId: string;
+      }>) {
+        if (session.groupId === 'demo-group-l3a') {
+          await api.delete(`/api/sessions/${session.id}`);
+        }
+      }
+
+      const first = await api.post('/api/sessions', {
+        data: { ...base, roomId: 'demo-room-b12' },
+      });
+      expect(first.status()).toBe(201);
+      createdIds.push((await first.json()).data.session.id);
+
+      // Same teacher and time, different room: the teacher conflict must win.
+      const response = await api.post('/api/sessions', {
+        data: { ...base, roomId: 'demo-room-a101' },
+      });
+      expect(response.status()).toBe(409);
+      const body = await response.json();
+      expect(body.error.code).toBe('TIMETABLE_CONFLICT');
+      expect(body.error.message).toContain('Conflit');
+    } finally {
+      for (const id of createdIds) {
+        await api.delete(`/api/sessions/${id}`);
+      }
+      await api.dispose();
+    }
+  });
+
+  test('un enseignant non affecté à la matière, au type et au groupe est refusé (V-07)', async () => {
+    const api = await signedInRequest(accounts.doyen);
     const list = await api.get(
       '/api/timetable?from=2026-09-01T00:00:00.000Z&to=2027-06-20T00:00:00.000Z',
     );
     const sessions = (await list.json()).data.sessions as Array<{
-      id: string;
       courseId: string;
-      teacherId: string;
       groupId: string;
       roomId: string;
       startsAt: string;
@@ -220,22 +271,81 @@ test.describe('Emploi du temps et examens', () => {
     const response = await api.post('/api/sessions', {
       data: {
         courseId: existing!.courseId,
-        teacherId: existing!.teacherId,
+        // The maths teacher holds no assignment for this course/group/type.
+        teacherId: 'demo-teacher-math',
         groupId: existing!.groupId,
         roomId: existing!.roomId,
         startsAt: existing!.startsAt,
         endsAt: existing!.endsAt,
+        sessionType: 'LECTURE',
       },
     });
 
     expect(response.status()).toBe(409);
-    const body = await response.json();
-    expect(body.error.code).toBe('TIMETABLE_CONFLICT');
-    expect(body.error.message).toContain('Conflit');
+    expect((await response.json()).error.code).toBe('TEACHER_NOT_ASSIGNED');
     await api.dispose();
   });
 
-  test('le vendredi, le samedi, les vacances et les créneaux hors grille sont refusés', async () => {
+  test('RG-08 : les avertissements non bloquants sont renvoyés à la création', async () => {
+    const api = await signedInRequest(accounts.doyen);
+    // 2027-01-12 is a Tuesday outside the seeded vacations and Ramadan period.
+    const date = '2027-01-12';
+    const slots = [
+      { start: '08:00', end: '09:30' },
+      { start: '09:40', end: '11:10' },
+      { start: '11:20', end: '12:50' },
+      { start: '13:00', end: '14:30' },
+      { start: '14:40', end: '16:10' },
+    ];
+    const createdIds: string[] = [];
+
+    try {
+      // Remove leftovers from a previously interrupted run of this test.
+      const day = await api.get(
+        `/api/timetable?from=${date}T00:00:00%2B01:00&to=2027-01-13T00:00:00%2B01:00`,
+      );
+      for (const session of (await day.json()).data.sessions as Array<{
+        id: string;
+        groupId: string;
+      }>) {
+        if (session.groupId === 'demo-group-l3a') {
+          await api.delete(`/api/sessions/${session.id}`);
+        }
+      }
+
+      for (const [index, slot] of slots.entries()) {
+        const response = await api.post('/api/sessions', {
+          data: {
+            courseId: 'demo-course-inf301',
+            teacherId: 'demo-teacher-info',
+            groupId: 'demo-group-l3a',
+            roomId: 'demo-room-b12',
+            startsAt: `${date}T${slot.start}:00+01:00`,
+            endsAt: `${date}T${slot.end}:00+01:00`,
+            sessionType: 'LECTURE',
+            semester: 'S1',
+          },
+        });
+        expect(response.status()).toBe(201);
+        const data = (await response.json()).data;
+        createdIds.push(data.session.id);
+
+        const warnings = (data.warnings as string[]).join(' ');
+        if (index < 4) {
+          expect(warnings).not.toContain('plus de 4 séances');
+        } else {
+          expect(warnings).toContain('plus de 4 séances');
+        }
+      }
+    } finally {
+      for (const id of createdIds) {
+        await api.delete(`/api/sessions/${id}`);
+      }
+      await api.dispose();
+    }
+  });
+
+  test('le vendredi, les vacances et les créneaux hors grille sont refusés', async () => {
     const api = await signedInRequest(accounts.doyen);
     const base = {
       courseId: 'demo-course-inf301',
@@ -291,11 +401,66 @@ test.describe('Emploi du temps et examens', () => {
     );
     expect((await friday.json()).data.blocked).toBe('NON_TEACHING_DAY');
 
+    // Saturday is a teaching day now: only Friday is excluded.
+    const saturday = await api.get(
+      '/api/timetable/grid?departmentId=demo-dept-info&date=2026-12-05T12:00:00.000Z',
+    );
+    const saturdayBody = await saturday.json();
+    expect(saturdayBody.data.blocked).toBeNull();
+    expect(saturdayBody.data.slots).toHaveLength(6);
+
     const holiday = await api.get(
       '/api/timetable/grid?departmentId=demo-dept-info&date=2026-12-15T12:00:00.000Z',
     );
     expect((await holiday.json()).data.blocked).toBe('ACADEMIC_CALENDAR_BLOCKED');
     await api.dispose();
+  });
+
+  test('le chef de département fixe librement le début et la fin d’une séance', async () => {
+    const api = await signedInRequest(accounts.chef);
+    // 2027-01-09 is a Saturday, outside vacations and Ramadan.
+    const date = '2027-01-09';
+    const createdIds: string[] = [];
+
+    try {
+      // Remove leftovers from a previously interrupted run of this test.
+      const day = await api.get(
+        `/api/timetable?from=${date}T00:00:00%2B01:00&to=2027-01-10T00:00:00%2B01:00`,
+      );
+      for (const session of (await day.json()).data.sessions as Array<{
+        id: string;
+        groupId: string;
+      }>) {
+        if (session.groupId === 'demo-group-l3a') {
+          await api.delete(`/api/sessions/${session.id}`);
+        }
+      }
+
+      const response = await api.post('/api/sessions', {
+        data: {
+          courseId: 'demo-course-inf301',
+          teacherId: 'demo-teacher-info',
+          groupId: 'demo-group-l3a',
+          roomId: 'demo-room-b12',
+          startsAt: `${date}T10:05:00+01:00`,
+          endsAt: `${date}T11:35:00+01:00`,
+          sessionType: 'LECTURE',
+          semester: 'S1',
+        },
+      });
+
+      expect(response.status()).toBe(201);
+      const data = (await response.json()).data;
+      createdIds.push(data.session.id);
+      // Off-grid times are kept as entered (09:05Z = 10:05 in Algiers).
+      expect(new Date(data.session.startsAt).toISOString()).toBe('2027-01-09T09:05:00.000Z');
+      expect(new Date(data.session.endsAt).toISOString()).toBe('2027-01-09T10:35:00.000Z');
+    } finally {
+      for (const id of createdIds) {
+        await api.delete(`/api/sessions/${id}`);
+      }
+      await api.dispose();
+    }
   });
 
   test('un étudiant ne voit que les séances publiées de son groupe', async () => {
@@ -639,62 +804,70 @@ test.describe('Présences, supports et préférences', () => {
 
   test('les préférences de notification e-mail sont modifiables (N-03/N-04)', async () => {
     const api = await signedInRequest(accounts.student);
+    // The demo account may already point to a real inbox for the presentation;
+    // restore it at the end so running the suite does not erase it.
+    const previous = (await (await api.get('/api/notifications/preferences')).json()).data as {
+      emailEnabled: boolean;
+      email: string | null;
+    };
 
-    // Start from a clean, opt-out state: the address is optional.
-    await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: false, email: null },
-    });
+    try {
+      // Start from a clean, opt-out state: the address is optional.
+      await api.put('/api/notifications/preferences', {
+        data: { emailEnabled: false, email: null },
+      });
 
-    const initial = await api.get('/api/notifications/preferences');
-    const initialBody = (await initial.json()).data;
-    expect(initialBody.inAppEnabled).toBe(true);
-    expect(initialBody.emailEnabled).toBe(false);
-    expect(initialBody.email).toBeNull();
+      const initial = await api.get('/api/notifications/preferences');
+      const initialBody = (await initial.json()).data;
+      expect(initialBody.inAppEnabled).toBe(true);
+      expect(initialBody.emailEnabled).toBe(false);
+      expect(initialBody.email).toBeNull();
 
-    // A student cannot opt in without declaring a real address: the internal
-    // `matricule@students.local` login alias is never used for delivery.
-    const missing = await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: true },
-    });
-    expect(missing.status()).toBe(400);
-    expect((await missing.json()).error.code).toBe('EMAIL_REQUIRED');
+      // A student cannot opt in without declaring a real address: the internal
+      // `matricule@students.local` login alias is never used for delivery.
+      const missing = await api.put('/api/notifications/preferences', {
+        data: { emailEnabled: true },
+      });
+      expect(missing.status()).toBe(400);
+      expect((await missing.json()).error.code).toBe('EMAIL_REQUIRED');
 
-    const invalid = await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: false, email: 'pas-une-adresse' },
-    });
-    expect(invalid.status()).toBe(400);
-    expect((await invalid.json()).error.code).toBe('VALIDATION_ERROR');
+      const invalid = await api.put('/api/notifications/preferences', {
+        data: { emailEnabled: false, email: 'pas-une-adresse' },
+      });
+      expect(invalid.status()).toBe(400);
+      expect((await invalid.json()).error.code).toBe('VALIDATION_ERROR');
 
-    const address = 'lina.notifications@example.test';
-    const saved = await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: false, email: address },
-    });
-    expect(saved.ok()).toBeTruthy();
-    const savedBody = (await saved.json()).data;
-    expect(savedBody.email).toBe(address);
-    expect(savedBody.emailEnabled).toBe(false);
+      const address = 'lina.notifications@example.test';
+      const saved = await api.put('/api/notifications/preferences', {
+        data: { emailEnabled: false, email: address },
+      });
+      expect(saved.ok()).toBeTruthy();
+      const savedBody = (await saved.json()).data;
+      expect(savedBody.email).toBe(address);
+      expect(savedBody.emailEnabled).toBe(false);
 
-    const enabled = await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: true, email: address },
-    });
-    expect(enabled.ok()).toBeTruthy();
-    expect((await enabled.json()).data.emailEnabled).toBe(true);
+      const enabled = await api.put('/api/notifications/preferences', {
+        data: { emailEnabled: true, email: address },
+      });
+      expect(enabled.ok()).toBeTruthy();
+      expect((await enabled.json()).data.emailEnabled).toBe(true);
 
-    const reread = await api.get('/api/notifications/preferences');
-    const rereadBody = (await reread.json()).data;
-    expect(rereadBody.email).toBe(address);
-    expect(rereadBody.emailEnabled).toBe(true);
+      const reread = await api.get('/api/notifications/preferences');
+      const rereadBody = (await reread.json()).data;
+      expect(rereadBody.email).toBe(address);
+      expect(rereadBody.emailEnabled).toBe(true);
 
-    // Another student never sees the first student's address.
-    const other = await signedInRequest(accounts.studentMath);
-    const otherBody = (await (await other.get('/api/notifications/preferences')).json()).data;
-    expect(otherBody.email).not.toBe(address);
-    await other.dispose();
-
-    await api.put('/api/notifications/preferences', {
-      data: { emailEnabled: false, email: null },
-    });
-    await api.dispose();
+      // Another student never sees the first student's address.
+      const other = await signedInRequest(accounts.studentMath);
+      const otherBody = (await (await other.get('/api/notifications/preferences')).json()).data;
+      expect(otherBody.email).not.toBe(address);
+      await other.dispose();
+    } finally {
+      await api.put('/api/notifications/preferences', {
+        data: { emailEnabled: previous.emailEnabled, email: previous.email },
+      });
+      await api.dispose();
+    }
   });
 });
 
@@ -776,6 +949,43 @@ test.describe('A2 — Enseignant', () => {
 
     const campaigns = await api.get('/api/teaching/campaigns');
     expect(campaigns.status()).toBe(403);
+    await api.dispose();
+  });
+
+  test('une séance de remplacement compte dans la charge du remplaçant (AE-06)', async () => {
+    const api = await signedInRequest(accounts.teacher2);
+    const overviewResponse = await api.get('/api/teaching/overview/me');
+    expect(overviewResponse.ok()).toBeTruthy();
+    const overview = (await overviewResponse.json()).data;
+
+    const timetableResponse = await api.get(
+      '/api/timetable?from=2026-09-01T00:00:00.000Z&to=2027-06-20T00:00:00.000Z',
+    );
+    expect(timetableResponse.ok()).toBeTruthy();
+    const sessions = (await timetableResponse.json()).data.sessions as Array<{
+      replacementTeacherId: string | null;
+      sessionType: string;
+      status: string;
+    }>;
+    const replacements = sessions.filter(
+      (session) =>
+        session.replacementTeacherId === 'demo-teacher2-info' && session.status === 'SCHEDULED',
+    );
+    expect(replacements.length).toBeGreaterThan(0);
+
+    const assignments = (
+      overview.assignments as Array<{ status: string; sessionType: string }>
+    ).filter((assignment) => assignment.status === 'VALIDATED');
+    const count = (rows: Array<{ sessionType: string }>, type: string) =>
+      rows.filter((row) => row.sessionType === type).length;
+
+    // RG-15 counts the validated assignments plus the dated replacements.
+    expect(overview.workload.counts).toEqual({
+      lecture: count(assignments, 'LECTURE') + count(replacements, 'LECTURE'),
+      tutorial: count(assignments, 'TUTORIAL') + count(replacements, 'TUTORIAL'),
+      practical: count(assignments, 'PRACTICAL') + count(replacements, 'PRACTICAL'),
+    });
+
     await api.dispose();
   });
 

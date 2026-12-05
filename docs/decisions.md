@@ -124,6 +124,17 @@ pas vérifiée par un e-mail de confirmation. Activer le canal sans adresse livr
 `400 EMAIL_REQUIRED`. `RESEND_API_URL` permet de pointer un serveur de capture local pour vérifier le
 payload sans clé réelle ; la production utilise l’API Resend par défaut.
 
+`EMAIL_FROM` doit être un domaine vérifié dans Resend. Sans domaine vérifié, la démo utilise
+`onboarding@resend.dev`, que Resend n’envoie qu’à l’adresse propriétaire du compte. Une adresse Gmail
+personnelle n’est jamais un expéditeur valide (Resend répond `403`). Le serveur journalise au démarrage
+si le canal est actif et chaque échec d’envoi avec le destinataire ; une variable vide dans `.env.local`
+signifie « canal désactivé » et n’empêche pas le démarrage.
+
+L’interface des préférences enregistre l’adresse et l’option d’envoi même quand Resend n’est pas
+configuré : la préférence est conservée et l’envoi démarrera dès que le serveur sera configuré. La
+case d’activation n’est donc plus désactivée par l’absence de clé ; elle ne l’est que tant qu’aucune
+adresse livrable n’est saisie.
+
 ## Décisions officielles (W4)
 
 La décision est modélisée (`exclusion_decision`) avec un PDF généré, un numéro et un code de
@@ -260,6 +271,39 @@ supplémentaires sont des lignes de roster sans compte Better Auth : ils aliment
 effectifs, mais seuls les comptes de démonstration nommés peuvent se connecter. Les grilles Ramadan
 des deux départements et trois séances datées de février 2027 sont seedées pour la démonstration
 RG-20.
+
+## Thème clair / sombre / système
+
+Le thème est une préférence strictement locale : `pui.theme` (`light` / `dark` / `system`) dans
+`localStorage`, appliqué avant le premier rendu par un script inline (pas de flash). `system` suit
+`prefers-color-scheme` en direct. Aucun stockage serveur, aucun cookie. Le mode noir est un noir
+neutre véritable (`--background: 0 0% 0%`, surfaces grises sans teinte bleue), pas un bleu nuit ; il
+est proposé sous le libellé « Noir ». Les couleurs passent par les jetons CSS (`--background`,
+`--card`, …) ; les badges et alertes utilisent des variantes `dark:` pour garder un contraste lisible.
+Un test Playwright vérifie les trois états, la persistance et le fond noir (`rgb(0, 0, 0)`).
+
+## Semaine et horaires des séances (M1)
+
+La semaine d'enseignement va du **samedi au jeudi** ; le vendredi est le seul jour hebdomadaire non
+instructionnel (les jours fériés et vacances du calendrier universitaire restent bloquants). Le chef
+de département saisit librement l'heure de début et de fin de chaque séance ; les autres profils
+autorisés (Doyen) restent limités à la grille horaire partagée. Le serveur refuse toujours le vendredi
+(`400 NON_TEACHING_DAY`) et les dates bloquées par le calendrier (`409 ACADEMIC_CALENDAR_BLOCKED`).
+
+## Affectation des enseignants (V-07) et avertissements RG-08
+
+À la création d'une séance, le serveur refuse un enseignant sans affectation validée pour la
+matière, le type et le groupe (`409 TEACHER_NOT_ASSIGNED`). Les rattrapages validés par N1 (AE-07)
+en sont exemptés : ils réutilisent l'enseignant déjà désigné. Le sélecteur de l'interface propose
+encore tous les enseignants actifs du département ; le refus est la garantie. La création renvoie
+aussi des avertissements RG-08 non bloquants (charge journalière enseignant/groupe, créneau déclaré
+indisponible, chevauchement d'un étudiant endetté).
+
+## Charge des remplaçants (AE-06)
+
+Une séance datée avec `replacementTeacherId` compte dans la charge RG-15 du remplaçant, en plus de
+ses affectations validées. Le calcul reste dans `getTeacherWorkload`, donc le PDF D-05 et l'écran
+« Ma charge » restent cohérents.
 
 ## Accessibilité
 

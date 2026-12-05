@@ -11,6 +11,7 @@ export default function LanguageSelector({ className = '' }: { className?: strin
       <span className="sr-only">{t('common.language')}</span>
       <select
         value={lang}
+        name="language"
         onChange={(event) => setLang(event.target.value as Lang)}
         aria-label={t('common.language')}
         className="h-8 cursor-pointer rounded-md border border-input bg-background px-2 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

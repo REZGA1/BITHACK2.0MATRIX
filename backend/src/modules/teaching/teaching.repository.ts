@@ -7,7 +7,7 @@ import {
   department,
   departmentSettings,
 } from '../departments/departments.schema.js';
-import { course } from '../timetable/timetable.schema.js';
+import { classSession, course } from '../timetable/timetable.schema.js';
 import {
   teachingAssignment,
   teachingCampaign,
@@ -296,6 +296,67 @@ export async function listAssignmentsForTeacher(teacherId: string): Promise<Assi
     .innerJoin(department, eq(teachingAssignment.departmentId, department.id))
     .where(eq(teachingAssignment.teacherId, teacherId))
     .orderBy(asc(department.name), asc(course.code), asc(academicGroup.name));
+}
+
+// V-07: only a validated assignment for this subject, type and group qualifies
+// a teacher to be placed on a session.
+export async function isTeacherAssigned(input: {
+  teacherId: string;
+  courseId: string;
+  groupId: string;
+  sessionType: SessionType;
+}): Promise<boolean> {
+  const rows = await db
+    .select({ id: teachingAssignment.id })
+    .from(teachingAssignment)
+    .where(
+      and(
+        eq(teachingAssignment.teacherId, input.teacherId),
+        eq(teachingAssignment.courseId, input.courseId),
+        eq(teachingAssignment.groupId, input.groupId),
+        eq(teachingAssignment.sessionType, input.sessionType),
+        eq(teachingAssignment.status, 'VALIDATED'),
+      ),
+    )
+    .limit(1);
+  return Boolean(rows[0]);
+}
+
+// RG-08: slots the teacher declared unavailable in a submitted wishes sheet.
+export async function listUnavailableSlotsForTeacher(input: {
+  teacherId: string;
+  courseId: string;
+  sessionType: SessionType;
+}): Promise<string[]> {
+  const rows = await db
+    .select({ slots: teachingPreferenceChoice.unavailableSlots })
+    .from(teachingPreferenceChoice)
+    .innerJoin(teachingPreference, eq(teachingPreferenceChoice.preferenceId, teachingPreference.id))
+    .where(
+      and(
+        eq(teachingPreference.teacherId, input.teacherId),
+        eq(teachingPreferenceChoice.courseId, input.courseId),
+        eq(teachingPreferenceChoice.sessionType, input.sessionType),
+      ),
+    );
+  return rows.flatMap((row) => row.slots ?? []);
+}
+
+// AE-06: a replacement session counts in the replacement teacher's volume even
+// though it is not part of their validated assignment.
+export async function listReplacementSessionsForTeacher(teacherId: string) {
+  return db
+    .select({
+      departmentId: course.departmentId,
+      departmentName: department.name,
+      sessionType: classSession.sessionType,
+    })
+    .from(classSession)
+    .innerJoin(course, eq(classSession.courseId, course.id))
+    .innerJoin(department, eq(course.departmentId, department.id))
+    .where(
+      and(eq(classSession.replacementTeacherId, teacherId), eq(classSession.status, 'SCHEDULED')),
+    );
 }
 
 export async function findAssignmentById(id: string): Promise<AssignmentRow | undefined> {

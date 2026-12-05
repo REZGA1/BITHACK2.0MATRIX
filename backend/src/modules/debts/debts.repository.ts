@@ -132,6 +132,38 @@ export async function listDebtStudentsForSession(sessionId: string) {
     .orderBy(asc(user.lastName), asc(user.firstName));
 }
 
+// RG-08: how many indebted students would have their debt session overlap a
+// session in their home group. Used as a non-blocking warning for N1.
+export async function countDebtOverlaps(input: {
+  courseId: string;
+  groupId: string;
+  startsAt: Date;
+  endsAt: Date;
+}): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(distinct ${studentDebt.studentId})` })
+    .from(studentDebt)
+    .innerJoin(user, eq(studentDebt.studentId, user.id))
+    .innerJoin(
+      classSession,
+      and(
+        eq(classSession.groupId, user.groupId),
+        eq(classSession.status, 'SCHEDULED'),
+        sql`${classSession.startsAt} < ${input.endsAt}`,
+        sql`${classSession.endsAt} > ${input.startsAt}`,
+      ),
+    )
+    .where(
+      and(
+        eq(studentDebt.status, 'ACTIVE'),
+        eq(studentDebt.courseId, input.courseId),
+        eq(studentDebt.groupId, input.groupId),
+      ),
+    );
+
+  return Number(rows[0]?.count ?? 0);
+}
+
 export async function setDebtSessionChoice(debtId: string, sessionId: string): Promise<void> {
   await db
     .insert(debtSessionChoice)

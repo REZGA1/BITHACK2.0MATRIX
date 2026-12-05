@@ -6,6 +6,7 @@ import { auth } from './modules/auth/auth.service.js';
 import { unreadNotificationCount } from './modules/notifications/notifications.repository.js';
 import { registerConnection, unregisterConnection } from './modules/realtime/notification-hub.js';
 import { sweepTeacherPresence } from './modules/timetable/timetable.service.js';
+import { isEmailConfigured } from './shared/email.js';
 import { env } from './shared/env.js';
 
 const server = http.createServer(app);
@@ -86,6 +87,18 @@ if (process.env.VERCEL !== '1') {
   server.listen(env.PORT, () => {
     console.log(`API listening on http://localhost:${env.PORT}`);
     console.log(`Notifications WebSocket at ws://localhost:${env.PORT}/api/notifications/ws`);
+    if (isEmailConfigured()) {
+      console.log(`E-mail notifications enabled (from ${env.EMAIL_FROM})`);
+      if (/(^|@)(gmail|googlemail)\.com$/i.test(env.EMAIL_FROM ?? '')) {
+        console.warn(
+          'EMAIL_FROM is a Gmail address. Resend cannot send from it; use onboarding@resend.dev or a verified domain sender.',
+        );
+      }
+    } else {
+      console.warn(
+        'E-mail notifications disabled: set RESEND_API_KEY and EMAIL_FROM in .env.local (in-app notifications still work).',
+      );
+    }
   });
 }
 

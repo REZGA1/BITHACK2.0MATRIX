@@ -10,12 +10,14 @@ import type { Actor } from '../auth/auth.actor.js';
 import type { WeekParity } from '../auth/auth.constants.js';
 import { listCalendarEntries } from '../calendar/calendar.repository.js';
 import { getMyDebts } from '../debts/debts.service.js';
-import { listStudentsForCourseGroup } from '../debts/debts.repository.js';
+import { countDebtOverlaps, listStudentsForCourseGroup } from '../debts/debts.repository.js';
 import { findDepartmentById, findGroupById } from '../departments/departments.repository.js';
 import { getMyExams, getMyTeacherExams } from '../exams/exams.service.js';
 import { createNotificationsForUsers } from '../notifications/notifications.repository.js';
 import {
   getDepartmentSettings,
+  isTeacherAssigned,
+  listUnavailableSlotsForTeacher,
   teacherTeachesInDepartment,
 } from '../teaching/teaching.repository.js';
 import { detectTeacherAbsences } from '../teacher-absences/teacher-absences.service.js';
@@ -186,13 +188,13 @@ function handleSessionConstraintError(error: unknown): never {
   throw error;
 }
 
-// M1: no Friday/Saturday sessions, even when an API client bypasses the UI.
+// M1: the week runs Saturday–Thursday; Friday is the only non-teaching day.
 function assertTeachingDay(startsAt: Date): void {
   if (!isTeachingDay(startsAt)) {
     throw new HttpError(
       400,
       'NON_TEACHING_DAY',
-      'Les séances ne peuvent pas être planifiées le vendredi ou le samedi (semaine du dimanche au jeudi).',
+      'Les séances ne peuvent pas être planifiées le vendredi (semaine du samedi au jeudi).',
     );
   }
 }
@@ -225,7 +227,7 @@ async function resolveSessionSlots(
 async function validateSessionInput(
   actor: Actor,
   input: SessionInput,
-  options: { enforceGrid?: boolean } = {},
+  options: { enforceGrid?: boolean; requireAssignment?: boolean } = {},
 ): Promise<void> {
   const [course, group, room, teacher] = await Promise.all([
     findCourseById(input.courseId),
@@ -260,7 +262,9 @@ async function validateSessionInput(
   if (options.enforceGrid !== false) {
     assertTeachingDay(input.startsAt);
     const { slots } = await resolveSessionSlots(course.departmentId, input.startsAt);
-    if (!isGridSlot(input.startsAt, input.endsAt, slots)) {
+    // RG-02: the department head sets the start and end time of each session
+    // freely. Other managers keep the shared grid.
+    if (actor.role !== 'CHEF_DE_DEPARTEMENT' && !isGridSlot(input.startsAt, input.endsAt, slots)) {
       throw new HttpError(
         400,
         'INVALID_TIME_SLOT',
@@ -287,6 +291,26 @@ async function validateSessionInput(
       throw new HttpError(403, 'FORBIDDEN', 'The room is not available to your department');
     }
   }
+
+  // V-07: a teacher can only be placed on a subject/type/group they are
+  // validated for. Checked last so grid and calendar errors keep priority.
+  // A validated make-up (AE-07) reuses the teacher N1 already designated, so it
+  // is exempted by the caller.
+  if (
+    options.requireAssignment !== false &&
+    !(await isTeacherAssigned({
+      teacherId: input.teacherId,
+      courseId: input.courseId,
+      groupId: input.groupId,
+      sessionType: input.sessionType,
+    }))
+  ) {
+    throw new HttpError(
+      409,
+      'TEACHER_NOT_ASSIGNED',
+      "Cet enseignant n'est pas affecté à cette matière, ce type de séance et ce groupe.",
+    );
+  }
 }
 
 async function assertNoConflicts(input: SessionInput, excludeSessionId?: string): Promise<void> {
@@ -300,11 +324,86 @@ async function assertNoConflicts(input: SessionInput, excludeSessionId?: string)
   }
 }
 
+const FRENCH_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+// Wishes slots are free text ("Vendredi après-midi", "08:00-09:30"): match the
+// weekday name or the start time rather than guessing a full format.
+function isDeclaredUnavailable(slot: string, startsAt: Date): boolean {
+  const text = normalizeText(slot);
+  const day = FRENCH_DAYS[startsAt.getDay()];
+  if (day && text.includes(day)) {
+    return true;
+  }
+  const hours = String(startsAt.getHours()).padStart(2, '0');
+  const minutes = String(startsAt.getMinutes()).padStart(2, '0');
+  return text.includes(`${hours}:${minutes}`);
+}
+
+// RG-08: non-blocking warnings returned with a successfully created session.
+async function buildSessionWarnings(
+  input: SessionInput,
+  excludeSessionId?: string,
+): Promise<string[]> {
+  if (input.status === 'CANCELLED') {
+    return [];
+  }
+
+  const warnings: string[] = [];
+  const { from, to } = dayBounds(input.startsAt);
+  const sameDay = (await listSessions({ from, to })).filter(
+    (session) =>
+      session.status === 'SCHEDULED' && session.id !== excludeSessionId && visibleForWeek(session),
+  );
+
+  const teacherSessions = sameDay.filter(
+    (session) =>
+      session.teacherId === input.teacherId || session.replacementTeacherId === input.teacherId,
+  );
+  if (teacherSessions.length > 4) {
+    warnings.push('RG-08 : plus de 4 séances le même jour pour cet enseignant.');
+  }
+
+  const groupSessions = sameDay.filter((session) => session.groupId === input.groupId);
+  if (groupSessions.length > 5) {
+    warnings.push('RG-08 : plus de 5 séances le même jour pour ce groupe.');
+  }
+
+  const unavailableSlots = await listUnavailableSlotsForTeacher({
+    teacherId: input.teacherId,
+    courseId: input.courseId,
+    sessionType: input.sessionType,
+  });
+  if (unavailableSlots.some((slot) => isDeclaredUnavailable(slot, input.startsAt))) {
+    warnings.push("RG-08 : créneau déclaré indisponible par l'enseignant dans ses vœux.");
+  }
+
+  const debtOverlaps = await countDebtOverlaps({
+    courseId: input.courseId,
+    groupId: input.groupId,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+  });
+  if (debtOverlaps > 0) {
+    warnings.push(
+      `RG-08 : chevauchement avec la séance d'origine de ${debtOverlaps} étudiant(s) endetté(s).`,
+    );
+  }
+
+  return warnings;
+}
+
 function defaultWeekRange(): { from: Date; to: Date } {
   const now = new Date();
   const day = now.getUTCDay();
-  // M1: the teaching week runs Sunday to Thursday.
-  const offset = -day;
+  // M1: the teaching week runs Saturday to Thursday.
+  const offset = -((day + 1) % 7);
   const from = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset),
   );
@@ -592,7 +691,7 @@ export async function getSessionTimeGrid(actor: Actor, query: TimeGridQuery) {
 export async function createSession(
   actor: Actor,
   input: CreateSessionInput,
-): Promise<TimetableSession> {
+): Promise<{ session: TimetableSession; warnings: string[] }> {
   assertCanManage(actor);
 
   const sessionInput: SessionInput = {
@@ -622,7 +721,8 @@ export async function createSession(
   if (!created) {
     throw new Error('Created session could not be read');
   }
-  return created;
+  const warnings = await buildSessionWarnings(sessionInput);
+  return { session: created, warnings };
 }
 
 export async function updateSession(
@@ -1034,7 +1134,7 @@ export async function createMakeupSession(
     weekParity: 'ALL',
     subgroup: original.subgroup,
   };
-  await validateSessionInput(actor, sessionInput);
+  await validateSessionInput(actor, sessionInput, { requireAssignment: false });
   await assertNoConflicts(sessionInput);
 
   const id = await createSessionRecord({

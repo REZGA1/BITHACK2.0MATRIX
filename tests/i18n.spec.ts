@@ -14,7 +14,7 @@ test('the language selector switches between French, English and Arabic', async 
   ).toBeVisible();
 
   // English.
-  await page.getByRole('combobox').selectOption('en');
+  await page.locator('select[name="language"]').filter({ visible: true }).selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(
@@ -25,7 +25,7 @@ test('the language selector switches between French, English and Arabic', async 
   ).toBeVisible();
 
   // Arabic, with RTL.
-  await page.getByRole('combobox').selectOption('ar');
+  await page.locator('select[name="language"]').filter({ visible: true }).selectOption('ar');
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(
@@ -50,7 +50,7 @@ test('the authenticated student shell translates and stays inside 360px in Arabi
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await page.waitForURL('**/app/tableau-de-bord');
 
-  await page.getByRole('combobox').selectOption('ar');
+  await page.locator('select[name="language"]').filter({ visible: true }).selectOption('ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByText('لوحة التحكم').first()).toBeVisible();
 

@@ -1,7 +1,7 @@
 export type TimeSlot = { start: string; end: string };
 
-// M1 mandatory normal grid: Sunday–Thursday, 08:00–17:50 with a 10-minute break
-// between 12:50 and 13:00.
+// Normal grid: Saturday–Thursday, 08:00–17:50 with a 10-minute break
+// between 12:50 and 13:00. The department head may override the times freely.
 export const NORMAL_SLOTS: TimeSlot[] = [
   { start: '08:00', end: '09:30' },
   { start: '09:40', end: '11:10' },

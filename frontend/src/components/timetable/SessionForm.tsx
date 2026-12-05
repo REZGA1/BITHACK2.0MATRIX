@@ -19,7 +19,7 @@ type SessionFormProps = {
   rooms: Room[];
   users: AppUser[];
   defaultDate: Date;
-  onCreated: (session: TimetableSession) => void;
+  onCreated: (session: TimetableSession, warnings?: string[]) => void;
   onCancel: () => void;
 };
 
@@ -38,6 +38,7 @@ export default function SessionForm({
 }: SessionFormProps) {
   const { t } = useI18n();
   const isDoyen = actor.role === 'DOYEN';
+  const isChef = actor.role === 'CHEF_DE_DEPARTEMENT';
   const initialDepartment = isDoyen ? '' : (actor.departmentId ?? '');
   const [departmentId, setDepartmentId] = useState(initialDepartment);
   const [courseId, setCourseId] = useState('');
@@ -47,6 +48,8 @@ export default function SessionForm({
   const [date, setDate] = useState(dateInputValue(defaultDate));
   const [slot, setSlot] = useState('08:00-09:30');
   const [slots, setSlots] = useState<TimeSlot[]>(NORMAL_SLOTS);
+  const [startTime, setStartTime] = useState('08:00');
+  const [endTime, setEndTime] = useState('09:30');
   const [gridBlocked, setGridBlocked] = useState<string | null>(null);
   const [sessionType, setSessionType] = useState<(typeof SESSION_TYPES)[number]>('LECTURE');
   const [semester, setSemester] = useState<(typeof SEMESTERS)[number]>('S1');
@@ -127,9 +130,13 @@ export default function SessionForm({
       setError(t('sessionForm.required'));
       return;
     }
-    const selectedSlot = slotFromKey(slot);
-    if (!selectedSlot) {
+    const selectedSlot = isChef ? { start: startTime, end: endTime } : slotFromKey(slot);
+    if (!selectedSlot || !selectedSlot.start || !selectedSlot.end) {
       setError(t('sessionForm.slotRequired'));
+      return;
+    }
+    if (selectedSlot.end <= selectedSlot.start) {
+      setError(t('sessionForm.invalidTimeRange'));
       return;
     }
     if (!isTeachingDate(date)) {
@@ -143,20 +150,23 @@ export default function SessionForm({
 
     setIsSubmitting(true);
     try {
-      const result = await apiRequest<{ session: TimetableSession }>('/api/sessions', {
-        method: 'POST',
-        data: {
-          courseId,
-          groupId,
-          teacherId,
-          roomId,
-          startsAt: toIsoFromLocal(date, selectedSlot.start),
-          endsAt: toIsoFromLocal(date, selectedSlot.end),
-          sessionType,
-          semester,
+      const result = await apiRequest<{ session: TimetableSession; warnings?: string[] }>(
+        '/api/sessions',
+        {
+          method: 'POST',
+          data: {
+            courseId,
+            groupId,
+            teacherId,
+            roomId,
+            startsAt: toIsoFromLocal(date, selectedSlot.start),
+            endsAt: toIsoFromLocal(date, selectedSlot.end),
+            sessionType,
+            semester,
+          },
         },
-      });
-      onCreated(result.session);
+      );
+      onCreated(result.session, result.warnings);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : t('sessionForm.submitError'));
     } finally {
@@ -176,7 +186,7 @@ export default function SessionForm({
       <ErrorAlert message={error} />
 
       {gridBlocked ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
           {gridBlocked}
         </p>
       ) : null}
@@ -329,25 +339,53 @@ export default function SessionForm({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="session-slot">{t('sessionForm.slot')}</Label>
-          <Select
-            id="session-slot"
-            value={slot}
-            onChange={(event) => setSlot(event.target.value)}
-            disabled={slots.length === 0}
-            required
-          >
-            {slots.map((entry) => {
-              const key = slotKey(entry);
-              return (
-                <option key={key} value={key}>
-                  {entry.start} — {entry.end}
-                </option>
-              );
-            })}
-          </Select>
+          <Label htmlFor={isChef ? 'session-start' : 'session-slot'}>
+            {isChef ? t('sessionForm.times') : t('sessionForm.slot')}
+          </Label>
+          {isChef ? (
+            <div className="flex items-center gap-2">
+              <Input
+                id="session-start"
+                type="time"
+                value={startTime}
+                onChange={(event) => setStartTime(event.target.value)}
+                aria-label={t('sessionForm.startTime')}
+                required
+              />
+              <span aria-hidden="true">—</span>
+              <Input
+                id="session-end"
+                type="time"
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
+                aria-label={t('sessionForm.endTime')}
+                required
+              />
+            </div>
+          ) : (
+            <Select
+              id="session-slot"
+              value={slot}
+              onChange={(event) => setSlot(event.target.value)}
+              disabled={slots.length === 0}
+              required
+            >
+              {slots.map((entry) => {
+                const key = slotKey(entry);
+                return (
+                  <option key={key} value={key}>
+                    {entry.start} — {entry.end}
+                  </option>
+                );
+              })}
+            </Select>
+          )}
         </div>
       </div>
+
+      {isChef ? (
+        <p className="text-xs text-muted-foreground">{t('sessionForm.chefTimeHint')}</p>
+      ) : null}
 
       <Button type="submit" disabled={isSubmitting || Boolean(gridBlocked)}>
         {isSubmitting ? <Loader2 className="animate-spin" /> : null}

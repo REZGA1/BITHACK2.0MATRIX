@@ -130,6 +130,8 @@ export default function NotificationsPage() {
     }
   }
 
+  const hasDeliveryAddress = Boolean(preferences?.email || emailDraft.trim());
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -183,11 +185,6 @@ export default function NotificationsPage() {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">{t('notifications.emailAddressHint')}</p>
-            <p className="text-xs text-muted-foreground">
-              {preferences.emailConfigured
-                ? t('notifications.emailConfigured')
-                : t('notifications.emailNotConfigured')}
-            </p>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm">
             <div>
@@ -199,16 +196,20 @@ export default function NotificationsPage() {
                 type="checkbox"
                 checked={preferences.emailEnabled}
                 onChange={() => void savePreferences(!preferences.emailEnabled)}
-                disabled={
-                  busy || !preferences.emailConfigured || !(preferences.email || emailDraft.trim())
-                }
+                disabled={busy || !hasDeliveryAddress}
+                aria-describedby="notification-email-status"
                 className="h-4 w-4"
               />
               <span>{t('notifications.emailToggle')}</span>
             </label>
           </div>
+          <p id="notification-email-status" className="text-xs text-muted-foreground">
+            {preferences.emailConfigured
+              ? null
+              : `${t('notifications.emailNotConfigured')} ${t('notifications.emailSavedAnyway')}`}
+          </p>
           {preferenceMessage ? (
-            <p className="text-xs text-emerald-700">{preferenceMessage}</p>
+            <p className="text-xs text-emerald-700 dark:text-emerald-300">{preferenceMessage}</p>
           ) : null}
         </section>
       ) : null}

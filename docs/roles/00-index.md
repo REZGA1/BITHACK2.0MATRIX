@@ -141,6 +141,11 @@ Toutes les valeurs chiffrées sont des paramètres modifiables par N1, avec ces 
 | RG-21 | Étudiants endettés                                                                                                                                                     | L'étudiant reste rattaché à son groupe et est inscrit individuellement aux matières en dette d'un autre groupe. Un chevauchement déclenche un avertissement au chef ; l'étudiant choisit la séance qu'il suit. L'appel et les absences de la dette sont suivis dans le groupe de la dette                                            |
 | RG-22 | Enseignants vacataires                                                                                                                                                 | Pas de fiche de vœux : le chef les affecte directement sur les besoins non couverts. Leur volume horaire suit RG-15                                                                                                                                                                                                                  |
 
+> **Décision projet (hors CDC)** : le prototype applique une semaine du **samedi au jeudi** — seul le
+> vendredi est non instructionnel — et le chef de département saisit librement l'heure de début et de
+> fin de chaque séance. Le texte CDC ci-dessus (dimanche à jeudi, grille fixe) reste la référence
+> d'origine.
+
 ## 5. Exigences fonctionnelles (CDC §5)
 
 Chaque exigence MVP doit être démontrable devant le jury ; le critère d'acceptation sert de test. Les
@@ -392,15 +397,15 @@ dur pour la démo vaut zéro. En cas d'égalité, l'équipe la mieux notée sur 
 
 ## 11. Répartition des fichiers et couverture
 
-| Fichier                  | CDC couvert                                                                                                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `00-index.md`            | §1 contexte, §2 périmètre, §3 acteurs + RBAC, §4 RG-01→RG-22, M4, §6 W0→W4, §7 modèle de données + intégrations + kit, §8 NFR + stack, §9 livrables + démo + barème       |
-| `A1-etudiant.md`         | §3 rôle A1, ligne RBAC A1, V-04 (reçoit), E-07/E-10/E-15, P-02/P-04/P-05/P-06/P-07, AE-04, M4 A1, W2, RG-09/10/11/12/13/20/21, kit A1                                     |
-| `A2-enseignant.md`       | §3 rôle A2, ligne RBAC A2, V-01/V-02/V-03/V-06/V-07, E-07/E-09/E-15, P-01/P-02/P-03/P-08/P-09, AE-01/AE-02/AE-03/AE-06/AE-07, M4 A2, W0/W1/W2/W3, RG-04/08/14/15/17/18/22 |
-| `A3-personnel-ats.md`    | §3 rôle A3, ligne RBAC A3, C-01 (lecture), C-02 (lecture), E-07 (EDT), D-01/D-02/D-04 (lecture), M4                                                                       |
-| `N1-chef-departement.md` | §3 rôle N1, ligne RBAC N1, M0 complet, M1 complet, M2 complet, M3 complet, M4 N1, D-01→D-05, TB-01→TB-04, W0→W4, RG applicables, kit                                      |
-| `N2-faculte.md`          | §3 rôle N2, ligne RBAC N2, C-02, TB-05, D-01→D-05 (lecture), P-11/W4, AE-08                                                                                               |
-| `N3-rectorat.md`         | §3 rôle N3, ligne RBAC N3, C-01, RG-19, TB-06, §9 démo étape 1                                                                                                            |
+| Fichier                  | CDC couvert                                                                                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `00-index.md`            | §1 contexte, §2 périmètre, §3 acteurs + RBAC, §4 RG-01→RG-22, M4, §6 W0→W4, §7 modèle de données + intégrations + kit, §8 NFR + stack, §9 livrables + démo + barème                                                        |
+| `A1-etudiant.md`         | §3 rôle A1, ligne RBAC A1, V-04 (reçoit), E-07/E-10/E-15, P-02/P-04/P-05/P-06/P-07, AE-04, M4 A1, W2, RG-09/10/11/12/13/20/21, kit A1                                                                                      |
+| `A2-enseignant.md`       | §3 rôle A2, ligne RBAC A2, V-01/V-02/V-03/V-06/V-07, E-07/E-09/E-15, P-01/P-02/P-03/P-08/P-09, AE-01/AE-02/AE-03/AE-06/AE-07, M4 A2, W0/W1/W2/W3, RG-04/08/14/15/17/18/22, §3.1 (V-04/V-05/E-08/E-10/D-03/D-05 vus par A2) |
+| `A3-personnel-ats.md`    | §3 rôle A3, ligne RBAC A3, C-01 (lecture), C-02 (lecture), E-07 (EDT), D-01/D-02/D-04 (lecture), M4                                                                                                                        |
+| `N1-chef-departement.md` | §3 rôle N1, ligne RBAC N1, M0 complet, M1 complet, M2 complet, M3 complet, M4 N1, D-01→D-05, TB-01→TB-04, W0→W4, RG applicables, kit                                                                                       |
+| `N2-faculte.md`          | §3 rôle N2, ligne RBAC N2, C-02, TB-05, D-01→D-05 (lecture), P-11/W4, AE-08                                                                                                                                                |
+| `N3-rectorat.md`         | §3 rôle N3, ligne RBAC N3, C-01, RG-19, TB-06, §9 démo étape 1                                                                                                                                                             |
 
 **Colonne N4** : la matrice RBAC comporte une colonne `N4` avec `✗` sur chaque ligne ; la section 3
 ne décrit aucun profil N4 et ne lui donne aucun droit. **Décision projet (hors CDC)** : N4 n'est pas

@@ -122,7 +122,7 @@ export default function StudentDashboardPage() {
       {alertModules.length > 0 ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"
         >
           <ShieldAlert size={18} className="mt-0.5 shrink-0" />
           <div>
@@ -349,7 +349,10 @@ export default function StudentDashboardPage() {
                 </p>
                 <p className="text-muted-foreground">{debt.groupName}</p>
                 {debt.hasConflict ? (
-                  <Link to="/app/dettes" className="text-xs font-medium text-amber-800 underline">
+                  <Link
+                    to="/app/dettes"
+                    className="text-xs font-medium text-amber-700 dark:text-amber-300 underline"
+                  >
                     {t('dashboard.debtConflict')}
                   </Link>
                 ) : null}
@@ -362,7 +365,7 @@ export default function StudentDashboardPage() {
             ) : null}
           </div>
           {(data?.decisions ?? []).length > 0 ? (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300">
               <p className="font-medium">{t('dashboard.decision')}</p>
               <Link to="/app/justificatifs" className="text-xs underline underline-offset-4">
                 {t('dashboard.viewDecision')}
