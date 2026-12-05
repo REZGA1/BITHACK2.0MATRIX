@@ -116,24 +116,28 @@ l'étape 1 (attribution des salles) et l'étape 4 (publication de l'EDT).
 
 ## 11. Traçabilité projet (hors CDC)
 
-| Élément       | Emplacement                                                                               |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| Page EDT      | `frontend/src/pages/TimetablePage.tsx`                                                    |
-| Pages annexes | `MaterialsPage.tsx`, `NotificationsPage.tsx`                                              |
-| Navigation    | `frontend/src/components/AppLayout.tsx` (branche `STAFF`)                                 |
-| Backend       | `timetable/` (`GET /api/timetable` filtré), `departments/`, `calendar/`, `notifications/` |
-| Garde d'accès | `requirePermission` dans `backend/src/modules/auth/auth.middleware.ts`                    |
+| Élément       | Emplacement                                                                     |
+| ------------- | ------------------------------------------------------------------------------- |
+| Page EDT      | `frontend/src/pages/TimetablePage.tsx`                                          |
+| Pages A3      | `RoomsPage.tsx` (D-04), `AtsExamsPage.tsx` (D-02), `CalendarPage.tsx` (lecture) |
+| Page annexe   | `NotificationsPage.tsx`                                                         |
+| Navigation    | `frontend/src/components/AppLayout.tsx` (branche `STAFF`)                       |
+| Backend       | `timetable/`, `editions/`, `exams/`, `calendar/`, `notifications/`              |
+| Garde d'accès | `requirePermission` dans `backend/src/modules/auth/auth.middleware.ts`          |
 
-| ID   | État       | Écart constaté                                                     |
-| ---- | ---------- | ------------------------------------------------------------------ |
-| C-01 | `Partiel`  | Lecture seule ; aucune saisie N3.                                  |
-| C-02 | `Manquant` | `room.departmentId` existe, mais aucune route/écran d'attribution. |
-| E-07 | `Partiel`  | EDT filtré ; pas de vue logistique dédiée par salle.               |
-| D-01 | `Manquant` | Aucune édition N1.                                                 |
-| D-02 | `Manquant` | Aucune édition N1.                                                 |
-| D-04 | `Manquant` | Aucun plan d'occupation.                                           |
-| N-01 | `Existant` | Centre de notifications.                                           |
-| N-02 | `Existant` | WebSocket + repli REST.                                            |
+| ID   | État       | Écart constaté                                                                                                      |
+| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| C-01 | `Existant` | `GET /api/calendar/entries` lisible par tout profil ; écriture réservée au rectorat.                                |
+| C-02 | `Partiel`  | Attribution Doyen (avec motif et audit) et lecture A3 ; pas d'historique semestriel dédié.                          |
+| E-07 | `Existant` | Filtres spécialité/groupe/enseignant/salle et vue « Salles et occupation » côté A3.                                 |
+| D-01 | `Existant` | `GET /api/editions/timetable.pdf` (publié, par spécialité) ; pas d'écran N1 dédié.                                  |
+| D-02 | `Existant` | `GET /api/editions/emd.pdf` et `GET /api/exams/department` (publié, salles et surveillants) ; pas d'écran N1 dédié. |
+| D-04 | `Existant` | `GET /api/rooms/:id/occupancy` + page « Salles » (grille, cours/EMD publiés, taux).                                 |
+| N-01 | `Existant` | Centre de notifications.                                                                                            |
+| N-02 | `Existant` | WebSocket + repli REST.                                                                                             |
+| N-03 | `Existant` | E-mail opt-in via Resend (bonus global).                                                                            |
+| N-04 | `Existant` | Préférences de canaux par utilisateur (bonus global).                                                               |
 
 Compte de démo du dépôt (hors CDC) : `staff.info@demo.test` / `Sara`, permissions
-`timetable.read` et `room_availability.read`.
+`timetable.read` et `room_availability.read`. Le kit de démo contient 12 salles typées (dont une en
+maintenance) et laisse plusieurs salles non attribuées pour l'action du Doyen.

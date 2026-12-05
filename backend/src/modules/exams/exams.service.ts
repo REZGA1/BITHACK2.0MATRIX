@@ -33,7 +33,12 @@ import {
   updateExamRecord,
   type ExamRoomRow,
 } from './exams.repository.js';
-import type { ExamInput, ExamProposalQuery, ListExamsQuery } from './exams.validation.js';
+import type {
+  ExamInput,
+  ExamProposalQuery,
+  ListDepartmentExamsQuery,
+  ListExamsQuery,
+} from './exams.validation.js';
 
 function pickRoom(
   rooms: ExamRoomRow[],
@@ -364,18 +369,7 @@ async function notifyExamAudience(
   });
 }
 
-export async function listManagedExams(actor: Actor, query: ListExamsQuery) {
-  requireExamManager(actor);
-  if (actor.role === 'CHEF_DE_DEPARTEMENT' && !actor.departmentId) {
-    throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
-  }
-
-  const exams = await listExamsForManager({
-    departmentId: actor.role === 'CHEF_DE_DEPARTEMENT' ? actor.departmentId : null,
-    from: query.from ? new Date(query.from) : undefined,
-    to: query.to ? new Date(query.to) : undefined,
-    semester: query.semester,
-  });
+async function attachExamDetails<T extends { id: string }>(exams: T[]) {
   if (exams.length === 0) {
     return [];
   }
@@ -403,6 +397,50 @@ export async function listManagedExams(actor: Actor, query: ListExamsQuery) {
     rooms: roomsByExam.get(entry.id) ?? [],
     invigilators: invigilatorsByExam.get(entry.id) ?? [],
   }));
+}
+
+export async function listManagedExams(actor: Actor, query: ListExamsQuery) {
+  requireExamManager(actor);
+  if (actor.role === 'CHEF_DE_DEPARTEMENT' && !actor.departmentId) {
+    throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+  }
+
+  const exams = await listExamsForManager({
+    departmentId: actor.role === 'CHEF_DE_DEPARTEMENT' ? actor.departmentId : null,
+    from: query.from ? new Date(query.from) : undefined,
+    to: query.to ? new Date(query.to) : undefined,
+    semester: query.semester,
+  });
+  return attachExamDetails(exams);
+}
+
+// D-02: read-only published EMD planning for the A3 logistics profile. The
+// department always comes from the server session, never the client.
+export async function listDepartmentExams(actor: Actor, query: ListDepartmentExamsQuery) {
+  if (actor.role !== 'STAFF') {
+    throw new HttpError(403, 'FORBIDDEN', 'Only the ATS staff can read this planning');
+  }
+  if (!actor.permissions.includes('timetable.read')) {
+    throw new HttpError(403, 'FORBIDDEN', 'You do not have the timetable.read permission');
+  }
+  if (!actor.departmentId) {
+    throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+  }
+
+  const exams = await listExamsForManager({
+    departmentId: actor.departmentId,
+    from: query.from ? new Date(query.from) : undefined,
+    to: query.to ? new Date(query.to) : undefined,
+    semester: query.semester,
+  });
+  const filtered = exams.filter(
+    (entry) =>
+      entry.isPublished &&
+      (!query.specialization || entry.groupSpecialization === query.specialization) &&
+      (!query.section || entry.groupSection === query.section),
+  );
+
+  return attachExamDetails(filtered);
 }
 
 export async function createExam(actor: Actor, input: ExamInput) {

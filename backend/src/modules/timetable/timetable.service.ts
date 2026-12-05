@@ -12,6 +12,7 @@ import { listCalendarEntries } from '../calendar/calendar.repository.js';
 import { getMyDebts } from '../debts/debts.service.js';
 import { countDebtOverlaps, listStudentsForCourseGroup } from '../debts/debts.repository.js';
 import { findDepartmentById, findGroupById } from '../departments/departments.repository.js';
+import { listPublishedExamsForRoom } from '../exams/exams.repository.js';
 import { getMyExams, getMyTeacherExams } from '../exams/exams.service.js';
 import { createNotificationsForUsers } from '../notifications/notifications.repository.js';
 import {
@@ -23,6 +24,7 @@ import {
 import { detectTeacherAbsences } from '../teacher-absences/teacher-absences.service.js';
 import { findUserById } from '../users/users.repository.js';
 import {
+  algeriaTimeOf,
   dayBounds,
   formatSlots,
   isGridSlot,
@@ -40,10 +42,13 @@ import {
   findRoomById,
   findSessionById,
   listCourses,
+  listDepartmentGroups,
+  listDepartmentTeachers,
   listRooms,
   listSessions,
   listStudentSessions,
   updateCourseRecord,
+  updateRoomAttributionRecord,
   updateSessionRecord,
   type SessionFilters,
   type TimetableSession,
@@ -54,6 +59,8 @@ import type {
   CreateRoomInput,
   CreateSessionInput,
   ListTimetableQuery,
+  RoomAssignmentInput,
+  RoomOccupancyQuery,
   UpdateCourseInput,
   UpdateSessionInput,
   TimeGridQuery,
@@ -244,6 +251,13 @@ async function validateSessionInput(
   }
   if (!room) {
     throw new HttpError(400, 'INVALID_ROOM', 'The selected room does not exist');
+  }
+  if (room.status === 'MAINTENANCE') {
+    throw new HttpError(
+      409,
+      'ROOM_UNAVAILABLE',
+      `La salle ${room.name} est en maintenance et ne peut pas accueillir de séance.`,
+    );
   }
   if (!teacher || teacher.role !== 'TEACHER' || teacher.status !== 'ACTIVE') {
     throw new HttpError(400, 'INVALID_TEACHER', 'The selected teacher is not active');
@@ -541,6 +555,7 @@ export async function getTimetable(
       query.teacherId = filters.teacherId;
       query.roomId = filters.roomId;
       query.courseId = filters.courseId;
+      query.specialization = filters.specialization;
       break;
     case 'CHEF_DE_DEPARTEMENT':
       query.departmentId = requireActorDepartment(actor);
@@ -548,6 +563,7 @@ export async function getTimetable(
       query.teacherId = filters.teacherId;
       query.roomId = filters.roomId;
       query.courseId = filters.courseId;
+      query.specialization = filters.specialization;
       break;
     case 'TEACHER':
       query.teacherId = actor.id;
@@ -575,6 +591,7 @@ export async function getTimetable(
       query.teacherId = filters.teacherId;
       query.roomId = filters.roomId;
       query.courseId = filters.courseId;
+      query.specialization = filters.specialization;
       break;
     default:
       throw new HttpError(403, 'FORBIDDEN', 'You cannot read the timetable');
@@ -1239,7 +1256,12 @@ export async function createRoom(actor: Actor, input: CreateRoomInput) {
       name: input.name,
       building: input.building || undefined,
       capacity: input.capacity,
+      type: input.type,
+      status: input.status,
+      equipment: input.equipment || undefined,
       departmentId,
+      attributedById: departmentId ? actor.id : null,
+      attributedAt: departmentId ? new Date() : null,
     });
   } catch (error) {
     if (isUniqueViolation(error) && uniqueViolationConstraint(error) === 'room_name_idx') {
@@ -1247,6 +1269,259 @@ export async function createRoom(actor: Actor, input: CreateRoomInput) {
     }
     throw error;
   }
+}
+
+// C-02: the faculty (Doyen, N2) attributes an existing room. The change is
+// audited with its author and motive (RG-16).
+export async function assignRoomToDepartment(
+  actor: Actor,
+  roomId: string,
+  input: RoomAssignmentInput,
+) {
+  if (actor.role !== 'DOYEN') {
+    throw new HttpError(403, 'FORBIDDEN', 'Seul le doyen peut attribuer une salle.');
+  }
+
+  const existing = await findRoomById(roomId);
+  if (!existing) {
+    throw new HttpError(404, 'ROOM_NOT_FOUND', 'Salle introuvable.');
+  }
+
+  if (input.departmentId) {
+    const target = await findDepartmentById(input.departmentId);
+    if (!target) {
+      throw new HttpError(400, 'INVALID_DEPARTMENT', 'The selected department does not exist');
+    }
+  }
+
+  const attributedAt = new Date();
+  const updated = await updateRoomAttributionRecord(roomId, {
+    departmentId: input.departmentId,
+    attributedById: actor.id,
+    attributedAt,
+  });
+  if (!updated) {
+    throw new HttpError(404, 'ROOM_NOT_FOUND', 'Salle introuvable.');
+  }
+
+  await recordAudit({
+    actorId: actor.id,
+    action: 'ROOM_ATTRIBUTED',
+    details: {
+      roomId,
+      roomName: existing.name,
+      reason: input.reason,
+      before: { departmentId: existing.departmentId },
+      after: { departmentId: input.departmentId },
+    },
+  });
+
+  return updated;
+}
+
+// E-07: read-only filter data for the logistics profile. Accounts are never
+// exposed; only the display names of teachers who already have sessions.
+export async function getTimetableFilters(actor: Actor) {
+  if (actor.role !== 'STAFF' && actor.role !== 'CHEF_DE_DEPARTEMENT') {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot read the timetable filters');
+  }
+  if (actor.role === 'STAFF' && !actor.permissions.includes('timetable.read')) {
+    throw new HttpError(403, 'FORBIDDEN', 'You do not have the timetable.read permission');
+  }
+  const departmentId = requireActorDepartment(actor);
+
+  const [groups, teachers, rooms] = await Promise.all([
+    listDepartmentGroups(departmentId),
+    listDepartmentTeachers(departmentId),
+    listRooms(departmentId),
+  ]);
+
+  return { groups, teachers, rooms };
+}
+
+const ALGERIA_DATE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Africa/Algiers',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const ALGERIA_WEEKDAY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Africa/Algiers',
+  weekday: 'short',
+});
+
+const FRENCH_DAY_LABEL = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Africa/Algiers',
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+});
+
+function minutesOf(value: string): number {
+  const [hours, minutes] = value.split(':').map(Number);
+  return (hours ?? 0) * 60 + (minutes ?? 0);
+}
+
+function assertRoomOccupancyAccess(actor: Actor, room: { departmentId: string | null }): void {
+  if (actor.role === 'STAFF') {
+    if (!actor.permissions.includes('room_availability.read')) {
+      throw new HttpError(
+        403,
+        'FORBIDDEN',
+        'You do not have the room_availability.read permission',
+      );
+    }
+    if (!actor.departmentId) {
+      throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+    }
+    if (room.departmentId && room.departmentId !== actor.departmentId) {
+      throw new HttpError(403, 'FORBIDDEN', 'This room is not available to your department');
+    }
+    return;
+  }
+
+  if (actor.role === 'CHEF_DE_DEPARTEMENT') {
+    const departmentId = requireActorDepartment(actor);
+    if (room.departmentId && room.departmentId !== departmentId) {
+      throw new HttpError(403, 'FORBIDDEN', 'This room is not available to your department');
+    }
+    return;
+  }
+
+  if (actor.role !== 'DOYEN' && actor.role !== 'RECTORAT') {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot read the room occupancy plan');
+  }
+}
+
+// D-04: weekly plan of a room. Slots are the department grid (normal, or the
+// Ramadan grid when the day falls inside the Ramadan period). Published
+// courses and published EMDs occupy slots. The rate is occupied / total slots.
+export async function getRoomOccupancy(actor: Actor, roomId: string, query: RoomOccupancyQuery) {
+  const room = await findRoomById(roomId);
+  if (!room) {
+    throw new HttpError(404, 'ROOM_NOT_FOUND', 'Salle introuvable.');
+  }
+  assertRoomOccupancyAccess(actor, room);
+
+  const requested = parseDate(query.weekStart, 'weekStart');
+  const { from: weekStart } = dayBounds(requested);
+  if (ALGERIA_WEEKDAY.format(weekStart) !== 'Sat') {
+    throw new HttpError(
+      400,
+      'INVALID_WEEK_START',
+      'La semaine doit commencer un samedi (semaine de cours du samedi au jeudi).',
+    );
+  }
+  const weekEnd = new Date(weekStart.getTime() + 7 * 24 * 3600 * 1000);
+  const gridDepartmentId = room.departmentId ?? actor.departmentId;
+
+  const [settings, sessions, exams] = await Promise.all([
+    gridDepartmentId ? getDepartmentSettings(gridDepartmentId) : Promise.resolve(undefined),
+    listSessions({ roomId, from: weekStart, to: weekEnd, publishedOnly: true }),
+    listPublishedExamsForRoom({ roomId, from: weekStart, to: weekEnd }),
+  ]);
+
+  const courses = sessions.filter((entry) => entry.status === 'SCHEDULED');
+  const days: {
+    date: string;
+    label: string;
+    blockedBy: string | null;
+    slots: {
+      start: string;
+      end: string;
+      entries: {
+        kind: 'COURSE' | 'EXAM';
+        id: string;
+        title: string;
+        groupName: string;
+        groupSection: string | null;
+        teacherName: string | null;
+        startsAt: string;
+        endsAt: string;
+      }[];
+    }[];
+  }[] = [];
+
+  let totalSlots = 0;
+  let occupiedSlots = 0;
+
+  for (let index = 0; index < 6; index += 1) {
+    const dayDate = new Date(weekStart.getTime() + index * 24 * 3600 * 1000);
+    const { from: dayFrom, to: dayTo } = dayBounds(dayDate);
+    const entries = gridDepartmentId
+      ? await listCalendarEntries({ departmentId: gridDepartmentId, from: dayFrom, to: dayTo })
+      : [];
+    const blocked = entries.find((entry) => entry.type === 'HOLIDAY' || entry.type === 'VACATION');
+    const isRamadan = entries.some((entry) => entry.type === 'RAMADAN');
+    const slots =
+      isRamadan && settings && settings.ramadanSlots.length > 0
+        ? settings.ramadanSlots
+        : NORMAL_SLOTS;
+    const date = ALGERIA_DATE.format(dayDate);
+
+    const daySlots = slots.map((slot) => {
+      const slotStart = minutesOf(slot.start);
+      const slotEnd = minutesOf(slot.end);
+      const slotEntries = [
+        ...courses
+          .filter(
+            (entry) =>
+              ALGERIA_DATE.format(entry.startsAt) === date &&
+              minutesOf(algeriaTimeOf(entry.startsAt)) < slotEnd &&
+              minutesOf(algeriaTimeOf(entry.endsAt)) > slotStart,
+          )
+          .map((entry) => ({
+            kind: 'COURSE' as const,
+            id: entry.id,
+            title: `${entry.courseCode} — ${entry.courseName}`,
+            groupName: entry.groupName,
+            groupSection: entry.groupSection,
+            teacherName: entry.teacherName,
+            startsAt: entry.startsAt.toISOString(),
+            endsAt: entry.endsAt.toISOString(),
+          })),
+        ...exams
+          .filter(
+            (entry) =>
+              ALGERIA_DATE.format(entry.startsAt) === date &&
+              minutesOf(algeriaTimeOf(entry.startsAt)) < slotEnd &&
+              minutesOf(algeriaTimeOf(entry.endsAt)) > slotStart,
+          )
+          .map((entry) => ({
+            kind: 'EXAM' as const,
+            id: entry.id,
+            title: `${entry.courseCode} — ${entry.courseName}`,
+            groupName: entry.groupName,
+            groupSection: entry.groupSection,
+            teacherName: null,
+            startsAt: entry.startsAt.toISOString(),
+            endsAt: entry.endsAt.toISOString(),
+          })),
+      ];
+      return { start: slot.start, end: slot.end, entries: slotEntries };
+    });
+
+    totalSlots += daySlots.length;
+    occupiedSlots += daySlots.filter((slot) => slot.entries.length > 0).length;
+    days.push({
+      date,
+      label: FRENCH_DAY_LABEL.format(dayDate),
+      blockedBy: blocked?.name ?? null,
+      slots: daySlots,
+    });
+  }
+
+  return {
+    room,
+    weekStart: weekStart.toISOString(),
+    weekEnd: weekEnd.toISOString(),
+    totalSlots,
+    occupiedSlots,
+    freeSlots: totalSlots - occupiedSlots,
+    occupancyRate: totalSlots === 0 ? 0 : Math.round((occupiedSlots / totalSlots) * 100),
+    days,
+  };
 }
 
 export async function createCourse(actor: Actor, input: CreateCourseInput) {

@@ -88,9 +88,12 @@ function navigationFor(user: AppUser): NavItem[] {
     ];
   }
 
+  // A3 — Personnel ATS: logistics read-only views.
   return [
     { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
-    { to: 'supports', labelKey: 'nav.materialsAdmin' },
+    { to: 'planning-emd', labelKey: 'nav.emdPlanning' },
+    { to: 'salles', labelKey: 'nav.rooms' },
+    { to: 'calendrier', labelKey: 'nav.calendar' },
     { to: 'notifications', labelKey: 'nav.notifications' },
     { to: 'profil', labelKey: 'nav.profile' },
   ];

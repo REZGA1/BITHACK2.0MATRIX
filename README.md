@@ -19,6 +19,11 @@ ouvrir uniquement son fichier : `A1-etudiant.md`, `A2-enseignant.md`, `A3-person
   enseignant / salle / groupe avec garantie en base de données.
 - **Planning des examens (EMD)** : examens publiés de l’étudiant, salle résolue par section puis
   sous-groupe TP, y compris les examens de dette.
+- **Personnel ATS (A3)** : calendrier universitaire en lecture, emploi du temps du département
+  filtrable par spécialité/groupe/enseignant/salle, planning des EMD publiés, liste des salles avec
+  attribution et statut, plan d’occupation hebdomadaire (cours + EMD publiés, taux d’occupation) et
+  PDF D-01/D-02 par spécialité. La faculté (Doyen) attribue une salle avec un motif tracé ; A3 reste
+  en lecture seule.
 - **Dettes académiques (RG-21)** : l’étudiant reste dans son groupe d’origine, voit les séances de la
   matière en dette, est averti des chevauchements et choisit la séance qu’il suit.
 - **Feuilles de présence numériques** : saisie par l’enseignant assigné ou son remplaçant, y compris

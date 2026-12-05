@@ -29,8 +29,7 @@ function toRecord(payload: CalendarEntryPayload) {
   };
 }
 
-export async function listUniversityCalendar(actor: Actor) {
-  assertRectorat(actor);
+export async function listUniversityCalendar(_actor: Actor) {
   return listAllCalendarEntries();
 }
 

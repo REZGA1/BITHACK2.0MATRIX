@@ -9,12 +9,9 @@ import {
 
 export const calendarRouter = Router();
 
-calendarRouter.get(
-  '/calendar/entries',
-  requireSession,
-  requireRole('RECTORAT'),
-  getUniversityCalendarHandler,
-);
+// RG-19 / C-01: every authenticated profile may read the university calendar
+// (RBAC ◎). Only the rectorate may write it.
+calendarRouter.get('/calendar/entries', requireSession, getUniversityCalendarHandler);
 calendarRouter.post(
   '/calendar/entries',
   requireSession,

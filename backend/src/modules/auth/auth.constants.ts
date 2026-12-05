@@ -37,6 +37,14 @@ export const SESSION_TYPES = ['LECTURE', 'TUTORIAL', 'PRACTICAL'] as const;
 
 export type SessionType = (typeof SESSION_TYPES)[number];
 
+export const ROOM_TYPES = ['AMPHI', 'TD', 'TP', 'LABO'] as const;
+
+export type RoomType = (typeof ROOM_TYPES)[number];
+
+export const ROOM_STATUSES = ['AVAILABLE', 'MAINTENANCE'] as const;
+
+export type RoomStatus = (typeof ROOM_STATUSES)[number];
+
 export const SEMESTERS = ['S1', 'S2'] as const;
 
 export type Semester = (typeof SEMESTERS)[number];

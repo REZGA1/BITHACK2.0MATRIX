@@ -5,8 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
+import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
-import type { AppUser, Course, Department, Room } from '@/lib/types';
+import type { AppUser, Course, Department, Room, RoomStatus, RoomType } from '@/lib/types';
 
 type ResourcesPanelProps = {
   actor: AppUser;
@@ -31,9 +32,15 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
   const [roomName, setRoomName] = useState('');
   const [roomBuilding, setRoomBuilding] = useState('');
   const [roomCapacity, setRoomCapacity] = useState('');
+  const [roomType, setRoomType] = useState<RoomType>('TD');
+  const [roomStatus, setRoomStatus] = useState<RoomStatus>('AVAILABLE');
+  const [roomEquipment, setRoomEquipment] = useState('');
   const [roomDepartmentId, setRoomDepartmentId] = useState(
     isDoyen ? '' : (actor.departmentId ?? ''),
   );
+  const [assignmentDrafts, setAssignmentDrafts] = useState<
+    Record<string, { departmentId: string; reason: string }>
+  >({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -108,12 +115,18 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           name: roomName,
           building: roomBuilding || undefined,
           capacity: roomCapacity ? Number(roomCapacity) : undefined,
+          type: roomType,
+          status: roomStatus,
+          equipment: roomEquipment || undefined,
           departmentId: isDoyen ? roomDepartmentId || null : (actor.departmentId ?? null),
         },
       });
       setRoomName('');
       setRoomBuilding('');
       setRoomCapacity('');
+      setRoomType('TD');
+      setRoomStatus('AVAILABLE');
+      setRoomEquipment('');
       await load();
     } catch (createError) {
       setError(
@@ -165,6 +178,46 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
       await load();
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : t('resourcesPanel.createError'));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  function assignmentDraft(roomEntry: Room) {
+    return (
+      assignmentDrafts[roomEntry.id] ?? {
+        departmentId: roomEntry.departmentId ?? '',
+        reason: '',
+      }
+    );
+  }
+
+  async function assignRoom(roomEntry: Room) {
+    const draft = assignmentDraft(roomEntry);
+    if (!draft.reason.trim()) {
+      setError(t('resourcesPanel.reasonRequired'));
+      return;
+    }
+    setError(null);
+    setSavingId(roomEntry.id);
+    try {
+      await apiRequest(`/api/rooms/${roomEntry.id}/assignment`, {
+        method: 'PATCH',
+        data: {
+          departmentId: draft.departmentId || null,
+          reason: draft.reason.trim(),
+        },
+      });
+      setAssignmentDrafts((current) => {
+        const next = { ...current };
+        delete next[roomEntry.id];
+        return next;
+      });
+      await load();
+    } catch (assignError) {
+      setError(
+        assignError instanceof Error ? assignError.message : t('resourcesPanel.assignError'),
+      );
     } finally {
       setSavingId(null);
     }
@@ -384,6 +437,39 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
                 placeholder="40"
               />
             </div>
+            <div className="space-y-1">
+              <Label htmlFor="room-type">{t('resourcesPanel.roomType')}</Label>
+              <Select
+                id="room-type"
+                value={roomType}
+                onChange={(event) => setRoomType(event.target.value as RoomType)}
+              >
+                <option value="AMPHI">{t('rooms.type.AMPHI')}</option>
+                <option value="TD">{t('rooms.type.TD')}</option>
+                <option value="TP">{t('rooms.type.TP')}</option>
+                <option value="LABO">{t('rooms.type.LABO')}</option>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="room-status">{t('resourcesPanel.roomStatus')}</Label>
+              <Select
+                id="room-status"
+                value={roomStatus}
+                onChange={(event) => setRoomStatus(event.target.value as RoomStatus)}
+              >
+                <option value="AVAILABLE">{t('rooms.status.AVAILABLE')}</option>
+                <option value="MAINTENANCE">{t('rooms.status.MAINTENANCE')}</option>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="room-equipment">{t('resourcesPanel.equipment')}</Label>
+              <Input
+                id="room-equipment"
+                value={roomEquipment}
+                onChange={(event) => setRoomEquipment(event.target.value)}
+                placeholder={t('resourcesPanel.equipmentPlaceholder')}
+              />
+            </div>
             {isDoyen ? (
               <div className="space-y-1">
                 <Label htmlFor="room-department">{t('common.department')}</Label>
@@ -405,16 +491,88 @@ export default function ResourcesPanel({ actor, departments }: ResourcesPanelPro
           <Button type="submit" disabled={busy}>
             <Plus /> {t('resourcesPanel.addRoom')}
           </Button>
-          <div className="space-y-1 border-t pt-3 text-sm">
-            {rooms.map((entry) => (
-              <p key={entry.id}>
-                <span className="font-medium">{entry.name}</span>
-                {entry.building ? ` — ${entry.building}` : ''}
-                {entry.capacity
-                  ? ` (${t('resourcesPanel.places', { count: entry.capacity })})`
-                  : ''}
-              </p>
-            ))}
+          <div className="space-y-2 border-t pt-3 text-sm">
+            {rooms.map((entry) => {
+              const draft = assignmentDraft(entry);
+              return (
+                <div key={entry.id} className="rounded-md border p-2">
+                  <p>
+                    <span className="font-medium">{entry.name}</span>
+                    {entry.building ? ` — ${entry.building}` : ''}
+                    {entry.capacity
+                      ? ` (${t('resourcesPanel.places', { count: entry.capacity })})`
+                      : ''}
+                    {` · ${t(`rooms.type.${entry.type}` as TranslationKey)}`}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('common.department')} :{' '}
+                    {entry.departmentName ?? t('resourcesPanel.sharedRoom')}
+                    {entry.status === 'MAINTENANCE' ? ` · ${t('rooms.status.MAINTENANCE')}` : ''}
+                    {entry.attributedByName
+                      ? ` · ${t('rooms.attributedBy')} ${entry.attributedByName}`
+                      : ''}
+                  </p>
+                  {isDoyen ? (
+                    <div className="mt-2 flex flex-wrap items-end gap-2">
+                      <div className="min-w-40 flex-1 space-y-1">
+                        <Label htmlFor={`assign-department-${entry.id}`}>
+                          {t('common.department')}
+                        </Label>
+                        <Select
+                          id={`assign-department-${entry.id}`}
+                          value={draft.departmentId}
+                          onChange={(event) =>
+                            setAssignmentDrafts((current) => ({
+                              ...current,
+                              [entry.id]: {
+                                ...draft,
+                                departmentId: event.target.value,
+                              },
+                            }))
+                          }
+                        >
+                          <option value="">{t('resourcesPanel.sharedRoom')}</option>
+                          {departments.map((department) => (
+                            <option key={department.id} value={department.id}>
+                              {department.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                      <div className="min-w-48 flex-[2] space-y-1">
+                        <Label htmlFor={`assign-reason-${entry.id}`}>
+                          {t('resourcesPanel.reason')}
+                        </Label>
+                        <Input
+                          id={`assign-reason-${entry.id}`}
+                          value={draft.reason}
+                          onChange={(event) =>
+                            setAssignmentDrafts((current) => ({
+                              ...current,
+                              [entry.id]: { ...draft, reason: event.target.value },
+                            }))
+                          }
+                          placeholder={t('resourcesPanel.reasonPlaceholder')}
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void assignRoom(entry)}
+                        disabled={savingId === entry.id}
+                      >
+                        {savingId === entry.id ? (
+                          <Loader2 className="animate-spin" />
+                        ) : (
+                          t('resourcesPanel.assign')
+                        )}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
             {rooms.length === 0 ? (
               <p className="text-muted-foreground">{t('resourcesPanel.noRoom')}</p>
             ) : null}

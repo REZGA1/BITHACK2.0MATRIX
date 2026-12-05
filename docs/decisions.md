@@ -329,6 +329,36 @@ clavier). Les contrastes des principaux jetons Tailwind dépassent 4,5:1 : texte
 primaire 11,8:1, texte atténué 5,5:1. Ces vérifications ne constituent pas une certification WCAG 2.1
 AA complète, qui demanderait un audit externe.
 
+## Personnel ATS (A3)
+
+A3 est un profil de **support logistique en lecture seule** : il consulte le calendrier, l’EDT et
+les EMD publiés, le plan d’occupation des salles et les notifications. Aucune route d’écriture
+pédagogique ne lui est ouverte. Le département vient toujours de la session ; l’interface ne décide
+jamais du périmètre.
+
+L’attribution des salles reste une action de la faculté (Doyen, N2) : `PATCH
+/api/rooms/:id/assignment` exige un motif et journalise l’avant/après (`ROOM_ATTRIBUTED`). Les
+colonnes `type`, `status`, `equipment`, `attributed_by_id` et `attributed_at` complètent la fiche
+salle. La salle `MAINTENANCE` est refusée par les contrôles de séance.
+
+Le plan d’occupation (D-04) est calculé sur la grille du département : six jours (samedi → jeudi)
+et les créneaux normaux ou Ramadan. Les cours **publiés** et les EMD **publiés** occupent un
+créneau. Le taux est `arrondi(créneaux occupés / total des créneaux × 100)` ; un jour férié reste
+dans la grille avec des créneaux libres et un libellé « fermé ». Ce choix rend le taux comparable
+d’une semaine à l’autre.
+
+Les éditions D-01/D-02 sont des PDF textuels générés par `createTextPdf`, comme les documents
+enseignants existants. Elles ne contiennent que des données publiées et sont filtrées par
+département.
+
+N-03/N-04 existaient déjà pour tous les profils : A3 réutilise le centre de notifications et ses
+préférences. Le tableau M4 du CDC ne définit **aucun événement destiné à A3**, donc aucun événement
+n’a été inventé ; le temps réel et l’e-mail restent disponibles pour les événements futurs.
+
+La branche Neon de démonstration contenait déjà une colonne `room.status` non suivie par les
+migrations du dépôt. La migration `0011` ajoute donc les colonnes de façon idempotente au lieu de
+supposer un schéma vierge.
+
 ## Déploiement
 
 - Un seul projet Vercel en mode **Services** : `frontend` (Vite, public sur `/`) et `backend`

@@ -8,6 +8,7 @@ import {
   deleteExam,
   getMyExams,
   getMyTeacherExams,
+  listDepartmentExams,
   listManagedExams,
   proposeExamResources,
   publishExam,
@@ -16,6 +17,7 @@ import {
 import {
   examInputSchema,
   examProposalQuerySchema,
+  listDepartmentExamsQuerySchema,
   listExamsQuerySchema,
 } from './exams.validation.js';
 
@@ -51,6 +53,21 @@ export async function listMyTeacherExamsHandler(
     const actor = toActor(getCurrentUser(req));
     const query = parse(listExamsQuerySchema, req.query);
     const exams = await getMyTeacherExams(actor, query);
+    res.status(200).json({ success: true, data: { exams } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listDepartmentExamsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(listDepartmentExamsQuerySchema, req.query);
+    const exams = await listDepartmentExams(actor, query);
     res.status(200).json({ success: true, data: { exams } });
   } catch (error) {
     next(error);

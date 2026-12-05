@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  ROOM_STATUSES,
+  ROOM_TYPES,
   SEMESTERS,
   SESSION_STATUSES,
   SESSION_TYPES,
@@ -22,7 +24,21 @@ export const createRoomSchema = z.object({
   name: z.string().trim().min(1, 'A room name is required').max(80, 'This name is too long'),
   building: z.string().trim().max(80).optional(),
   capacity: z.coerce.number().int().positive().max(2000).optional(),
+  type: z.enum(ROOM_TYPES).optional(),
+  status: z.enum(ROOM_STATUSES).optional(),
+  equipment: z.string().trim().max(300).optional(),
   departmentId: idField.nullable().optional(),
+});
+
+// C-02: the faculty (Doyen) attributes an existing room to a department. A
+// motive is mandatory because RG-16 traces the change with its author.
+export const roomAssignmentSchema = z.object({
+  departmentId: idField.nullable(),
+  reason: z.string().trim().min(1, 'Un motif est requis.').max(500),
+});
+
+export const roomOccupancyQuerySchema = z.object({
+  weekStart: dateTimeField,
 });
 
 export const createCourseSchema = z.object({
@@ -117,6 +133,8 @@ export const listTimetableQuerySchema = z.object({
   teacherId: idField.optional(),
   roomId: idField.optional(),
   courseId: idField.optional(),
+  // D-01 / E-07: filter a department timetable by specialty.
+  specialization: z.string().trim().max(120).optional(),
   semester: z.enum(SEMESTERS).optional(),
 });
 
@@ -126,6 +144,8 @@ export const timeGridQuerySchema = z.object({
 });
 
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
+export type RoomAssignmentInput = z.infer<typeof roomAssignmentSchema>;
+export type RoomOccupancyQuery = z.infer<typeof roomOccupancyQuerySchema>;
 export type CreateCourseInput = z.infer<typeof createCourseSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;

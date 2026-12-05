@@ -5,6 +5,7 @@ import { toActor } from '../auth/auth.actor.js';
 import { getCurrentUser } from '../auth/auth.middleware.js';
 import {
   assignReplacementTeacher,
+  assignRoomToDepartment,
   cancelSessionForTeacherAbsence,
   createCourse,
   createMakeupSession,
@@ -12,11 +13,13 @@ import {
   createSession,
   deleteSession,
   getCourses,
+  getRoomOccupancy,
   getRooms,
   getMyCalendar,
   getMyIcal,
   getSessionTimeGrid,
   getTimetable,
+  getTimetableFilters,
   publishSession,
   rescheduleSession,
   updateCourse,
@@ -31,6 +34,8 @@ import {
   createSessionSchema,
   listTimetableQuerySchema,
   rescheduleSessionSchema,
+  roomAssignmentSchema,
+  roomOccupancyQuerySchema,
   timeGridQuerySchema,
   updateCourseSchema,
   updateSessionSchema,
@@ -40,6 +45,14 @@ function sessionId(req: Request): string {
   const id = req.params.id;
   if (!id) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'A session id is required');
+  }
+  return id;
+}
+
+function roomId(req: Request): string {
+  const id = req.params.id;
+  if (!id) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'A room id is required');
   }
   return id;
 }
@@ -69,6 +82,20 @@ export async function getTimeGridHandler(
     const query = parse(timeGridQuerySchema, req.query);
     const grid = await getSessionTimeGrid(actor, query);
     res.status(200).json({ success: true, data: grid });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getTimetableFiltersHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const filters = await getTimetableFilters(actor);
+    res.status(200).json({ success: true, data: filters });
   } catch (error) {
     next(error);
   }
@@ -234,6 +261,36 @@ export async function postRoom(req: Request, res: Response, next: NextFunction):
     const input = parse(createRoomSchema, req.body);
     const room = await createRoom(actor, input);
     res.status(201).json({ success: true, data: { room } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function patchRoomAssignment(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const input = parse(roomAssignmentSchema, req.body);
+    const room = await assignRoomToDepartment(actor, roomId(req), input);
+    res.status(200).json({ success: true, data: { room } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getRoomOccupancyHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(roomOccupancyQuerySchema, req.query);
+    const occupancy = await getRoomOccupancy(actor, roomId(req), query);
+    res.status(200).json({ success: true, data: occupancy });
   } catch (error) {
     next(error);
   }

@@ -143,34 +143,140 @@ const groups = groupSpecs.flatMap((spec) =>
   })),
 );
 
+// CDC demo kit: 12 typed rooms, one in maintenance, with some attributions
+// left for the faculty (Doyen) to make during the demo.
 const rooms = [
   {
     id: 'demo-room-b12',
     name: 'B12',
     building: 'Bâtiment B',
     capacity: 40,
+    type: 'TD' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Tableau, vidéoprojecteur',
     departmentId: 'demo-dept-info',
+    attributedById: 'demo-doyen',
   },
   {
     id: 'demo-room-b14',
     name: 'B14',
     building: 'Bâtiment B',
     capacity: 30,
+    type: 'TP' as const,
+    status: 'AVAILABLE' as const,
+    equipment: '30 postes de travail',
     departmentId: 'demo-dept-info',
+    attributedById: 'demo-doyen',
   },
   {
     id: 'demo-room-a101',
     name: 'A101',
     building: 'Bâtiment A',
     capacity: 60,
+    type: 'AMPHI' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Vidéoprojecteur, sonorisation',
     departmentId: null,
+    attributedById: null,
   },
   {
     id: 'demo-room-c201',
     name: 'C201',
     building: 'Bâtiment C',
     capacity: 35,
+    type: 'TD' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Tableau',
     departmentId: 'demo-dept-math',
+    attributedById: 'demo-doyen',
+  },
+  {
+    id: 'demo-room-am1',
+    name: 'AM1',
+    building: 'Bâtiment A',
+    capacity: 250,
+    type: 'AMPHI' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Vidéoprojecteur, sonorisation',
+    departmentId: null,
+    attributedById: null,
+  },
+  {
+    id: 'demo-room-am2',
+    name: 'AM2',
+    building: 'Bâtiment A',
+    capacity: 180,
+    type: 'AMPHI' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Vidéoprojecteur',
+    departmentId: null,
+    attributedById: null,
+  },
+  {
+    id: 'demo-room-b21',
+    name: 'B21',
+    building: 'Bâtiment B',
+    capacity: 40,
+    type: 'TD' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Tableau',
+    departmentId: 'demo-dept-info',
+    attributedById: 'demo-doyen',
+  },
+  {
+    id: 'demo-room-b22',
+    name: 'B22',
+    building: 'Bâtiment B',
+    capacity: 40,
+    type: 'TD' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Tableau blanc',
+    departmentId: null,
+    attributedById: null,
+  },
+  {
+    id: 'demo-room-b23',
+    name: 'B23',
+    building: 'Bâtiment B',
+    capacity: 30,
+    type: 'TD' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Tableau',
+    departmentId: 'demo-dept-math',
+    attributedById: 'demo-doyen',
+  },
+  {
+    id: 'demo-room-c301',
+    name: 'C301',
+    building: 'Bâtiment C',
+    capacity: 24,
+    type: 'TP' as const,
+    status: 'AVAILABLE' as const,
+    equipment: '24 postes de travail',
+    departmentId: 'demo-dept-info',
+    attributedById: 'demo-doyen',
+  },
+  {
+    id: 'demo-room-c302',
+    name: 'C302',
+    building: 'Bâtiment C',
+    capacity: 20,
+    type: 'LABO' as const,
+    status: 'AVAILABLE' as const,
+    equipment: 'Bancs de laboratoire',
+    departmentId: 'demo-dept-math',
+    attributedById: 'demo-doyen',
+  },
+  {
+    id: 'demo-room-d01',
+    name: 'D01',
+    building: 'Bâtiment D',
+    capacity: 35,
+    type: 'TD' as const,
+    status: 'MAINTENANCE' as const,
+    equipment: 'Travaux de rénovation',
+    departmentId: null,
+    attributedById: null,
   },
 ];
 
@@ -662,6 +768,23 @@ function at(weekStart: Date, dayOffset: number, hour: number, minute: number): D
   return date;
 }
 
+// C-02: attribution metadata is applied after the accounts exist, because the
+// rooms point at the Doyen account (the linked branch may use a random id).
+async function seedRoomAttributions(): Promise<void> {
+  const doyen = await db.select({ id: user.id }).from(user).where(eq(user.role, 'DOYEN')).limit(1);
+  const doyenId = doyen[0]?.id ?? null;
+
+  for (const entry of rooms) {
+    await db
+      .update(room)
+      .set({
+        attributedById: entry.departmentId ? doyenId : null,
+        attributedAt: entry.departmentId ? new Date('2026-09-01T00:00:00+01:00') : null,
+      })
+      .where(eq(room.id, entry.id));
+  }
+}
+
 async function seedUsers(): Promise<void> {
   for (const entry of users) {
     await db
@@ -853,13 +976,25 @@ async function seedAcademicData(): Promise<void> {
   for (const entry of rooms) {
     await db
       .insert(room)
-      .values(entry)
+      .values({
+        id: entry.id,
+        name: entry.name,
+        building: entry.building,
+        capacity: entry.capacity,
+        type: entry.type,
+        status: entry.status,
+        equipment: entry.equipment,
+        departmentId: entry.departmentId,
+      })
       .onConflictDoUpdate({
         target: room.id,
         set: {
           name: entry.name,
           building: entry.building,
           capacity: entry.capacity,
+          type: entry.type,
+          status: entry.status,
+          equipment: entry.equipment,
           departmentId: entry.departmentId,
         },
       });
@@ -1355,7 +1490,11 @@ async function seedAttendance(): Promise<void> {
       let status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' = 'PRESENT';
       const thresholdDemoAbsence =
         student.id === 'demo-student' &&
-        (session.id.startsWith('demo-session-history-') || session.id === latestPastL3A?.id);
+        (session.id.startsWith('demo-session-history-') ||
+          // The recency-based session must stay absent even when another
+          // session was seeded later in the current week (Saturday morning).
+          session.id === 'demo-session-recent-justification' ||
+          session.id === latestPastL3A?.id);
       // The first demo student has real absences so the justification and
       // threshold scenarios can be demonstrated immediately.
       if (thresholdDemoAbsence || (sessionIndex === 1 && index === 0)) {
@@ -2313,6 +2452,7 @@ try {
   await seedAcademicData();
   await resolveDoyenIdentity();
   await seedUsers();
+  await seedRoomAttributions();
   await seedKitStudents();
   await seedSessions();
   await seedAttendance();

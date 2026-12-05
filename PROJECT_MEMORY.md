@@ -1,6 +1,6 @@
 ---
 project: BITHACK2.0MATRIX
-memory_token: sha256:946a7e73c9d873f2
+memory_token: sha256:1a98de9214804914
 updated_at: 2026-12-05
 base_commit: 0a58f97
 verified_checks:
@@ -90,29 +90,30 @@ Replace the placeholder names with the real team names.
 
 ## 4. Completed tasks
 
-| Date       | Owner | Completed task                                                                | Evidence                                                                                                                 |
-| ---------- | ----- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-03 | Team  | Monorepo foundation, pinned Node.js/npm, cross-platform docs                  | root `package.json`, `.nvmrc`, `README.md`                                                                               |
-| 2026-12-03 | Team  | Better Auth, profile page and private avatar storage                          | `backend/src/modules/auth/*`, `profile/*`                                                                                |
-| 2026-12-03 | Team  | Roles, departments, groups, account administration and audit                  | `users/*`, `departments/*`, migration `0001`                                                                             |
-| 2026-12-03 | Team  | Timetable, attendance, materials, read-only grades and French UI              | `timetable/*`, `attendance/*`, `materials/*`, `grades/*`, `frontend`                                                     |
-| 2026-12-03 | Team  | Migration `0002` with conflict exclusion constraints and demo seed            | `backend/drizzle/0002_*.sql`, `backend/src/scripts/seed.ts`                                                              |
-| 2026-12-03 | Team  | Axios client, React Router and role-based navigation                          | `frontend/src/lib/api.ts`, `App.tsx`, `components/AppLayout.tsx`                                                         |
-| 2026-12-03 | Team  | Playwright API/E2E specs and French documentation                             | `tests/*`, `docs/API.md`, `docs/decisions.md`                                                                            |
-| 2026-12-04 | Team  | Student MVP: registration login, timetable, resources, QR, absences           | migration `0003`, `attendance/*`, `justifications/*`, `notifications/*`                                                  |
-| 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                                                                 |
-| 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests                                                 |
-| 2026-12-04 | Team  | Complete Teacher (A2): preferences, workload, absences, attendance, EMD, PDFs | migration `0006`, `teaching/*`, `teacher-absences/*`, `teacher-documents/*`, tests API 29 / E2E 6 / i18n 2               |
-| 2026-12-05 | Team  | M1 timetable rules: normal/Ramadan grid, holidays blocked                     | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests |
-| 2026-12-05 | Team  | Error visibility and Student navigation cleanup                               | shared `ErrorAlert`, QR/scanner inline errors, justifications + decisions merged, `DecisionsPage.tsx` removed            |
-| 2026-12-05 | Team  | Six-role specification split and A2 docs folded                               | `docs/roles/00-index.md`, `A1`…`N3`, `README.md`, `docs/decisions.md`                                                    |
-| 2026-12-05 | Team  | Student e-mail notifications (N-03/N-04) and A1 kit seed                      | migration `0009`, `notifications/*`, `NotificationsPage.tsx`, `seed.ts`, API/E2E tests                                   |
-| 2026-12-05 | Team  | N3 rectorate, calendar CRUD, N1/N2/N3 dashboard, privacy and expanded kit     | `calendar/*`, `dashboard/*`, `RECTORAT`, `DashboardPage.tsx`, `CalendarPage.tsx`, `seed.ts`, API/E2E tests               |
-| 2026-12-05 | Team  | Light/dark/system theme and A2 gaps V-07, RG-08, AE-06                        | `lib/theme.tsx`, `ThemeToggle.tsx`, `index.css`, `timetable.service.ts`, `teaching.service.ts`, `theme.spec.ts`          |
-| 2026-12-05 | Team  | True-black theme and student e-mail preference fix                            | `index.css`, `NotificationsPage.tsx`, `translations.ts`, `e2e.spec.ts`, `theme.spec.ts`                                  |
-| 2026-12-05 | Team  | Saturday–Thursday week and Chef-defined session times                         | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `format.ts`, `TimetablePage.tsx`, `seed.ts`, API tests   |
-| 2026-12-05 | Team  | Resend e-mail chain fixed; Lina (12345) inbox linked and opt-in enabled       | `email.ts`, `env.ts`, `index.ts`, `.env.example`, `README.md`, `docs/decisions.md`, real Resend send                     |
-| 2026-12-05 | Team  | A2 remaining MVPs: V-01, V-03, V-07, E-09, AE-02                              | migration `0010`, `background-tasks.ts`, `exams/*`, `ExamAdminPage.tsx`, tests API 46 / E2E 12                           |
+| Date       | Owner | Completed task                                                                  | Evidence                                                                                                                 |
+| ---------- | ----- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-03 | Team  | Monorepo foundation, pinned Node.js/npm, cross-platform docs                    | root `package.json`, `.nvmrc`, `README.md`                                                                               |
+| 2026-12-03 | Team  | Better Auth, profile page and private avatar storage                            | `backend/src/modules/auth/*`, `profile/*`                                                                                |
+| 2026-12-03 | Team  | Roles, departments, groups, account administration and audit                    | `users/*`, `departments/*`, migration `0001`                                                                             |
+| 2026-12-03 | Team  | Timetable, attendance, materials, read-only grades and French UI                | `timetable/*`, `attendance/*`, `materials/*`, `grades/*`, `frontend`                                                     |
+| 2026-12-03 | Team  | Migration `0002` with conflict exclusion constraints and demo seed              | `backend/drizzle/0002_*.sql`, `backend/src/scripts/seed.ts`                                                              |
+| 2026-12-03 | Team  | Axios client, React Router and role-based navigation                            | `frontend/src/lib/api.ts`, `App.tsx`, `components/AppLayout.tsx`                                                         |
+| 2026-12-03 | Team  | Playwright API/E2E specs and French documentation                               | `tests/*`, `docs/API.md`, `docs/decisions.md`                                                                            |
+| 2026-12-04 | Team  | Student MVP: registration login, timetable, resources, QR, absences             | migration `0003`, `attendance/*`, `justifications/*`, `notifications/*`                                                  |
+| 2026-12-04 | Team  | Complete Student A1: EMD, debts, count thresholds, iCal, real-time, decisions   | migrations `0004`, `0005`, tests API 22 / E2E 5 / i18n 2                                                                 |
+| 2026-12-04 | Team  | Read-only avatars for every role + unique seeded web portraits                  | `profile/*`, `auth.service`, `seed.ts`, `ProfilePage.tsx`, API/E2E tests                                                 |
+| 2026-12-04 | Team  | Complete Teacher (A2): preferences, workload, absences, attendance, EMD, PDFs   | migration `0006`, `teaching/*`, `teacher-absences/*`, `teacher-documents/*`, tests API 29 / E2E 6 / i18n 2               |
+| 2026-12-05 | Team  | M1 timetable rules: normal/Ramadan grid, holidays blocked                       | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `RamadanGridEditor.tsx`, migration `0008`, API/E2E tests |
+| 2026-12-05 | Team  | Error visibility and Student navigation cleanup                                 | shared `ErrorAlert`, QR/scanner inline errors, justifications + decisions merged, `DecisionsPage.tsx` removed            |
+| 2026-12-05 | Team  | Six-role specification split and A2 docs folded                                 | `docs/roles/00-index.md`, `A1`…`N3`, `README.md`, `docs/decisions.md`                                                    |
+| 2026-12-05 | Team  | Student e-mail notifications (N-03/N-04) and A1 kit seed                        | migration `0009`, `notifications/*`, `NotificationsPage.tsx`, `seed.ts`, API/E2E tests                                   |
+| 2026-12-05 | Team  | N3 rectorate, calendar CRUD, N1/N2/N3 dashboard, privacy and expanded kit       | `calendar/*`, `dashboard/*`, `RECTORAT`, `DashboardPage.tsx`, `CalendarPage.tsx`, `seed.ts`, API/E2E tests               |
+| 2026-12-05 | Team  | Light/dark/system theme and A2 gaps V-07, RG-08, AE-06                          | `lib/theme.tsx`, `ThemeToggle.tsx`, `index.css`, `timetable.service.ts`, `teaching.service.ts`, `theme.spec.ts`          |
+| 2026-12-05 | Team  | True-black theme and student e-mail preference fix                              | `index.css`, `NotificationsPage.tsx`, `translations.ts`, `e2e.spec.ts`, `theme.spec.ts`                                  |
+| 2026-12-05 | Team  | Saturday–Thursday week and Chef-defined session times                           | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `format.ts`, `TimetablePage.tsx`, `seed.ts`, API tests   |
+| 2026-12-05 | Team  | Resend e-mail chain fixed; Lina (12345) inbox linked and opt-in enabled         | `email.ts`, `env.ts`, `index.ts`, `.env.example`, `README.md`, `docs/decisions.md`, real Resend send                     |
+| 2026-12-05 | Team  | A2 remaining MVPs: V-01, V-03, V-07, E-09, AE-02                                | migration `0010`, `background-tasks.ts`, `exams/*`, `ExamAdminPage.tsx`, tests API 46 / E2E 12                           |
+| 2026-12-05 | Team  | Complete A3 Personnel ATS: calendar read, room attribution, occupancy, editions | migration `0011`, `editions/*`, `RoomsPage.tsx`, `AtsExamsPage.tsx`, seed 12 typed rooms, tests API 52 / E2E 13          |
 
 ## 5. Current state and next work
 
@@ -217,6 +218,15 @@ Replace the placeholder names with the real team names.
   recipient; empty `RESEND_API_KEY` / `EMAIL_FROM` mean "disabled" and no longer break startup.
   The preferences UI still saves the address and the opt-in when Resend is not configured (the
   checkbox only requires a deliverable address, not a server key).
+- A3 (`STAFF`) is implemented as a read-only logistics profile: university-calendar read, department
+  timetable with specialty/group/teacher/room filters, published EMD planning, room list with
+  attribution metadata, weekly occupancy plan (published courses + published EMD, rate on the
+  department grid) and the existing notification centre/preferences. New pages: `RoomsPage.tsx` and
+  `AtsExamsPage.tsx`; the edition PDFs are served by `backend/src/modules/editions/`. The Doyen can
+  reassign a room from Administration → Resources with a mandatory motive, audited as
+  `ROOM_ATTRIBUTED`. Maintenance rooms refuse sessions (`409 ROOM_UNAVAILABLE`). Migration `0011`
+  is idempotent because the linked branch already had an untracked `room.status` column. A3 has no
+  mandatory M4 event, so no new notification type was invented.
 
 **Next tasks**
 
@@ -226,11 +236,13 @@ Replace the placeholder names with the real team names.
       dashboard (TB-06).
 - [x] Align the A1 demo kit: 24 groups, 30 students per group, 8 permanent + 2 vacataires,
       6 modules (1 uncounted), 3 indebted students, absence history, Ramadan grid and sessions.
-- [ ] Align the remaining seed kit: 8 faculties, 12 typed rooms (1 maintenance), 5 starting
-      conflicts.
+- [x] Add the 12 typed demo rooms (1 maintenance) and several unattributed rooms for the Doyen.
+- [ ] Align the remaining seed kit: 8 faculties and the 5 starting conflicts.
 - [ ] Implement E-04 proposals, E-05 conflict report and the R13 mock.
-- [ ] Add room attribution (C-02), the N1 editions (D-01…D-05), TB-02 (teacher absences) and
-      TB-04 (room occupancy). TB-01 and TB-06 are implemented through `GET /api/dashboard`.
+- [x] Room attribution (C-02) for the Doyen with motive and audit; A3 read-only view.
+- [x] A3 editions D-01/D-02 and room occupancy D-04 (`editions/*`, `GET /api/rooms/:id/occupancy`).
+- [ ] Add dedicated N1 screens for the editions (D-03/D-05 stay teacher PDFs), TB-02 and TB-04
+      dashboard cards. TB-01 and TB-06 are implemented through `GET /api/dashboard`.
 - [ ] Deploy to Vercel and set `BETTER_AUTH_URL` / `WEB_ORIGIN` to the public URL.
 - [ ] Commit the R2 Pédagogie implementation.
 - [ ] Create a dedicated Neon test branch and point Playwright at it.

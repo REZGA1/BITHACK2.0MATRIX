@@ -10,6 +10,7 @@ import { useAppContext } from '@/lib/app-context';
 // loaded immediately because it is the public entry point.
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
+const AtsExamsPage = lazy(() => import('@/pages/AtsExamsPage'));
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'));
 const CalendarPage = lazy(() => import('@/pages/CalendarPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
@@ -21,6 +22,7 @@ const JustificationsPage = lazy(() => import('@/pages/JustificationsPage'));
 const MaterialsPage = lazy(() => import('@/pages/MaterialsPage'));
 const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'));
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'));
+const RoomsPage = lazy(() => import('@/pages/RoomsPage'));
 const StudentDashboardPage = lazy(() => import('@/pages/StudentDashboardPage'));
 const StudentScanPage = lazy(() => import('@/pages/StudentScanPage'));
 const TeachingPage = lazy(() => import('@/pages/TeachingPage'));
@@ -66,6 +68,8 @@ export default function App() {
             <Route path="mes-absences-enseignant" element={<TeacherAbsencesPage />} />
             <Route path="surveillances" element={<TeacherExamsPage />} />
             <Route path="emploi-du-temps" element={<TimetablePage />} />
+            <Route path="planning-emd" element={<AtsExamsPage />} />
+            <Route path="salles" element={<RoomsPage />} />
             <Route path="examens" element={<ExamsPage />} />
             <Route path="examens-admin" element={<ExamAdminPage />} />
             <Route path="dettes" element={<DebtsPage />} />

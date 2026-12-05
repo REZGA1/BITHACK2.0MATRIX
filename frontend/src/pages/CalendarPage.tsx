@@ -59,9 +59,7 @@ export default function CalendarPage() {
   }
 
   useEffect(() => {
-    if (me.role === 'RECTORAT') {
-      void load();
-    }
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me.role]);
 
@@ -130,9 +128,7 @@ export default function CalendarPage() {
     }
   }
 
-  if (me.role !== 'RECTORAT') {
-    return <ErrorAlert message={t('calendar.restricted')} />;
-  }
+  const canManage = me.role === 'RECTORAT';
 
   return (
     <div className="space-y-4">
@@ -150,81 +146,83 @@ export default function CalendarPage() {
         </p>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{editingId ? t('calendar.editTitle') : t('calendar.addTitle')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-            <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="calendar-name">{t('calendar.name')}</Label>
-              <Input
-                id="calendar-name"
-                value={form.name}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, name: event.target.value }))
-                }
-                required
-                maxLength={120}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="calendar-type">{t('calendar.type')}</Label>
-              <Select
-                id="calendar-type"
-                value={form.type}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    type: event.target.value as CalendarEntryType,
-                  }))
-                }
-              >
-                <option value="SEMESTER">{t('calendar.type.SEMESTER')}</option>
-                <option value="HOLIDAY">{t('calendar.type.HOLIDAY')}</option>
-                <option value="VACATION">{t('calendar.type.VACATION')}</option>
-                <option value="RAMADAN">{t('calendar.type.RAMADAN')}</option>
-                <option value="EXAM">{t('calendar.type.EXAM')}</option>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="calendar-start">{t('calendar.startsAt')}</Label>
-              <Input
-                id="calendar-start"
-                type="date"
-                value={form.startsAt}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, startsAt: event.target.value }))
-                }
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="calendar-end">{t('calendar.endsAt')}</Label>
-              <Input
-                id="calendar-end"
-                type="date"
-                value={form.endsAt}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, endsAt: event.target.value }))
-                }
-                required
-              />
-            </div>
-            <div className="flex items-end gap-2">
-              <Button type="submit" disabled={busy}>
-                {busy ? <Loader2 className="animate-spin" /> : null}
-                {editingId ? t('common.save') : t('calendar.add')}
-              </Button>
-              {editingId ? (
-                <Button type="button" variant="outline" onClick={reset} disabled={busy}>
-                  {t('common.cancel')}
+      {canManage ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{editingId ? t('calendar.editTitle') : t('calendar.addTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="calendar-name">{t('calendar.name')}</Label>
+                <Input
+                  id="calendar-name"
+                  value={form.name}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, name: event.target.value }))
+                  }
+                  required
+                  maxLength={120}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="calendar-type">{t('calendar.type')}</Label>
+                <Select
+                  id="calendar-type"
+                  value={form.type}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      type: event.target.value as CalendarEntryType,
+                    }))
+                  }
+                >
+                  <option value="SEMESTER">{t('calendar.type.SEMESTER')}</option>
+                  <option value="HOLIDAY">{t('calendar.type.HOLIDAY')}</option>
+                  <option value="VACATION">{t('calendar.type.VACATION')}</option>
+                  <option value="RAMADAN">{t('calendar.type.RAMADAN')}</option>
+                  <option value="EXAM">{t('calendar.type.EXAM')}</option>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="calendar-start">{t('calendar.startsAt')}</Label>
+                <Input
+                  id="calendar-start"
+                  type="date"
+                  value={form.startsAt}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, startsAt: event.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="calendar-end">{t('calendar.endsAt')}</Label>
+                <Input
+                  id="calendar-end"
+                  type="date"
+                  value={form.endsAt}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, endsAt: event.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <div className="flex items-end gap-2">
+                <Button type="submit" disabled={busy}>
+                  {busy ? <Loader2 className="animate-spin" /> : null}
+                  {editingId ? t('common.save') : t('calendar.add')}
                 </Button>
-              ) : null}
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+                {editingId ? (
+                  <Button type="button" variant="outline" onClick={reset} disabled={busy}>
+                    {t('common.cancel')}
+                  </Button>
+                ) : null}
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -246,7 +244,7 @@ export default function CalendarPage() {
                     <th className="px-2 py-2">{t('calendar.type')}</th>
                     <th className="px-2 py-2">{t('calendar.startsAt')}</th>
                     <th className="px-2 py-2">{t('calendar.endsAt')}</th>
-                    <th className="px-2 py-2" />
+                    {canManage ? <th className="px-2 py-2" /> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -256,29 +254,31 @@ export default function CalendarPage() {
                       <td className="px-2 py-2">{t(`calendar.type.${entry.type}`)}</td>
                       <td className="px-2 py-2">{formatDate(entry.startsAt)}</td>
                       <td className="px-2 py-2">{formatDate(entry.endsAt)}</td>
-                      <td className="px-2 py-2">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => edit(entry)}
-                            aria-label={t('calendar.edit')}
-                          >
-                            <Pencil />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => void remove(entry)}
-                            aria-label={t('calendar.delete')}
-                            disabled={busy}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </td>
+                      {canManage ? (
+                        <td className="px-2 py-2">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => edit(entry)}
+                              aria-label={t('calendar.edit')}
+                            >
+                              <Pencil />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void remove(entry)}
+                              aria-label={t('calendar.delete')}
+                              disabled={busy}
+                            >
+                              <Trash2 />
+                            </Button>
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>

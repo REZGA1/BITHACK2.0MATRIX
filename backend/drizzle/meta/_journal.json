@@ -78,6 +78,13 @@
       "when": 1796449198394,
       "tag": "0010_stormy_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796453523588,
+      "tag": "0011_secret_miss_america",
+      "breakpoints": true
     }
   ]
 }

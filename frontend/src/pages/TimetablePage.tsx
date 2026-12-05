@@ -28,6 +28,7 @@ import {
   type Course,
   type Department,
   type Room,
+  type TimetableFilters,
   type TimetableSession,
 } from '@/lib/types';
 
@@ -57,6 +58,7 @@ export default function TimetablePage() {
   const { me } = useAppContext();
   const { t } = useI18n();
   const admin = isAdminRole(me.role);
+  const staff = me.role === 'STAFF';
   const [weekStart, setWeekStart] = useState(() => startOfWeek());
   const [dayDate, setDayDate] = useState(() => nearestTeachingDay(new Date()));
   const [view, setView] = useState<ViewMode>('week');
@@ -66,8 +68,11 @@ export default function TimetablePage() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
+  const [staffFilters, setStaffFilters] = useState<TimetableFilters | null>(null);
   const [groupId, setGroupId] = useState('');
   const [teacherId, setTeacherId] = useState('');
+  const [specialization, setSpecialization] = useState('');
+  const [roomId, setRoomId] = useState('');
   const [loading, setLoading] = useState(true);
   const [adminLoading, setAdminLoading] = useState(admin);
   const [error, setError] = useState<string | null>(null);
@@ -92,11 +97,17 @@ export default function TimetablePage() {
           from: range.from.toISOString(),
           to: range.to.toISOString(),
         });
-        if (admin && groupId) {
+        if ((admin || staff) && groupId) {
           params.set('groupId', groupId);
         }
-        if (admin && teacherId) {
+        if ((admin || staff) && teacherId) {
           params.set('teacherId', teacherId);
+        }
+        if ((admin || staff) && specialization) {
+          params.set('specialization', specialization);
+        }
+        if ((admin || staff) && roomId) {
+          params.set('roomId', roomId);
         }
 
         const result = await apiRequest<{
@@ -123,7 +134,45 @@ export default function TimetablePage() {
     return () => {
       cancelled = true;
     };
-  }, [weekStart, dayDate, view, groupId, teacherId, admin, refreshKey, t]);
+  }, [
+    weekStart,
+    dayDate,
+    view,
+    groupId,
+    teacherId,
+    specialization,
+    roomId,
+    admin,
+    staff,
+    refreshKey,
+    t,
+  ]);
+
+  useEffect(() => {
+    if (!staff) {
+      return;
+    }
+
+    let cancelled = false;
+    async function loadStaffFilters() {
+      try {
+        const result = await apiRequest<TimetableFilters>('/api/timetable/filters');
+        if (!cancelled) {
+          setStaffFilters(result);
+          setRooms(result.rooms);
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError instanceof Error ? loadError.message : t('timetable.loadError'));
+        }
+      }
+    }
+
+    void loadStaffFilters();
+    return () => {
+      cancelled = true;
+    };
+  }, [staff, refreshKey, t]);
 
   useEffect(() => {
     if (!admin) {
@@ -168,10 +217,32 @@ export default function TimetablePage() {
   }, [admin, refreshKey, t]);
 
   const days = useMemo(() => weekDays(weekStart), [weekStart]);
-  const groups = useMemo(() => departments.flatMap((entry) => entry.groups), [departments]);
+  const groups = useMemo(
+    () => (admin ? departments.flatMap((entry) => entry.groups) : (staffFilters?.groups ?? [])),
+    [admin, departments, staffFilters],
+  );
   const teachers = useMemo(
-    () => users.filter((entry) => entry.role === 'TEACHER' && entry.status === 'ACTIVE'),
-    [users],
+    () =>
+      admin
+        ? users
+            .filter((entry) => entry.role === 'TEACHER' && entry.status === 'ACTIVE')
+            .map((entry) => ({
+              id: entry.id,
+              name: `${entry.firstName} ${entry.lastName}`.trim() || entry.name,
+            }))
+        : (staffFilters?.teachers ?? []),
+    [admin, users, staffFilters],
+  );
+  const specializations = useMemo(
+    () =>
+      [
+        ...new Set(
+          groups
+            .map((entry) => entry.specialization)
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ].sort((a, b) => a.localeCompare(b, 'fr')),
+    [groups],
   );
 
   function refresh() {
@@ -192,6 +263,28 @@ export default function TimetablePage() {
       const anchor = document.createElement('a');
       anchor.href = url;
       anchor.download = 'emploi-du-temps.ics';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (exportError) {
+      setError(exportError instanceof Error ? exportError.message : t('common.error'));
+    }
+  }
+
+  async function handleSpecialtyPdf() {
+    if (!specialization) {
+      setError(t('timetable.specialtyRequired'));
+      return;
+    }
+    setError(null);
+    try {
+      const params = new URLSearchParams({ specialization });
+      const blob = await apiDownload(`/api/editions/timetable.pdf?${params.toString()}`);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `emploi-du-temps-${specialization.replace(/[^a-zA-Z0-9]+/g, '-')}.pdf`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -233,13 +326,17 @@ export default function TimetablePage() {
       ? t('timetable.titleStudent')
       : me.role === 'TEACHER'
         ? t('timetable.titleTeacher')
-        : t('timetable.titleAdmin');
+        : staff
+          ? t('timetable.titleStaff')
+          : t('timetable.titleAdmin');
   const subtitle =
     me.role === 'STUDENT'
       ? t('timetable.subtitleStudent')
       : me.role === 'TEACHER'
         ? t('timetable.subtitleTeacher')
-        : t('timetable.subtitleAdmin');
+        : staff
+          ? t('timetable.subtitleStaff')
+          : t('timetable.subtitleAdmin');
 
   return (
     <div className="space-y-4">
@@ -344,6 +441,11 @@ export default function TimetablePage() {
               <Download /> {t('timetable.exportIcal')}
             </Button>
           ) : null}
+          {staff ? (
+            <Button type="button" variant="outline" size="sm" onClick={handleSpecialtyPdf}>
+              <Download /> {t('timetable.exportPdf')}
+            </Button>
+          ) : null}
           {admin ? (
             <Button type="button" size="sm" onClick={() => setShowForm((value) => !value)}>
               <Plus /> {t('timetable.newSession')}
@@ -373,7 +475,7 @@ export default function TimetablePage() {
               (me.departmentName ?? t('timetable.unassignedDepartment'))
             : (me.departmentName ?? t('timetable.unassignedDepartment'))}
         </span>
-        {admin ? <RoleBadge role={me.role} className="ms-1" /> : null}
+        {admin || staff ? <RoleBadge role={me.role} className="ms-1" /> : null}
       </div>
 
       <ErrorAlert message={error} />
@@ -401,8 +503,28 @@ export default function TimetablePage() {
         </div>
       ) : null}
 
-      {admin ? (
+      {admin || staff ? (
         <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-card p-3">
+          <div className="min-w-48 space-y-1">
+            <label
+              className="text-xs font-medium text-muted-foreground"
+              htmlFor="filter-specialization"
+            >
+              {t('timetable.filterSpecialization')}
+            </label>
+            <Select
+              id="filter-specialization"
+              value={specialization}
+              onChange={(event) => setSpecialization(event.target.value)}
+            >
+              <option value="">{t('timetable.allSpecializations')}</option>
+              {specializations.map((entry) => (
+                <option key={entry} value={entry}>
+                  {entry}
+                </option>
+              ))}
+            </Select>
+          </div>
           <div className="min-w-48 space-y-1">
             <label className="text-xs font-medium text-muted-foreground" htmlFor="filter-group">
               {t('timetable.filterGroup')}
@@ -432,11 +554,30 @@ export default function TimetablePage() {
               <option value="">{t('timetable.allTeachers')}</option>
               {teachers.map((entry) => (
                 <option key={entry.id} value={entry.id}>
-                  {entry.firstName} {entry.lastName}
+                  {entry.name}
                 </option>
               ))}
             </Select>
           </div>
+          {staff ? (
+            <div className="min-w-48 space-y-1">
+              <label className="text-xs font-medium text-muted-foreground" htmlFor="filter-room">
+                {t('timetable.filterRoom')}
+              </label>
+              <Select
+                id="filter-room"
+                value={roomId}
+                onChange={(event) => setRoomId(event.target.value)}
+              >
+                <option value="">{t('timetable.allRooms')}</option>
+                {rooms.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

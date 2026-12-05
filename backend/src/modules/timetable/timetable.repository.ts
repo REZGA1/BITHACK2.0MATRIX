@@ -3,11 +3,12 @@ import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../shared/db.js';
 import type { Semester, SessionStatus, SessionType, WeekParity } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
-import { academicGroup } from '../departments/departments.schema.js';
+import { academicGroup, department } from '../departments/departments.schema.js';
 import { classSession, course, room } from './timetable.schema.js';
 
 const replacementTeacher = alias(user, 'replacement_teacher');
 const originalSession = alias(classSession, 'original_session');
+const attributedBy = alias(user, 'room_attributed_by');
 
 const sessionSelection = {
   id: classSession.id,
@@ -22,6 +23,8 @@ const sessionSelection = {
   replacementTeacherName: replacementTeacher.name,
   groupId: classSession.groupId,
   groupName: academicGroup.name,
+  groupSpecialization: academicGroup.specialization,
+  groupSection: academicGroup.section,
   roomId: classSession.roomId,
   roomName: room.name,
   startsAt: classSession.startsAt,
@@ -52,6 +55,8 @@ export type TimetableSession = {
   replacementTeacherName: string | null;
   groupId: string;
   groupName: string;
+  groupSpecialization: string | null;
+  groupSection: string | null;
   roomId: string;
   roomName: string;
   startsAt: Date;
@@ -77,6 +82,7 @@ export type SessionFilters = {
   teacherId?: string;
   roomId?: string;
   courseId?: string;
+  specialization?: string;
   semester?: Semester;
   publishedOnly?: boolean;
 };
@@ -130,6 +136,9 @@ export async function listSessions(filters: SessionFilters): Promise<TimetableSe
   }
   if (filters.courseId) {
     conditions.push(eq(classSession.courseId, filters.courseId));
+  }
+  if (filters.specialization) {
+    conditions.push(eq(academicGroup.specialization, filters.specialization));
   }
   if (filters.semester) {
     conditions.push(eq(classSession.semester, filters.semester));
@@ -357,7 +366,28 @@ export async function listRooms(departmentId?: string) {
     ? or(isNull(room.departmentId), eq(room.departmentId, departmentId))
     : undefined;
 
-  return db.select().from(room).where(condition).orderBy(asc(room.name));
+  return db
+    .select({
+      id: room.id,
+      name: room.name,
+      building: room.building,
+      capacity: room.capacity,
+      type: room.type,
+      status: room.status,
+      equipment: room.equipment,
+      departmentId: room.departmentId,
+      departmentName: department.name,
+      attributedById: room.attributedById,
+      attributedByName: attributedBy.name,
+      attributedAt: room.attributedAt,
+      createdAt: room.createdAt,
+      updatedAt: room.updatedAt,
+    })
+    .from(room)
+    .leftJoin(department, eq(room.departmentId, department.id))
+    .leftJoin(attributedBy, eq(room.attributedById, attributedBy.id))
+    .where(condition)
+    .orderBy(asc(room.name));
 }
 
 export async function findRoomById(id: string) {
@@ -369,10 +399,56 @@ export async function createRoomRecord(input: {
   name: string;
   building?: string;
   capacity?: number;
+  type?: 'AMPHI' | 'TD' | 'TP' | 'LABO';
+  status?: 'AVAILABLE' | 'MAINTENANCE';
+  equipment?: string;
   departmentId: string | null;
+  attributedById?: string | null;
+  attributedAt?: Date | null;
 }) {
   const rows = await db.insert(room).values(input).returning();
   return rows[0];
+}
+
+export async function updateRoomAttributionRecord(
+  id: string,
+  input: { departmentId: string | null; attributedById: string; attributedAt: Date },
+) {
+  const rows = await db.update(room).set(input).where(eq(room.id, id)).returning();
+  return rows[0];
+}
+
+export async function listDepartmentGroups(departmentId: string) {
+  return db
+    .select({
+      id: academicGroup.id,
+      name: academicGroup.name,
+      specialization: academicGroup.specialization,
+      section: academicGroup.section,
+      level: academicGroup.level,
+      departmentId: academicGroup.departmentId,
+    })
+    .from(academicGroup)
+    .where(eq(academicGroup.departmentId, departmentId))
+    .orderBy(asc(academicGroup.name));
+}
+
+// Teachers who actually have at least one session in the department, including
+// replacements. This keeps the A3 filter bar useful without exposing accounts.
+export async function listDepartmentTeachers(departmentId: string) {
+  return db
+    .selectDistinct({ id: user.id, name: user.name })
+    .from(classSession)
+    .innerJoin(course, eq(classSession.courseId, course.id))
+    .innerJoin(
+      user,
+      or(
+        eq(classSession.teacherId, user.id),
+        eq(classSession.replacementTeacherId, user.id),
+      ) as SQL,
+    )
+    .where(eq(course.departmentId, departmentId))
+    .orderBy(asc(user.name));
 }
 
 export async function listCourses(departmentId?: string) {

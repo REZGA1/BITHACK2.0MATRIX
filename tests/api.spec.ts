@@ -18,6 +18,7 @@ const accounts = {
   studentMath: { email: '12354@students.local', password: 'Meriem' },
   studentDecision: { email: '12349@students.local', password: 'Anis' },
   rectorat: { email: 'rectorat@demo.test', password: 'Rectorat' },
+  staff: { email: 'staff.info@demo.test', password: 'Sara' },
 };
 
 const studentAccounts = [
@@ -1624,6 +1625,256 @@ test.describe('N3 — Rectorat et pilotage', () => {
     const sessions = (await timetable.json()).data.sessions as Array<{ id: string }>;
     expect(sessions.some((session) => session.id === 'demo-session-ramadan-01')).toBeTruthy();
     await student.dispose();
+  });
+});
+
+test.describe('A3 — Personnel ATS', () => {
+  function currentTeachingWeekStart(): Date {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - ((date.getDay() + 1) % 7));
+    return date;
+  }
+
+  test('le personnel ATS lit le calendrier mais ne peut pas le modifier', async () => {
+    const staff = await signedInRequest(accounts.staff);
+    const calendar = await staff.get('/api/calendar/entries');
+    expect(calendar.status()).toBe(200);
+    const entries = (await calendar.json()).data.entries as Array<{ id: string }>;
+    expect(entries.length).toBeGreaterThan(0);
+
+    const write = await staff.post('/api/calendar/entries', {
+      data: {
+        name: 'Test A3',
+        type: 'HOLIDAY',
+        startsAt: '2027-03-01T00:00:00.000Z',
+        endsAt: '2027-03-02T00:00:00.000Z',
+      },
+    });
+    expect(write.status()).toBe(403);
+    await staff.dispose();
+  });
+
+  test('l’EDT du personnel ATS reste dans son département et se filtre par spécialité', async () => {
+    const staff = await signedInRequest(accounts.staff);
+    const from = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+    const to = new Date(Date.now() + 120 * 24 * 3600 * 1000).toISOString();
+
+    const response = await staff.get(`/api/timetable?from=${from}&to=${to}`);
+    expect(response.status()).toBe(200);
+    const sessions = (await response.json()).data.sessions as Array<{
+      departmentId: string;
+      groupSpecialization: string | null;
+    }>;
+    expect(sessions.length).toBeGreaterThan(0);
+    expect(sessions.every((entry) => entry.departmentId === 'demo-dept-info')).toBe(true);
+
+    const filtered = await staff.get(
+      `/api/timetable?from=${from}&to=${to}&specialization=Informatique`,
+    );
+    expect(filtered.status()).toBe(200);
+    const filteredSessions = (await filtered.json()).data.sessions as Array<{
+      groupSpecialization: string | null;
+    }>;
+    expect(filteredSessions.length).toBeGreaterThan(0);
+    expect(filteredSessions.every((entry) => entry.groupSpecialization === 'Informatique')).toBe(
+      true,
+    );
+
+    const filters = await staff.get('/api/timetable/filters');
+    expect(filters.status()).toBe(200);
+    const data = (await filters.json()).data as {
+      groups: Array<{ departmentId: string; specialization: string | null }>;
+      teachers: Array<{ id: string; name: string }>;
+      rooms: Array<{ departmentId: string | null }>;
+    };
+    expect(data.groups.length).toBeGreaterThan(0);
+    expect(data.groups.every((entry) => entry.departmentId === 'demo-dept-info')).toBe(true);
+    expect(data.teachers.length).toBeGreaterThan(0);
+    expect(
+      data.rooms.every(
+        (entry) => entry.departmentId === null || entry.departmentId === 'demo-dept-info',
+      ),
+    ).toBe(true);
+
+    const teacher = await signedInRequest(accounts.teacher);
+    expect((await teacher.get('/api/timetable/filters')).status()).toBe(403);
+    await teacher.dispose();
+    await staff.dispose();
+  });
+
+  test('le plan d’occupation calcule le taux et protège les salles des autres départements', async () => {
+    const staff = await signedInRequest(accounts.staff);
+    const weekStart = currentTeachingWeekStart().toISOString();
+
+    const response = await staff.get(
+      `/api/rooms/demo-room-b12/occupancy?weekStart=${encodeURIComponent(weekStart)}`,
+    );
+    expect(response.status()).toBe(200);
+    const occupancy = (await response.json()).data as {
+      totalSlots: number;
+      occupiedSlots: number;
+      freeSlots: number;
+      occupancyRate: number;
+      days: Array<{ slots: Array<{ entries: unknown[] }> }>;
+    };
+    expect(occupancy.days.length).toBe(6);
+    expect(occupancy.totalSlots).toBeGreaterThan(0);
+    expect(occupancy.freeSlots).toBe(occupancy.totalSlots - occupancy.occupiedSlots);
+    expect(occupancy.occupancyRate).toBe(
+      Math.round((occupancy.occupiedSlots / occupancy.totalSlots) * 100),
+    );
+    expect(occupancy.days.flatMap((day) => day.slots).length).toBe(occupancy.totalSlots);
+
+    const otherDepartment = await staff.get(
+      `/api/rooms/demo-room-c201/occupancy?weekStart=${encodeURIComponent(weekStart)}`,
+    );
+    expect(otherDepartment.status()).toBe(403);
+
+    const teacher = await signedInRequest(accounts.teacher);
+    expect(
+      (
+        await teacher.get(
+          `/api/rooms/demo-room-b12/occupancy?weekStart=${encodeURIComponent(weekStart)}`,
+        )
+      ).status(),
+    ).toBe(403);
+    await teacher.dispose();
+    await staff.dispose();
+  });
+
+  test('le doyen attribue une salle, avec motif et traçabilité, et le personnel la voit', async () => {
+    const doyen = await signedInRequest(accounts.doyen);
+    const staff = await signedInRequest(accounts.staff);
+
+    const missingReason = await doyen.patch('/api/rooms/demo-room-am1/assignment', {
+      data: { departmentId: 'demo-dept-info' },
+    });
+    expect(missingReason.status()).toBe(400);
+
+    const assigned = await doyen.patch('/api/rooms/demo-room-am1/assignment', {
+      data: { departmentId: 'demo-dept-info', reason: 'Attribution de démonstration A3' },
+    });
+    expect(assigned.status()).toBe(200);
+    expect((await assigned.json()).data.room.departmentId).toBe('demo-dept-info');
+
+    const rooms = await staff.get('/api/rooms');
+    const list = (await rooms.json()).data.rooms as Array<{
+      id: string;
+      departmentName: string | null;
+      attributedByName: string | null;
+      type: string;
+      status: string;
+    }>;
+    const amphi = list.find((entry) => entry.id === 'demo-room-am1');
+    expect(amphi?.departmentName).toBe('Informatique');
+    expect(amphi?.attributedByName).toBeTruthy();
+    expect(amphi?.type).toBe('AMPHI');
+    expect(amphi?.status).toBe('AVAILABLE');
+
+    const staffAttempt = await staff.patch('/api/rooms/demo-room-am1/assignment', {
+      data: { departmentId: 'demo-dept-info', reason: 'Interdit' },
+    });
+    expect(staffAttempt.status()).toBe(403);
+
+    const chef = await signedInRequest(accounts.chef);
+    expect(
+      (
+        await chef.patch('/api/rooms/demo-room-am1/assignment', {
+          data: { departmentId: 'demo-dept-math', reason: 'Interdit' },
+        })
+      ).status(),
+    ).toBe(403);
+    await chef.dispose();
+
+    // Restore the seed state for the demo.
+    const restored = await doyen.patch('/api/rooms/demo-room-am1/assignment', {
+      data: { departmentId: null, reason: 'Restauration après test A3' },
+    });
+    expect(restored.status()).toBe(200);
+    await doyen.dispose();
+    await staff.dispose();
+  });
+
+  test('les éditions et le planning EMD sont publiés et limités au département', async () => {
+    const staff = await signedInRequest(accounts.staff);
+
+    const exams = await staff.get('/api/exams/department');
+    expect(exams.status()).toBe(200);
+    const examList = (await exams.json()).data.exams as Array<{
+      departmentId: string;
+      isPublished: boolean;
+      groupSpecialization: string | null;
+      rooms: unknown[];
+      invigilators: unknown[];
+    }>;
+    expect(examList.length).toBeGreaterThan(0);
+    expect(
+      examList.every((entry) => entry.departmentId === 'demo-dept-info' && entry.isPublished),
+    ).toBe(true);
+    expect(examList.every((entry) => Array.isArray(entry.rooms))).toBe(true);
+    expect(examList.every((entry) => Array.isArray(entry.invigilators))).toBe(true);
+
+    const filteredExams = await staff.get('/api/exams/department?specialization=Informatique');
+    const filteredList = (await filteredExams.json()).data.exams as Array<{
+      groupSpecialization: string | null;
+    }>;
+    expect(filteredList.every((entry) => entry.groupSpecialization === 'Informatique')).toBe(true);
+
+    const timetablePdf = await staff.get('/api/editions/timetable.pdf?specialization=Informatique');
+    expect(timetablePdf.status()).toBe(200);
+    expect(timetablePdf.headers()['content-type']).toContain('application/pdf');
+    expect((await timetablePdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+
+    const emdPdf = await staff.get('/api/editions/emd.pdf?specialization=Informatique');
+    expect(emdPdf.status()).toBe(200);
+    expect(emdPdf.headers()['content-type']).toContain('application/pdf');
+    expect((await emdPdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+
+    expect((await staff.get('/api/editions/timetable.pdf')).status()).toBe(400);
+
+    const teacher = await signedInRequest(accounts.teacher);
+    expect(
+      (await teacher.get('/api/editions/timetable.pdf?specialization=Informatique')).status(),
+    ).toBe(403);
+    expect((await teacher.get('/api/exams/department')).status()).toBe(403);
+    await teacher.dispose();
+
+    const student = await signedInRequest(accounts.student);
+    expect((await student.get('/api/editions/emd.pdf?specialization=Informatique')).status()).toBe(
+      403,
+    );
+    await student.dispose();
+    await staff.dispose();
+  });
+
+  test('le personnel ATS peut choisir son canal e-mail (N-03/N-04)', async () => {
+    const staff = await signedInRequest(accounts.staff);
+    const previousResponse = await staff.get('/api/notifications/preferences');
+    expect(previousResponse.status()).toBe(200);
+    const previous = (await previousResponse.json()).data as {
+      emailEnabled: boolean;
+      email: string | null;
+    };
+
+    try {
+      const save = await staff.put('/api/notifications/preferences', {
+        data: { emailEnabled: false, email: null },
+      });
+      expect(save.status()).toBe(200);
+      const saved = (await save.json()).data as {
+        emailEnabled: boolean;
+        email: string | null;
+      };
+      expect(saved.emailEnabled).toBe(false);
+      // Staff fall back to their account address when no contact is declared.
+      expect(saved.email).toBe('staff.info@demo.test');
+    } finally {
+      await staff.put('/api/notifications/preferences', {
+        data: { emailEnabled: previous.emailEnabled, email: previous.email },
+      });
+      await staff.dispose();
+    }
   });
 });
 

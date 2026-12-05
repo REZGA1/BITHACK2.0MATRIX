@@ -13,6 +13,12 @@ export const listExamsQuerySchema = z.object({
   semester: z.enum(['S1', 'S2']).optional(),
 });
 
+// D-02: A3 reads the published EMD planning of its own department.
+export const listDepartmentExamsQuerySchema = listExamsQuerySchema.extend({
+  specialization: z.string().trim().max(120).optional(),
+  section: z.string().trim().max(20).optional(),
+});
+
 // E-09: one EMD session for a module and a group, with its rooms and
 // invigilators. The service enforces section, room, teacher and capacity
 // conflicts before writing anything.
@@ -35,5 +41,6 @@ export const examProposalQuerySchema = z.object({
 });
 
 export type ListExamsQuery = z.infer<typeof listExamsQuerySchema>;
+export type ListDepartmentExamsQuery = z.infer<typeof listDepartmentExamsQuerySchema>;
 export type ExamInput = z.infer<typeof examInputSchema>;
 export type ExamProposalQuery = z.infer<typeof examProposalQuerySchema>;

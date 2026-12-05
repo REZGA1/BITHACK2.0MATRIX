@@ -14,6 +14,7 @@ export type ExamRow = {
   groupId: string;
   groupName: string;
   groupSection: string | null;
+  groupSpecialization: string | null;
   startsAt: Date;
   endsAt: Date;
   semester: Semester;
@@ -70,6 +71,7 @@ export async function listPublishedExamsForStudent(input: {
       groupId: exam.groupId,
       groupName: academicGroup.name,
       groupSection: academicGroup.section,
+      groupSpecialization: academicGroup.specialization,
       startsAt: exam.startsAt,
       endsAt: exam.endsAt,
       semester: exam.semester,
@@ -134,6 +136,7 @@ export async function listPublishedExamsForTeacher(input: {
       groupId: exam.groupId,
       groupName: academicGroup.name,
       groupSection: academicGroup.section,
+      groupSpecialization: academicGroup.specialization,
       startsAt: exam.startsAt,
       endsAt: exam.endsAt,
       semester: exam.semester,
@@ -220,6 +223,7 @@ const managedExamSelection = {
   groupId: exam.groupId,
   groupName: academicGroup.name,
   groupSection: academicGroup.section,
+  groupSpecialization: academicGroup.specialization,
   startsAt: exam.startsAt,
   endsAt: exam.endsAt,
   semester: exam.semester,
@@ -254,6 +258,38 @@ export async function listExamsForManager(filters: {
     .innerJoin(course, eq(exam.courseId, course.id))
     .innerJoin(academicGroup, eq(exam.groupId, academicGroup.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(asc(exam.startsAt));
+}
+
+// D-04: published exams occupying a room during a week. Cancelled exams no
+// longer occupy the room, but they are still published for display elsewhere.
+export async function listPublishedExamsForRoom(input: { roomId: string; from: Date; to: Date }) {
+  return db
+    .select({
+      id: exam.id,
+      courseCode: course.code,
+      courseName: course.name,
+      groupId: exam.groupId,
+      groupName: academicGroup.name,
+      groupSection: academicGroup.section,
+      groupSpecialization: academicGroup.specialization,
+      startsAt: exam.startsAt,
+      endsAt: exam.endsAt,
+      status: exam.status,
+    })
+    .from(examRoom)
+    .innerJoin(exam, eq(examRoom.examId, exam.id))
+    .innerJoin(course, eq(exam.courseId, course.id))
+    .innerJoin(academicGroup, eq(exam.groupId, academicGroup.id))
+    .where(
+      and(
+        eq(examRoom.roomId, input.roomId),
+        eq(exam.isPublished, true),
+        eq(exam.status, 'SCHEDULED'),
+        gt(exam.endsAt, input.from),
+        lt(exam.startsAt, input.to),
+      ),
+    )
     .orderBy(asc(exam.startsAt));
 }
 

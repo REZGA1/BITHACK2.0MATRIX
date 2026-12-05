@@ -12,7 +12,14 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup, department } from '../departments/departments.schema.js';
-import type { Semester, SessionStatus, SessionType, WeekParity } from '../auth/auth.constants.js';
+import type {
+  RoomStatus,
+  RoomType,
+  Semester,
+  SessionStatus,
+  SessionType,
+  WeekParity,
+} from '../auth/auth.constants.js';
 
 export const room = pgTable(
   'room',
@@ -23,9 +30,18 @@ export const room = pgTable(
     name: text('name').notNull(),
     building: text('building'),
     capacity: integer('capacity'),
+    // D-04 / demo kit: physical room kind and operational status.
+    type: text('type').$type<RoomType>().notNull().default('TD'),
+    status: text('status').$type<RoomStatus>().notNull().default('AVAILABLE'),
+    equipment: text('equipment'),
+    // C-02 / RG-16: current attribution to a department by the faculty (N2).
     departmentId: text('department_id').references(() => department.id, {
       onDelete: 'set null',
     }),
+    attributedById: text('attributed_by_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    attributedAt: timestamp('attributed_at', { withTimezone: true }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at')
       .defaultNow()

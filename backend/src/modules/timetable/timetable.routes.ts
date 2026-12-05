@@ -4,10 +4,13 @@ import {
   getCalendarHandler,
   getCoursesHandler,
   getIcalHandler,
+  getRoomOccupancyHandler,
   getRoomsHandler,
+  getTimetableFiltersHandler,
   getTimetableHandler,
   getTimeGridHandler,
   patchCourse,
+  patchRoomAssignment,
   patchSession,
   postCancelSession,
   postCourse,
@@ -24,6 +27,7 @@ export const timetableRouter = Router();
 
 timetableRouter.get('/timetable', requireSession, getTimetableHandler);
 timetableRouter.get('/timetable/grid', requireSession, getTimeGridHandler);
+timetableRouter.get('/timetable/filters', requireSession, getTimetableFiltersHandler);
 timetableRouter.get('/timetable/ical', requireSession, getIcalHandler);
 timetableRouter.get('/calendar/me', requireSession, getCalendarHandler);
 
@@ -38,6 +42,8 @@ timetableRouter.delete('/sessions/:id', requireSession, removeSession);
 
 timetableRouter.get('/rooms', requireSession, getRoomsHandler);
 timetableRouter.post('/rooms', requireSession, postRoom);
+timetableRouter.patch('/rooms/:id/assignment', requireSession, patchRoomAssignment);
+timetableRouter.get('/rooms/:id/occupancy', requireSession, getRoomOccupancyHandler);
 
 timetableRouter.get('/courses', requireSession, getCoursesHandler);
 timetableRouter.post('/courses', requireSession, postCourse);

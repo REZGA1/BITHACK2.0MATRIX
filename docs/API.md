@@ -77,16 +77,17 @@ champ `image` via `/api/auth/update-user`. Aucune route d’administration ne pe
 
 ## Calendrier universitaire (N3)
 
-| Méthode | Route                       | Accès    |
-| ------- | --------------------------- | -------- |
-| GET     | `/api/calendar/entries`     | Rectorat |
-| POST    | `/api/calendar/entries`     | Rectorat |
-| PUT     | `/api/calendar/entries/:id` | Rectorat |
-| DELETE  | `/api/calendar/entries/:id` | Rectorat |
+| Méthode | Route                       | Accès             |
+| ------- | --------------------------- | ----------------- |
+| GET     | `/api/calendar/entries`     | Session (lecture) |
+| POST    | `/api/calendar/entries`     | Rectorat          |
+| PUT     | `/api/calendar/entries/:id` | Rectorat          |
+| DELETE  | `/api/calendar/entries/:id` | Rectorat          |
 
 Le calendrier est universitaire : les entrées créées ont `departmentId = null`. Types acceptés :
-`SEMESTER`, `HOLIDAY`, `VACATION`, `RAMADAN`. Les autres rôles lisent le calendrier via
-`GET /api/calendar/me` ou l'incluent dans `GET /api/timetable`. Chaque écriture est journalisée
+`SEMESTER`, `HOLIDAY`, `VACATION`, `RAMADAN`. **Tous les profils authentifiés** lisent le calendrier
+(RBAC ◎, C-01) via `GET /api/calendar/entries`, `GET /api/calendar/me` ou dans
+`GET /api/timetable` ; seul le rectorat écrit. Chaque écriture est journalisée
 (`CALENDAR_ENTRY_CREATED/UPDATED/DELETED`).
 
 ## Tableau de bord (N1/N2/N3)
@@ -102,29 +103,37 @@ même que celui de l'étudiant (séances publiées et non annulées uniquement).
 
 ## Emploi du temps (étudiant)
 
-| Méthode | Route                                                                      | Accès                              |
-| ------- | -------------------------------------------------------------------------- | ---------------------------------- |
-| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&semester=` | Session, filtré par rôle           |
-| GET     | `/api/timetable/grid?departmentId=&date=`                                  | Chef de département, Doyen         |
-| GET     | `/api/timetable/ical`                                                      | Étudiant                           |
-| POST    | `/api/sessions`                                                            | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/publish`                                                | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/reschedule`                                             | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/absence`                                                | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/replacement`                                            | Chef de département, Doyen         |
-| POST    | `/api/sessions/:id/makeup`                                                 | Chef de département, Doyen         |
-| PATCH   | `/api/sessions/:id`                                                        | Chef de département, Doyen         |
-| DELETE  | `/api/sessions/:id`                                                        | Chef de département, Doyen         |
-| GET     | `/api/rooms`                                                               | Doyen, Chef, Enseignant, Personnel |
-| POST    | `/api/rooms`                                                               | Chef de département, Doyen         |
-| GET     | `/api/courses`                                                             | Doyen, Chef, Enseignant, Personnel |
-| POST    | `/api/courses`                                                             | Chef de département, Doyen         |
-| PATCH   | `/api/courses/:id`                                                         | Chef de département, Doyen         |
+| Méthode | Route                                                                                      | Accès                              |
+| ------- | ------------------------------------------------------------------------------------------ | ---------------------------------- |
+| GET     | `/api/timetable?from=&to=&groupId=&teacherId=&roomId=&courseId=&specialization=&semester=` | Session, filtré par rôle           |
+| GET     | `/api/timetable/filters`                                                                   | Personnel, Chef de département     |
+| GET     | `/api/timetable/grid?departmentId=&date=`                                                  | Chef de département, Doyen         |
+| GET     | `/api/timetable/ical`                                                                      | Étudiant                           |
+| POST    | `/api/sessions`                                                                            | Chef de département, Doyen         |
+| POST    | `/api/sessions/:id/publish`                                                                | Chef de département, Doyen         |
+| POST    | `/api/sessions/:id/reschedule`                                                             | Chef de département, Doyen         |
+| POST    | `/api/sessions/:id/absence`                                                                | Chef de département, Doyen         |
+| POST    | `/api/sessions/:id/replacement`                                                            | Chef de département, Doyen         |
+| POST    | `/api/sessions/:id/makeup`                                                                 | Chef de département, Doyen         |
+| PATCH   | `/api/sessions/:id`                                                                        | Chef de département, Doyen         |
+| DELETE  | `/api/sessions/:id`                                                                        | Chef de département, Doyen         |
+| GET     | `/api/rooms`                                                                               | Doyen, Chef, Enseignant, Personnel |
+| POST    | `/api/rooms`                                                                               | Chef de département, Doyen         |
+| PATCH   | `/api/rooms/:id/assignment`                                                                | Doyen                              |
+| GET     | `/api/rooms/:id/occupancy?weekStart=`                                                      | Doyen, Chef, Personnel, Rectorat   |
+| GET     | `/api/courses`                                                                             | Doyen, Chef, Enseignant, Personnel |
+| POST    | `/api/courses`                                                                             | Chef de département, Doyen         |
+| PATCH   | `/api/courses/:id`                                                                         | Chef de département, Doyen         |
 
 Une séance contient : cours, enseignant (et remplaçant éventuel), groupe, salle, début, fin, type
 (`LECTURE`, `TUTORIAL`, `PRACTICAL`), semestre (`S1`, `S2`), statut, parité A/B, sous-groupe TP,
-séance d’origine (rattrapage) et état de publication. Les dates sont en ISO 8601 et stockées en
-`timestamptz`.
+séance d’origine (rattrapage), état de publication, spécialité et section du groupe. Les dates sont
+en ISO 8601 et stockées en `timestamptz`.
+
+Le **personnel ATS** (`STAFF`) est limité au département de son compte et doit posséder
+`timetable.read`. `GET /api/timetable/filters` lui renvoie uniquement les groupes, les noms des
+enseignants ayant des séances dans ce département et les salles accessibles ; aucun compte n’est
+exposé. Le filtre `specialization` s’applique à l’EDT (D-01/E-07).
 
 `POST /api/sessions` refuse un enseignant non affecté à la matière, au type et au groupe
 (`409 TEACHER_NOT_ASSIGNED`, hors rattrapage validé par N1) et renvoie `data.warnings` : les
@@ -163,6 +172,25 @@ PATCH /api/courses/:id
 - Les conflits enseignant/salle/groupe renvoient `409 TIMETABLE_CONFLICT` et sont aussi protégés par
   des contraintes d’exclusion PostgreSQL.
 
+### Salles, attribution et occupation
+
+Une salle contient `name`, `building`, `capacity`, `type` (`AMPHI`, `TD`, `TP`, `LABO`), `status`
+(`AVAILABLE`, `MAINTENANCE`), `equipment`, `departmentId`, `departmentName`, `attributedById`,
+`attributedByName` et `attributedAt`. Une salle en maintenance refuse toute nouvelle séance
+(`409 ROOM_UNAVAILABLE`).
+
+`PATCH /api/rooms/:id/assignment` est réservé au **Doyen** (faculté, N2) :
+`{ "departmentId": string | null, "reason": string }`. Le motif est obligatoire ; l’attribution
+précédente et la nouvelle sont journalisées (`ROOM_ATTRIBUTED`, RG-16). Le personnel ATS ne peut
+pas attribuer une salle.
+
+`GET /api/rooms/:id/occupancy?weekStart=` renvoie la grille d’une semaine (samedi → jeudi) :
+`days[].slots[]`, les cours publiés et les EMD publiés qui occupent chaque créneau, `totalSlots`,
+`occupiedSlots`, `freeSlots` et `occupancyRate`. Le taux vaut
+`arrondi(créneaux occupés / créneaux de la grille × 100)`. Une entrée `RAMADAN` applique la grille
+Ramadan du département. Le personnel ATS doit posséder `room_availability.read` et ne voit que les
+salles de son département ou les salles partagées.
+
 ### iCal
 
 `GET /api/timetable/ical` renvoie `text/calendar; charset=utf-8` avec les séances publiées de
@@ -175,6 +203,7 @@ Calendar ou Outlook.
 | ------- | ----------------------------------------------------------- | -------------------------- |
 | GET     | `/api/exams/me?from=&to=&semester=`                         | Étudiant                   |
 | GET     | `/api/exams/teacher/me?from=&to=&semester=`                 | Enseignant                 |
+| GET     | `/api/exams/department?specialization=&section=&semester=`  | Personnel ATS              |
 | GET     | `/api/exams/manage?from=&to=&semester=`                     | Chef de département, Doyen |
 | GET     | `/api/exams/proposals?courseId=&groupId=&startsAt=&endsAt=` | Chef de département, Doyen |
 | POST    | `/api/exams`                                                | Chef de département, Doyen |
@@ -195,6 +224,24 @@ Un EMD publié ne peut plus être supprimé.
 L’étudiant ne voit que les examens publiés de son groupe et de ses dettes. Pour un examen réparti
 sur plusieurs salles, la salle est résolue par section puis sous-groupe TP ; à défaut, la salle est
 indiquée comme « à confirmer ».
+
+`GET /api/exams/department` sert la lecture logistique A3 (D-02) : uniquement les EMD **publiés** du
+département de la session, avec `rooms` et `invigilators`. Les filtres `specialization` et `section`
+sont optionnels ; aucun autre département n’est accessible.
+
+## Éditions (M5 — D-01/D-02)
+
+| Méthode | Route                                                            | Accès                                |
+| ------- | ---------------------------------------------------------------- | ------------------------------------ |
+| GET     | `/api/editions/timetable.pdf?specialization=&section=&semester=` | Personnel ATS, Chef, Doyen, Rectorat |
+| GET     | `/api/editions/emd.pdf?specialization=&section=&semester=`       | Personnel ATS, Chef, Doyen, Rectorat |
+
+Les deux routes renvoient un PDF (`application/pdf`, `Content-Disposition: attachment`) conforme aux
+données **publiées** : l’EDT est groupé par section et groupe, le planning EMD contient la matière,
+la date, le créneau, la ou les salles, la section/groupe et les surveillants. Le personnel ATS est
+limité à son département ; le Chef à son département ; le Doyen et le Rectorat peuvent cibler un
+département avec `departmentId`. `specialization` est obligatoire (`400` sinon). Les rôles
+Enseignant et Étudiant reçoivent `403`.
 
 ## Dettes académiques (RG-21)
 

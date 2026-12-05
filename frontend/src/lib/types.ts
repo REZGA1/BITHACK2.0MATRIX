@@ -144,12 +144,64 @@ export type AppUser = {
   createdAt: string;
 };
 
+export type RoomType = 'AMPHI' | 'TD' | 'TP' | 'LABO';
+
+export type RoomStatus = 'AVAILABLE' | 'MAINTENANCE';
+
 export type Room = {
   id: string;
   name: string;
   building: string | null;
   capacity: number | null;
+  type: RoomType;
+  status: RoomStatus;
+  equipment: string | null;
   departmentId: string | null;
+  departmentName: string | null;
+  attributedById: string | null;
+  attributedByName: string | null;
+  attributedAt: string | null;
+};
+
+export type TimetableFilters = {
+  groups: AcademicGroup[];
+  teachers: Array<{ id: string; name: string }>;
+  rooms: Room[];
+};
+
+export type RoomOccupancyEntry = {
+  kind: 'COURSE' | 'EXAM';
+  id: string;
+  title: string;
+  groupName: string;
+  groupSection: string | null;
+  teacherName: string | null;
+  startsAt: string;
+  endsAt: string;
+};
+
+export type RoomOccupancySlot = {
+  start: string;
+  end: string;
+  entries: RoomOccupancyEntry[];
+};
+
+export type RoomOccupancyDay = {
+  date: string;
+  label: string;
+  blockedBy: string | null;
+  slots: RoomOccupancySlot[];
+};
+
+export type RoomOccupancy = {
+  room: Room;
+  weekStart: string;
+  weekEnd: string;
+  totalSlots: number;
+  occupiedSlots: number;
+  freeSlots: number;
+  occupancyRate: number;
+  days: RoomOccupancyDay[];
 };
 
 export type Course = {
@@ -177,6 +229,8 @@ export type TimetableSession = {
   replacementTeacherName: string | null;
   groupId: string;
   groupName: string;
+  groupSpecialization: string | null;
+  groupSection: string | null;
   roomId: string;
   roomName: string;
   startsAt: string;
@@ -461,6 +515,7 @@ export type ManagedExam = {
   groupId: string;
   groupName: string;
   groupSection: string | null;
+  groupSpecialization: string | null;
   startsAt: string;
   endsAt: string;
   semester: Semester;

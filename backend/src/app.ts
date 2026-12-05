@@ -6,6 +6,7 @@ import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { debtsRouter } from './modules/debts/debts.routes.js';
 import { decisionsRouter } from './modules/decisions/decisions.routes.js';
 import { departmentsRouter } from './modules/departments/departments.routes.js';
+import { editionsRouter } from './modules/editions/editions.routes.js';
 import { examsRouter } from './modules/exams/exams.routes.js';
 import { gradesRouter } from './modules/grades/grades.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
@@ -66,6 +67,7 @@ export function createApp(): Express {
   app.use('/api', calendarRouter);
   app.use('/api', dashboardRouter);
   app.use('/api', timetableRouter);
+  app.use('/api', editionsRouter);
   app.use('/api', teachingRouter);
   app.use('/api', teacherAbsencesRouter);
   app.use('/api', teacherDocumentsRouter);

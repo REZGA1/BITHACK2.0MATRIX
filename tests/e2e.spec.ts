@@ -213,6 +213,35 @@ test('le rectorat gère le calendrier universitaire', async ({ page }) => {
   await expect(page.getByText('Entrée supprimée.')).toBeVisible();
 });
 
+test('le personnel ATS consulte l’EDT, le calendrier, les EMD et l’occupation des salles', async ({
+  page,
+}) => {
+  await signIn(page, 'staff.info@demo.test', 'Sara');
+  await page.waitForURL('**/app/emploi-du-temps');
+
+  await expect(
+    page.getByRole('heading', { name: 'Emploi du temps — support logistique' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Filtrer par spécialité')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Télécharger l’EDT (PDF)' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Calendrier' }).click();
+  await expect(page.getByRole('heading', { name: 'Calendrier universitaire' })).toBeVisible();
+  await expect(page.getByText('Entrées du calendrier')).toBeVisible();
+  await expect(page.getByText('Ajouter une entrée')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Planning EMD' }).click();
+  await expect(page.getByRole('heading', { name: 'Planning des EMD' })).toBeVisible();
+  await expect(page.getByText('Surveillants')).toBeVisible();
+  await expect(page.getByText('B12').first()).toBeVisible();
+
+  await page.getByRole('link', { name: 'Salles' }).click();
+  await expect(page.getByRole('heading', { name: 'Salles et occupation' })).toBeVisible();
+  await expect(page.getByText('Plan d’occupation de la salle')).toBeVisible();
+  await expect(page.getByText('Créneaux occupés', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText('Taux', { exact: false }).first()).toBeVisible();
+});
+
 test('un chef consulte le pilotage et la liste au-delà du seuil', async ({ page }) => {
   await signIn(page, 'chef.info@demo.test', 'Amel');
   await page.waitForURL('**/app/pilotage');
