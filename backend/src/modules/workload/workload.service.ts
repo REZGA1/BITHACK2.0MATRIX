@@ -732,7 +732,7 @@ export async function createAllocation(
       needId,
       teacherId,
       assignedCount,
-      isSubstitute: isSubstitute ? 'true' : 'false',
+      isSubstitute,
       assignedById: actor.id,
     })
     .returning();
@@ -1118,3 +1118,4 @@ export async function getCampaignDashboard(
     teachers,
   };
 }
+

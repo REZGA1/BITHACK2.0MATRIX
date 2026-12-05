@@ -1,6 +1,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -17,9 +18,7 @@ import { course } from '../timetable/timetable.schema.js';
 export const preferenceCampaign = pgTable(
   'preference_campaign',
   {
-    id: text('id')
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     departmentId: text('department_id')
       .notNull()
       .references(() => department.id, { onDelete: 'cascade' }),
@@ -34,15 +33,9 @@ export const preferenceCampaign = pgTable(
     openedAt: timestamp('opened_at', { withTimezone: true }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     validatedAt: timestamp('validated_at', { withTimezone: true }),
-    createdById: text('created_by_id')
-      .notNull()
-      .references(() => user.id),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    createdById: text('created_by_id').notNull().references(() => user.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index('preference_campaign_department_idx').on(table.departmentId),
@@ -53,18 +46,14 @@ export const preferenceCampaign = pgTable(
 export const teachingNeed = pgTable(
   'teaching_need',
   {
-    id: text('id')
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     campaignId: text('campaign_id')
       .notNull()
       .references(() => preferenceCampaign.id, { onDelete: 'cascade' }),
     departmentId: text('department_id')
       .notNull()
       .references(() => department.id, { onDelete: 'cascade' }),
-    courseId: text('course_id')
-      .notNull()
-      .references(() => course.id),
+    courseId: text('course_id').notNull().references(() => course.id),
     sessionType: text('session_type')
       .$type<'LECTURE' | 'TUTORIAL' | 'PRACTICAL'>()
       .notNull(),
@@ -76,12 +65,8 @@ export const teachingNeed = pgTable(
     }),
     quantity: integer('quantity').notNull().default(1),
     notes: text('notes'),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index('teaching_need_campaign_idx').on(table.campaignId),
@@ -92,9 +77,7 @@ export const teachingNeed = pgTable(
 export const teacherWorkloadProfile = pgTable(
   'teacher_workload_profile',
   {
-    id: text('id')
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     departmentId: text('department_id')
       .notNull()
       .references(() => department.id, { onDelete: 'cascade' }),
@@ -107,12 +90,8 @@ export const teacherWorkloadProfile = pgTable(
       .notNull()
       .default('PERMANENT'),
     referenceHours: real('reference_hours'),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex('teacher_workload_profile_department_teacher_unique').on(
@@ -125,63 +104,41 @@ export const teacherWorkloadProfile = pgTable(
 export const departmentWorkloadSettings = pgTable(
   'department_workload_settings',
   {
-    id: text('id')
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     departmentId: text('department_id')
       .notNull()
       .references(() => department.id, { onDelete: 'cascade' })
       .unique(),
     tdWeight: real('td_weight'),
     tpWeight: real('tp_weight'),
-    sessionDurationHours: real('session_duration_hours')
-      .notNull()
-      .default(1.5),
-    updatedById: text('updated_by_id')
-      .notNull()
-      .references(() => user.id),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    sessionDurationHours: real('session_duration_hours').notNull().default(1.5),
+    updatedById: text('updated_by_id').notNull().references(() => user.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
 );
 
 export const teacherPreference = pgTable(
   'teacher_preference',
   {
-    id: text('id')
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     campaignId: text('campaign_id')
       .notNull()
       .references(() => preferenceCampaign.id, { onDelete: 'cascade' }),
     teacherId: text('teacher_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    courseId: text('course_id')
-      .notNull()
-      .references(() => course.id),
+    courseId: text('course_id').notNull().references(() => course.id),
     sessionType: text('session_type')
       .$type<'LECTURE' | 'TUTORIAL' | 'PRACTICAL'>()
       .notNull(),
     specialization: text('specialization').notNull(),
     level: text('level').notNull(),
     rank: integer('rank').notNull(),
-    preferredSlots: jsonb('preferred_slots')
-      .$type<string[]>()
-      .notNull()
-      .default(sql`'[]'::jsonb`),
-    unavailableSlots: jsonb('unavailable_slots')
-      .$type<string[]>()
-      .notNull()
-      .default(sql`'[]'::jsonb`),
+    preferredSlots: jsonb('preferred_slots').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    unavailableSlots: jsonb('unavailable_slots').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     remarks: text('remarks'),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex('teacher_preference_campaign_teacher_rank_unique').on(
@@ -196,37 +153,24 @@ export const teacherPreference = pgTable(
 export const workloadAllocation = pgTable(
   'workload_allocation',
   {
-    id: text('id')
-      .primaryKey()
-      .$defaultFn(() => crypto.randomUUID()),
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
     campaignId: text('campaign_id')
       .notNull()
       .references(() => preferenceCampaign.id, { onDelete: 'cascade' }),
     needId: text('need_id')
       .notNull()
       .references(() => teachingNeed.id, { onDelete: 'cascade' }),
-    teacherId: text('teacher_id')
-      .notNull()
-      .references(() => user.id),
+    teacherId: text('teacher_id').notNull().references(() => user.id),
     assignedCount: integer('assigned_count').notNull().default(1),
-    isSubstitute: text('is_substitute')
-      .$type<'true' | 'false'>()
-      .notNull()
-      .default('false'),
+    isSubstitute: boolean('is_substitute').notNull().default(false),
     status: text('status')
       .$type<'DRAFT' | 'VALIDATED'>()
       .notNull()
       .default('DRAFT'),
-    assignedById: text('assigned_by_id')
-      .notNull()
-      .references(() => user.id),
+    assignedById: text('assigned_by_id').notNull().references(() => user.id),
     validatedAt: timestamp('validated_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .defaultNow()
-      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     uniqueIndex('workload_allocation_need_teacher_unique').on(
@@ -240,7 +184,7 @@ export const workloadAllocation = pgTable(
 export type PreferenceCampaign = typeof preferenceCampaign.$inferSelect;
 export type TeachingNeed = typeof teachingNeed.$inferSelect;
 export type TeacherWorkloadProfile = typeof teacherWorkloadProfile.$inferSelect;
-export type DepartmentWorkloadSettings =
-  typeof departmentWorkloadSettings.$inferSelect;
+export type DepartmentWorkloadSettings = typeof departmentWorkloadSettings.$inferSelect;
 export type TeacherPreference = typeof teacherPreference.$inferSelect;
 export type WorkloadAllocation = typeof workloadAllocation.$inferSelect;
+
