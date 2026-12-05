@@ -12,6 +12,7 @@ import {
   academicGroup,
 } from '../departments/departments.schema.js';
 import type { Actor } from '../auth/auth.actor.js';
+import { assertDepartmentInActorFaculty, listActorDepartmentIds } from '../departments/faculty-access.service.js';
 import {
   departmentWorkloadSettings,
   preferenceCampaign,
@@ -101,6 +102,23 @@ async function getCampaignForDepartment(
   return campaign;
 }
 
+async function getCampaignForActor(actor: Actor, campaignId: string) {
+  const [campaign] = await db
+    .select()
+    .from(preferenceCampaign)
+    .where(eq(preferenceCampaign.id, campaignId))
+    .limit(1);
+  if (!campaign) throw new HttpError(404, 'NOT_FOUND', 'Campaign not found');
+  if (actor.role === 'DOYEN') {
+    await assertDepartmentInActorFaculty(actor, campaign.departmentId);
+  } else if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId === campaign.departmentId) {
+    return campaign;
+  } else {
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot access this campaign');
+  }
+  return campaign;
+}
+
 async function notifyDepartmentTeachers(
   departmentId: string,
   input: {
@@ -145,6 +163,15 @@ export async function listCampaigns(actor: Actor) {
       .orderBy(desc(preferenceCampaign.createdAt));
   }
 
+  if (actor.role === 'DOYEN') {
+    const departmentIds = await listActorDepartmentIds(actor);
+    if (departmentIds.length === 0) return [];
+    return db
+      .select()
+      .from(preferenceCampaign)
+      .where(inArray(preferenceCampaign.departmentId, departmentIds))
+      .orderBy(desc(preferenceCampaign.createdAt));
+  }
   const departmentId = requireChef(actor);
 
   return db
@@ -248,11 +275,10 @@ export async function closeCampaign(actor: Actor, campaignId: string) {
 }
 
 export async function listNeeds(actor: Actor, campaignId: string) {
-  const departmentId =
-    actor.role === 'TEACHER' && actor.departmentId
-      ? actor.departmentId
-      : requireChef(actor);
-  const campaign = await getCampaignForDepartment(campaignId, departmentId);
+  const campaign = actor.role === 'TEACHER' && actor.departmentId
+    ? await getCampaignForDepartment(campaignId, actor.departmentId)
+    : await getCampaignForActor(actor, campaignId);
+  const departmentId = campaign.departmentId;
   if (actor.role === 'TEACHER' && campaign.status === 'DRAFT') {
     throw new HttpError(404, 'NOT_FOUND', 'Campaign not found');
   }
@@ -394,8 +420,7 @@ export async function createNeed(
 }
 
 export async function listPreferences(actor: Actor, campaignId: string) {
-  const departmentId = requireChef(actor);
-  await getCampaignForDepartment(campaignId, departmentId);
+  await getCampaignForActor(actor, campaignId);
 
   return db
     .select({
@@ -1125,7 +1150,10 @@ export async function validateAllocations(
 }
 
 export async function listDepartmentTeachers(actor: Actor) {
-  const departmentId = requireChef(actor);
+  const departmentIds = actor.role === 'DOYEN'
+    ? await listActorDepartmentIds(actor)
+    : [requireChef(actor)];
+  if (departmentIds.length === 0) return [];
 
   return db
     .select({
@@ -1142,12 +1170,12 @@ export async function listDepartmentTeachers(actor: Actor) {
       teacherWorkloadProfile,
       and(
         eq(teacherWorkloadProfile.teacherId, user.id),
-        eq(teacherWorkloadProfile.departmentId, departmentId),
+        eq(teacherWorkloadProfile.departmentId, user.departmentId),
       ),
     )
     .where(
       and(
-        eq(user.departmentId, departmentId),
+        inArray(user.departmentId, departmentIds),
         eq(user.role, 'TEACHER'),
         eq(user.status, 'ACTIVE'),
       ),

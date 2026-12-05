@@ -14,6 +14,7 @@ const protectedUserFields = [
   'role',
   'status',
   'departmentId',
+  'facultyId',
   'groupId',
   'supervisorId',
   'permissions',
@@ -70,6 +71,11 @@ export const auth = betterAuth({
         defaultValue: 'ACTIVE',
       },
       departmentId: {
+        type: 'string',
+        required: false,
+        input: false,
+      },
+      facultyId: {
         type: 'string',
         required: false,
         input: false,

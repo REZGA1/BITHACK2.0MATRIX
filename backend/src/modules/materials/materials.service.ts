@@ -5,6 +5,7 @@ import { HttpError } from '../../shared/http-error.js';
 import { isUniqueViolation } from '../../shared/db-errors.js';
 import { s3, UPLOADS_BUCKET } from '../../shared/storage.js';
 import type { Actor } from '../auth/auth.actor.js';
+import { listActorDepartmentIds } from '../departments/faculty-access.service.js';
 import { findGroupById } from '../departments/departments.repository.js';
 import { findCourseById, listEnrolledCourseIds } from '../timetable/timetable.repository.js';
 import {
@@ -104,7 +105,10 @@ function sanitizeFileName(value: string): string {
 async function canReadMaterial(actor: Actor, material: MaterialBase): Promise<boolean> {
   switch (actor.role) {
     case 'DOYEN':
-      return true;
+      return Boolean(
+        actor.facultyId &&
+          (await listActorDepartmentIds(actor)).includes(material.departmentId),
+      );
 
     case 'CHEF_DE_DEPARTEMENT':
       return Boolean(actor.departmentId && actor.departmentId === material.departmentId);
@@ -207,7 +211,9 @@ export async function getMaterials(
       category: filters.category,
     });
   } else if (actor.role === 'DOYEN') {
+    const departmentIds = await listActorDepartmentIds(actor);
     materials = await listMaterials({
+      departmentIds,
       groupId: filters.groupId,
       courseId: filters.courseId,
       category: filters.category,

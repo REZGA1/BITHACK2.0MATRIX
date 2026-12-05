@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import type { AttendanceMode, JustificationStatus } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
@@ -58,6 +58,7 @@ export type StudentSummaryRow = {
 
 export type AttendanceStatsFilters = {
   departmentId?: string;
+  departmentIds?: string[];
   teacherId?: string;
   groupId?: string;
   courseId?: string;
@@ -364,6 +365,10 @@ export async function getAttendanceStats(
 
   if (filters.departmentId) {
     conditions.push(eq(course.departmentId, filters.departmentId));
+  }
+  if (filters.departmentIds) {
+    if (filters.departmentIds.length === 0) return [];
+    conditions.push(inArray(course.departmentId, filters.departmentIds));
   }
   if (filters.teacherId) {
     conditions.push(eq(classSession.teacherId, filters.teacherId));

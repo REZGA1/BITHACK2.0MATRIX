@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { hashPassword } from 'better-auth/crypto';
 import { db } from '../../shared/db.js';
@@ -17,6 +17,7 @@ export type UserProfile = {
   role: Role;
   status: UserStatus;
   departmentId: string | null;
+  facultyId: string | null;
   departmentName: string | null;
   groupId: string | null;
   groupName: string | null;
@@ -33,6 +34,7 @@ export type UserFilters = {
   role?: Role;
   status?: UserStatus;
   departmentId?: string;
+  departmentIds?: string[];
   search?: string;
 };
 
@@ -78,6 +80,7 @@ const profileSelection = {
   role: user.role,
   status: user.status,
   departmentId: user.departmentId,
+  facultyId: user.facultyId,
   departmentName: department.name,
   groupId: user.groupId,
   groupName: academicGroup.name,
@@ -105,6 +108,7 @@ export async function findUserById(id: string): Promise<UserProfile | undefined>
 }
 
 export async function listUsers(filters: UserFilters): Promise<UserProfile[]> {
+  if (filters.departmentIds && filters.departmentIds.length === 0) return [];
   const conditions: SQL[] = [];
 
   if (filters.role) {
@@ -115,6 +119,9 @@ export async function listUsers(filters: UserFilters): Promise<UserProfile[]> {
   }
   if (filters.departmentId) {
     conditions.push(eq(user.departmentId, filters.departmentId));
+  }
+  if (filters.departmentIds) {
+    conditions.push(inArray(user.departmentId, filters.departmentIds));
   }
   if (filters.search) {
     const term = `%${filters.search}%`;

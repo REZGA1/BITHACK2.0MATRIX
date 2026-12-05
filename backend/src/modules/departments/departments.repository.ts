@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup, department } from './departments.schema.js';
@@ -20,7 +20,8 @@ export type AcademicGroupSummary = {
   section: string | null;
 };
 
-export async function listDepartments(): Promise<DepartmentSummary[]> {
+export async function listDepartments(departmentIds?: string[]): Promise<DepartmentSummary[]> {
+  if (departmentIds && departmentIds.length === 0) return [];
   const departments = await db
     .select({
       id: department.id,
@@ -37,6 +38,7 @@ export async function listDepartments(): Promise<DepartmentSummary[]> {
         eq(user.status, 'ACTIVE'),
       ),
     )
+    .where(departmentIds ? inArray(department.id, departmentIds) : undefined)
     .orderBy(asc(department.name));
 
   const groups = await db
@@ -49,6 +51,7 @@ export async function listDepartments(): Promise<DepartmentSummary[]> {
       section: academicGroup.section,
     })
     .from(academicGroup)
+    .where(departmentIds ? inArray(academicGroup.departmentId, departmentIds) : undefined)
     .orderBy(asc(academicGroup.name));
 
   return departments.map((entry) => ({
@@ -67,8 +70,8 @@ export async function findDepartmentByName(name: string) {
   return rows[0];
 }
 
-export async function createDepartment(name: string) {
-  const rows = await db.insert(department).values({ name }).returning();
+export async function createDepartment(name: string, facultyId: string) {
+  const rows = await db.insert(department).values({ name, facultyId }).returning();
   return rows[0];
 }
 

@@ -9,6 +9,10 @@ import {
 import type { Actor } from '../auth/auth.actor.js';
 import { findDepartmentById, findGroupById } from '../departments/departments.repository.js';
 import {
+  assertDepartmentInActorFaculty,
+  listActorDepartmentIds,
+} from '../departments/faculty-access.service.js';
+import {
   createNotificationsForUsers,
   listActiveStudentsInGroup,
 } from '../notifications/notifications.repository.js';
@@ -184,6 +188,13 @@ async function validateSessionInput(actor: Actor, input: SessionInput): Promise<
       throw new HttpError(403, 'FORBIDDEN', 'The room is not available to your department');
     }
   }
+
+  if (actor.role === 'DOYEN') {
+    await assertDepartmentInActorFaculty(actor, course.departmentId);
+    await assertDepartmentInActorFaculty(actor, group.departmentId);
+    if (teacher.departmentId) await assertDepartmentInActorFaculty(actor, teacher.departmentId);
+    if (room.departmentId) await assertDepartmentInActorFaculty(actor, room.departmentId);
+  }
 }
 
 async function assertNoConflicts(
@@ -242,6 +253,13 @@ export async function getTimetable(
 
   switch (actor.role) {
     case 'DOYEN':
+      query.departmentIds = await listActorDepartmentIds(actor);
+      query.groupId = filters.groupId;
+      query.teacherId = filters.teacherId;
+      query.roomId = filters.roomId;
+      query.courseId = filters.courseId;
+      break;
+
     case 'RECTORAT':
       query.groupId = filters.groupId;
       query.teacherId = filters.teacherId;
@@ -354,6 +372,7 @@ export async function updateSession(
   ) {
     throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
   }
+  if (actor.role === 'DOYEN') await assertDepartmentInActorFaculty(actor, existing.departmentId);
 
   const next: SessionInput = {
     courseId: input.courseId ?? existing.courseId,
@@ -418,6 +437,7 @@ export async function publishSession(
   ) {
     throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
   }
+  if (actor.role === 'DOYEN') await assertDepartmentInActorFaculty(actor, existing.departmentId);
 
   if (existing.isPublished) {
     return existing;
@@ -458,6 +478,7 @@ export async function deleteSession(actor: Actor, sessionId: string): Promise<vo
   ) {
     throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
   }
+  if (actor.role === 'DOYEN') await assertDepartmentInActorFaculty(actor, existing.departmentId);
 
   await deleteSessionRecord(sessionId);
 
@@ -480,11 +501,11 @@ export async function getRooms(actor: Actor) {
   }
 
   if (actor.role === 'DOYEN') {
-    return listRooms();
+    return listRooms(await listActorDepartmentIds(actor));
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {
-    return listRooms(requireActorDepartment(actor));
+    return listRooms([requireActorDepartment(actor)]);
   }
 
   throw new HttpError(403, 'FORBIDDEN', 'You cannot access the room catalogue');
@@ -497,7 +518,7 @@ export async function getCourses(actor: Actor) {
   }
 
   if (actor.role === 'DOYEN') {
-    return listCourses();
+    return listCourses(await listActorDepartmentIds(actor));
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {
@@ -510,10 +531,14 @@ export async function getCourses(actor: Actor) {
 export async function createRoom(actor: Actor, input: CreateRoomInput) {
   assertCanManage(actor);
 
-  const departmentId =
-    actor.role === 'CHEF_DE_DEPARTEMENT'
-      ? requireActorDepartment(actor)
-      : (input.departmentId ?? null);
+  const departmentId = actor.role === 'CHEF_DE_DEPARTEMENT'
+    ? requireActorDepartment(actor)
+    : input.departmentId ?? null;
+
+  if (actor.role === 'DOYEN') {
+    if (!departmentId) throw new HttpError(400, 'DEPARTMENT_REQUIRED', 'Select a department in your faculty');
+    await assertDepartmentInActorFaculty(actor, departmentId);
+  }
 
   if (departmentId) {
     const department = await findDepartmentById(departmentId);
@@ -544,6 +569,8 @@ export async function createCourse(actor: Actor, input: CreateCourseInput) {
 
   const departmentId =
     actor.role === 'CHEF_DE_DEPARTEMENT' ? requireActorDepartment(actor) : input.departmentId;
+
+  if (actor.role === 'DOYEN') await assertDepartmentInActorFaculty(actor, departmentId);
 
   const department = await findDepartmentById(departmentId);
 

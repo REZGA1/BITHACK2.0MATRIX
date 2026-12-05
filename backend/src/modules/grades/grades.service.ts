@@ -1,5 +1,6 @@
 import { HttpError } from '../../shared/http-error.js';
 import type { Actor } from '../auth/auth.actor.js';
+import { listActorDepartmentIds } from '../departments/faculty-access.service.js';
 import { listGrades, listGradesForStudent } from './grades.repository.js';
 import type { ListGradesQuery } from './grades.validation.js';
 
@@ -24,9 +25,11 @@ export async function getGrades(actor: Actor, query: ListGradesQuery) {
     throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
   }
 
+  const departmentIds = actor.role === 'DOYEN' ? await listActorDepartmentIds(actor) : undefined;
   const rows = await listGrades({
     departmentId:
       actor.role === 'CHEF_DE_DEPARTEMENT' ? (actor.departmentId ?? undefined) : undefined,
+    departmentIds,
     groupId: query.groupId,
     studentId: query.studentId,
     courseCode: query.courseCode,

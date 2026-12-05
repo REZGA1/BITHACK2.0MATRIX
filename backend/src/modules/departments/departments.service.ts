@@ -3,6 +3,11 @@ import { isUniqueViolation } from '../../shared/db-errors.js';
 import { recordAudit } from '../audit/audit.repository.js';
 import type { Actor } from '../auth/auth.actor.js';
 import {
+  assertDepartmentInActorFaculty,
+  listActorDepartmentIds,
+  requireActorFacultyId,
+} from './faculty-access.service.js';
+import {
   createAcademicGroup,
   createDepartment,
   findDepartmentById,
@@ -13,11 +18,11 @@ import {
 
 export async function getDepartments(actor: Actor): Promise<DepartmentSummary[]> {
   if (actor.role === 'DOYEN') {
-    return listDepartments();
+    return listDepartments(await listActorDepartmentIds(actor));
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId) {
-    return (await listDepartments()).filter((entry) => entry.id === actor.departmentId);
+    return listDepartments([actor.departmentId]);
   }
 
   throw new HttpError(403, 'FORBIDDEN', 'You do not have access to departments');
@@ -25,8 +30,10 @@ export async function getDepartments(actor: Actor): Promise<DepartmentSummary[]>
 
 export async function addDepartment(actor: Actor, name: string): Promise<DepartmentSummary> {
   if (actor.role !== 'DOYEN') {
-    throw new HttpError(403, 'FORBIDDEN', 'Only the Doyen can create a department');
+    throw new HttpError(403, 'FORBIDDEN', 'Only a Dean can create a department');
   }
+
+  const facultyId = await requireActorFacultyId(actor);
 
   if (await findDepartmentByName(name)) {
     throw new HttpError(409, 'DEPARTMENT_EXISTS', 'A department with this name already exists');
@@ -34,7 +41,7 @@ export async function addDepartment(actor: Actor, name: string): Promise<Departm
 
   let created;
   try {
-    created = await createDepartment(name);
+    created = await createDepartment(name, facultyId);
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new HttpError(409, 'DEPARTMENT_EXISTS', 'A department with this name already exists');
@@ -73,8 +80,8 @@ export async function addGroup(
     throw new HttpError(403, 'FORBIDDEN', 'You cannot manage academic groups');
   }
 
-  if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId !== departmentId) {
-    throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+  if (actor.role === 'CHEF_DE_DEPARTEMENT' || actor.role === 'DOYEN') {
+    await assertDepartmentInActorFaculty(actor, departmentId);
   }
 
   if (!(await findDepartmentById(departmentId))) {

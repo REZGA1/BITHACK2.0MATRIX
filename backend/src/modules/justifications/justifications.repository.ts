@@ -1,5 +1,5 @@
 
-import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../../shared/db.js';
 import type { JustificationStatus } from '../auth/auth.constants.js';
@@ -161,8 +161,14 @@ export async function reviewJustificationRecord(
 export async function listJustificationsForReview(
   departmentId: string | undefined,
   status?: JustificationStatus,
+  departmentIds?: string[],
 ): Promise<JustificationRow[]> {
   const conditions: SQL[] = [];
+
+  if (departmentIds) {
+    if (departmentIds.length === 0) return [];
+    conditions.push(inArray(course.departmentId, departmentIds));
+  }
 
   if (departmentId) {
     conditions.push(eq(course.departmentId, departmentId));

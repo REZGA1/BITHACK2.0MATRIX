@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import { alias } from 'drizzle-orm/pg-core';
 import { user } from '../auth/auth.schema.js';
@@ -51,6 +51,7 @@ export type SessionFilters = {
   from?: Date;
   to?: Date;
   departmentId?: string;
+  departmentIds?: string[];
   groupId?: string;
   teacherId?: string;
   roomId?: string;
@@ -88,6 +89,10 @@ export async function listSessions(filters: SessionFilters): Promise<TimetableSe
   }
   if (filters.departmentId) {
     conditions.push(eq(course.departmentId, filters.departmentId));
+  }
+  if (filters.departmentIds) {
+    if (filters.departmentIds.length === 0) return [];
+    conditions.push(inArray(course.departmentId, filters.departmentIds));
   }
   if (filters.groupId) {
     conditions.push(eq(classSession.groupId, filters.groupId));
@@ -251,9 +256,10 @@ export async function deleteSessionRecord(id: string): Promise<void> {
   await db.delete(classSession).where(eq(classSession.id, id));
 }
 
-export async function listRooms(departmentId?: string) {
-  const condition = departmentId
-    ? or(isNull(room.departmentId), eq(room.departmentId, departmentId))
+export async function listRooms(departmentIds?: string[]) {
+  if (departmentIds && departmentIds.length === 0) return [];
+  const condition = departmentIds
+    ? or(isNull(room.departmentId), inArray(room.departmentId, departmentIds))
     : undefined;
 
   return db.select().from(room).where(condition).orderBy(asc(room.name));
@@ -274,11 +280,18 @@ export async function createRoomRecord(input: {
   return rows[0];
 }
 
-export async function listCourses(departmentId?: string) {
+export async function listCourses(departmentId?: string | string[]) {
+  if (Array.isArray(departmentId) && departmentId.length === 0) return [];
   return db
     .select()
     .from(course)
-    .where(departmentId ? eq(course.departmentId, departmentId) : undefined)
+    .where(
+      Array.isArray(departmentId)
+        ? inArray(course.departmentId, departmentId)
+        : departmentId
+          ? eq(course.departmentId, departmentId)
+          : undefined,
+    )
     .orderBy(asc(course.code));
 }
 

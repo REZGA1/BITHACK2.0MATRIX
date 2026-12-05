@@ -10,6 +10,10 @@ import {
 } from '../auth/auth.constants.js';
 import { findDepartmentById, findGroupById } from '../departments/departments.repository.js';
 import {
+  assertDepartmentInActorFaculty,
+  listActorDepartmentIds,
+} from '../departments/faculty-access.service.js';
+import {
   createUserWithPassword,
   countStaffSupervisedBy,
   deleteUser as deleteUserRecord,
@@ -112,11 +116,15 @@ export async function listManagedUsers(
   filters: ListUsersQuery,
 ): Promise<UserProfile[]> {
   if (actor.role === 'DOYEN') {
-    return listUserRecords(filters);
+    return listUserRecords({ ...filters, departmentIds: await listActorDepartmentIds(actor) });
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId) {
-    return listUserRecords({ ...filters, departmentId: actor.departmentId });
+    return listUserRecords({
+      ...filters,
+      departmentId: actor.departmentId,
+      departmentIds: [actor.departmentId],
+    });
   }
 
   throw new HttpError(403, 'FORBIDDEN', 'You cannot manage users');
@@ -217,6 +225,13 @@ export async function createManagedUser(
     }
   } else {
     throw new HttpError(403, 'FORBIDDEN', 'You cannot create accounts');
+  }
+
+  if (actor.role === 'DOYEN') {
+    if (!departmentId) {
+      throw new HttpError(400, 'DEPARTMENT_REQUIRED', 'Select a department in your faculty');
+    }
+    await assertDepartmentInActorFaculty(actor, departmentId);
   }
 
   if (await emailExists(email)) {
@@ -434,6 +449,8 @@ async function updateAsDoyen(
     input.departmentId !== undefined
       ? await requireDepartment(input.departmentId)
       : target.departmentId;
+  if (target.departmentId) await assertDepartmentInActorFaculty(actor, target.departmentId);
+  if (nextDepartmentId) await assertDepartmentInActorFaculty(actor, nextDepartmentId);
   const nextStatus = input.status ?? (roleChanged ? 'ACTIVE' : target.status);
 
   if (input.permissions !== undefined && nextRole !== 'STAFF') {
@@ -576,6 +593,7 @@ export async function approveTeacher(
   if (!resolvedDepartment) {
     throw new HttpError(400, 'DEPARTMENT_REQUIRED', 'A department is required');
   }
+  await assertDepartmentInActorFaculty(actor, resolvedDepartment);
 
   const updated = await updateUserRecord(target.id, {
     status: 'ACTIVE',
@@ -613,6 +631,13 @@ export async function deleteManagedUser(actor: Actor, targetId: string): Promise
   }
   if (target.role === 'RECTORAT') {
     throw new HttpError(403, 'FORBIDDEN', 'Rectorat accounts can only be managed by provisioning');
+  }
+
+  if (actor.role === 'DOYEN') {
+    if (!target.departmentId) {
+      throw new HttpError(403, 'FORBIDDEN', 'This account is not assigned to a department in your faculty');
+    }
+    await assertDepartmentInActorFaculty(actor, target.departmentId);
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {

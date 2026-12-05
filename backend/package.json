@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:seed": "tsx src/scripts/seed.ts",
-    "provision:rectorat-demo": "tsx src/scripts/provision-rectorat-demo.ts"
+    "provision:rectorat-demo": "tsx src/scripts/provision-rectorat-demo.ts",
+    "configure:doyen-faculty": "tsx src/scripts/configure-doyen-faculty.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",

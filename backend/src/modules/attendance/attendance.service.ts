@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError } from '../../shared/http-error.js';
 import type { Actor } from '../auth/auth.actor.js';
+import { assertDepartmentInActorFaculty, listActorDepartmentIds } from '../departments/faculty-access.service.js';
 import {
   findSessionById,
   findSessionByQrToken,
@@ -37,8 +38,10 @@ export async function getSessionSheet(actor: Actor, sessionId: string) {
     if (session.teacherId !== actor.id) {
       throw new HttpError(403, 'FORBIDDEN', 'You do not teach this session');
     }
-  } else if (actor.role === 'CHEF_DE_DEPARTEMENT' || actor.role === 'DOYEN') {
+  } else if (actor.role === 'CHEF_DE_DEPARTEMENT') {
     ensureSessionDepartment(actor, session.departmentId);
+  } else if (actor.role === 'DOYEN') {
+    await assertDepartmentInActorFaculty(actor, session.departmentId);
   } else {
     throw new HttpError(403, 'FORBIDDEN', 'You cannot access this attendance sheet');
   }
@@ -246,7 +249,9 @@ export async function getStats(actor: Actor, query: AttendanceStatsQuery) {
       throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
     }
     filters.departmentId = actor.departmentId;
-  } else if (actor.role !== 'DOYEN') {
+  } else if (actor.role === 'DOYEN') {
+    filters.departmentIds = await listActorDepartmentIds(actor);
+  } else {
     throw new HttpError(403, 'FORBIDDEN', 'You cannot read attendance statistics');
   }
 

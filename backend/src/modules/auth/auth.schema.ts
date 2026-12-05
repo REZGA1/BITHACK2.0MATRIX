@@ -8,7 +8,7 @@ import {
   uniqueIndex,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
-import { academicGroup, department } from '../departments/departments.schema.js';
+import { academicGroup, department, faculty } from '../departments/departments.schema.js';
 import type { Permission, Role, UserStatus } from './auth.constants.js';
 
 export const user = pgTable(
@@ -28,6 +28,7 @@ export const user = pgTable(
     departmentId: text('department_id').references(() => department.id, {
       onDelete: 'set null',
     }),
+    facultyId: text('faculty_id').references(() => faculty.id, { onDelete: 'set null' }),
     groupId: text('group_id').references(() => academicGroup.id, { onDelete: 'set null' }),
     supervisorId: text('supervisor_id').references((): AnyPgColumn => user.id, {
       onDelete: 'set null',
@@ -46,12 +47,15 @@ export const user = pgTable(
   (table) => [
     index('user_role_idx').on(table.role),
     index('user_departmentId_idx').on(table.departmentId),
+    index('user_facultyId_idx').on(table.facultyId),
     index('user_supervisorId_idx').on(table.supervisorId),
     uniqueIndex('user_registration_number_idx').on(table.registrationNumber),
-    // Only one Doyen can exist.
-    uniqueIndex('user_single_doyen_idx')
+    uniqueIndex('user_doyen_faculty_idx')
+      .on(table.facultyId)
+      .where(sql`${table.role} = 'DOYEN' AND ${table.facultyId} IS NOT NULL`),
+    uniqueIndex('user_single_unassigned_doyen_idx')
       .on(table.role)
-      .where(sql`${table.role} = 'DOYEN'`),
+      .where(sql`${table.role} = 'DOYEN' AND ${table.facultyId} IS NULL`),
     // One active Chef de département per department.
     uniqueIndex('user_active_chef_department_idx')
       .on(table.departmentId)

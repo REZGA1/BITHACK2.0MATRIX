@@ -50,6 +50,13 @@
       "when": 1796560000000,
       "tag": "0007_teacher_absence",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796640000000,
+      "tag": "0008_faculty_scope",
+      "breakpoints": true
     }
   ]
 }

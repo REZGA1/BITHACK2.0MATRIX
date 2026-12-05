@@ -3,6 +3,7 @@ import { db } from '../../shared/db.js';
 import { HttpError } from '../../shared/http-error.js';
 import { recordAudit } from '../audit/audit.repository.js';
 import type { Actor } from '../auth/auth.actor.js';
+import { listActorDepartmentIds } from '../departments/faculty-access.service.js';
 import { user } from '../auth/auth.schema.js';
 import {
   createNotificationsForUsers,
@@ -42,18 +43,26 @@ async function requireDepartmentTeacher(id: string, departmentId: string) {
 }
 
 export async function listDepartmentTeacherAbsences(actor: Actor) {
-  const departmentId = requireChef(actor);
-  const records = await listTeacherAbsenceRecords(departmentId);
-  return Promise.all(
-    records.map(async (record) => ({
-      ...record,
-      impactedSessions: await findSessionsAffectedByAbsence({
-        departmentId,
-        teacherId: record.teacherId,
-        startsAt: record.startsAt,
-        endsAt: record.endsAt,
-      }),
+  const departmentIds =
+    actor.role === 'DOYEN' ? await listActorDepartmentIds(actor) : [requireChef(actor)];
+  const recordsByDepartment = await Promise.all(
+    departmentIds.map(async (departmentId) => ({
+      departmentId,
+      records: await listTeacherAbsenceRecords(departmentId),
     })),
+  );
+  return Promise.all(
+    recordsByDepartment.flatMap(({ departmentId, records }) =>
+      records.map(async (record) => ({
+        ...record,
+        impactedSessions: await findSessionsAffectedByAbsence({
+          departmentId,
+          teacherId: record.teacherId,
+          startsAt: record.startsAt,
+          endsAt: record.endsAt,
+        }),
+      })),
+    ),
   );
 }
 

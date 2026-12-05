@@ -5,6 +5,7 @@ import { HttpError } from '../../shared/http-error.js';
 import { s3, UPLOADS_BUCKET } from '../../shared/storage.js';
 import type { Actor } from '../auth/auth.actor.js';
 import type { JustificationStatus } from '../auth/auth.constants.js';
+import { listActorDepartmentIds } from '../departments/faculty-access.service.js';
 import { findAttendanceForStudent } from '../attendance/attendance.repository.js';
 import { evaluateAbsenceThreshold } from '../attendance/absence-alerts.service.js';
 import { recordAudit } from '../audit/audit.repository.js';
@@ -215,7 +216,7 @@ export async function getJustificationsForReview(
   status?: JustificationStatus,
 ): Promise<JustificationRow[]> {
   if (actor.role === 'DOYEN') {
-    return listJustificationsForReview(undefined, status);
+    return listJustificationsForReview(undefined, status, await listActorDepartmentIds(actor));
   }
   if (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId) {
     return listJustificationsForReview(actor.departmentId, status);
@@ -229,7 +230,7 @@ export async function reviewJustification(
   status: 'ACCEPTED' | 'REJECTED',
   reason: string | undefined,
 ): Promise<JustificationRow> {
-  if (actor.role !== 'DOYEN' && actor.role !== 'CHEF_DE_DEPARTEMENT') {
+  if (actor.role !== 'CHEF_DE_DEPARTEMENT') {
     throw new HttpError(403, 'FORBIDDEN', 'Seul le responsable de département peut valider.');
   }
 
@@ -315,7 +316,8 @@ export async function downloadJustificationFile(actor: Actor, id: string) {
 
   const allowed =
     (actor.role === 'STUDENT' && justification.studentId === actor.id) ||
-    actor.role === 'DOYEN' ||
+    (actor.role === 'DOYEN' &&
+      (await listActorDepartmentIds(actor)).includes(justification.departmentId)) ||
     (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId === justification.departmentId);
 
   if (!allowed) {

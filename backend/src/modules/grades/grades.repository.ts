@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup } from '../departments/departments.schema.js';
@@ -23,6 +23,7 @@ export type GradeRow = {
 
 export type GradeFilters = {
   departmentId?: string;
+  departmentIds?: string[];
   groupId?: string;
   studentId?: string;
   courseCode?: string;
@@ -59,6 +60,10 @@ export async function listGrades(filters: GradeFilters): Promise<GradeRow[]> {
 
   if (filters.departmentId) {
     conditions.push(eq(user.departmentId, filters.departmentId));
+  }
+  if (filters.departmentIds) {
+    if (filters.departmentIds.length === 0) return [];
+    conditions.push(inArray(user.departmentId, filters.departmentIds));
   }
   if (filters.groupId) {
     conditions.push(eq(user.groupId, filters.groupId));

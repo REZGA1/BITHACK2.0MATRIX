@@ -38,6 +38,7 @@ export type TeachingPair = {
 
 export type MaterialFilters = {
   departmentId?: string;
+  departmentIds?: string[];
   groupId?: string;
   courseId?: string;
   courseIds?: string[];
@@ -75,6 +76,10 @@ export async function listMaterials(filters: MaterialFilters): Promise<MaterialB
 
   if (filters.departmentId) {
     conditions.push(eq(course.departmentId, filters.departmentId));
+  }
+  if (filters.departmentIds) {
+    if (filters.departmentIds.length === 0) return [];
+    conditions.push(inArray(course.departmentId, filters.departmentIds));
   }
   if (filters.groupId) {
     conditions.push(eq(material.groupId, filters.groupId));
