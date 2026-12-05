@@ -200,3 +200,27 @@ l’emploi du temps, dépôt de justificatif, décision N1 et dépassement de se
 Ces routes sont strictement en lecture seule. Il n’existe aucune route `POST`, `PATCH` ou `DELETE`
 pour les notes dans ce module. Les données proviennent d’un miroir `progress_grade` alimenté pour la
 démonstration ; en production, l’import doit venir de PROGRES.
+
+## Campagnes de préférences et charge pédagogique
+
+| Méthode | Route | Accès |
+| --- | --- | --- |
+| GET | `/api/workload/campaigns` | Chef de département de son département ; enseignant pour les campagnes publiées de son département |
+| POST | `/api/workload/campaigns` | Chef de département |
+| POST | `/api/workload/campaigns/:id/close` | Chef du département de la campagne |
+| GET | `/api/workload/campaigns/:id/needs` | Chef du département ; enseignant du même département |
+| POST | `/api/workload/campaigns/:id/needs` | Chef du département |
+| GET | `/api/workload/campaigns/:id/my-preferences` | Enseignant propriétaire |
+| POST | `/api/workload/campaigns/:id/preferences` | Enseignant du département pendant la période ouverte |
+| GET | `/api/workload/campaigns/:id/preferences` | Chef du département de la campagne |
+| GET / POST | `/api/workload/campaigns/:id/allocations` | Chef du département de la campagne |
+| POST | `/api/workload/campaigns/:id/validate` | Chef du département de la campagne |
+| GET / PUT | `/api/workload/settings` | Chef de son département |
+| GET | `/api/workload/teachers` | Chef de son département |
+| PUT | `/api/workload/teachers/profile` | Chef de son département |
+| GET | `/api/workload/campaigns/:id/dashboard` | Chef du département de la campagne |
+
+Les préférences sont classées par `rank` et doivent correspondre à au moins trois besoins distincts
+publiés dans la campagne. `preferredSlots` et `unavailableSlots` sont des listes de créneaux libres.
+La section du besoin est conservée avec la préférence. Les écritures valident le département depuis
+la session serveur ; le client ne fournit pas de département d’affectation.

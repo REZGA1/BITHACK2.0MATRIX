@@ -65,6 +65,7 @@ export const NOTIFICATION_TYPES = [
   'WORKLOAD_PREFERENCES_SUBMITTED',
   'WORKLOAD_REMINDER',
   'WORKLOAD_ALLOCATED',
+  'TEACHER_ABSENCE_RECORDED',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

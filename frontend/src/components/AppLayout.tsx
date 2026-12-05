@@ -35,6 +35,7 @@ function navigationFor(user: AppUser): NavItem[] {
   if (user.role === 'TEACHER') {
     return [
       { to: 'emploi-du-temps', label: '', labelKey: 'nav.myTimetable' },
+      { to: 'mes-voeux', label: '', labelKey: 'nav.workloadPreferences' },
       { to: 'presences', label: '', labelKey: 'nav.attendance' },
       { to: 'supports', label: '', labelKey: 'nav.myMaterials' },
       { to: 'notifications', label: '', labelKey: 'nav.notifications' },
@@ -45,7 +46,9 @@ function navigationFor(user: AppUser): NavItem[] {
   // Chef must be checked before the general admin roles.
   if (user.role === 'CHEF_DE_DEPARTEMENT') {
     return [
+      { to: 'tableau-de-bord-departement', label: '', labelKey: 'nav.departmentDashboard' },
       { to: 'charge-departement', label: 'Gestion du département' },
+      { to: 'absences-enseignants', label: 'Absences des enseignants' },
       { to: 'emploi-du-temps', label: '', labelKey: 'nav.timetable' },
       { to: 'presences', label: '', labelKey: 'nav.attendanceAdmin' },
       { to: 'justificatifs', label: '', labelKey: 'nav.justifications' },

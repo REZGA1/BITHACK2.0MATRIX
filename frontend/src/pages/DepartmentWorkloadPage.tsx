@@ -64,6 +64,9 @@ type Preference = {
   rank?: number;
   specialization?: string;
   level?: string;
+  section?: string | null;
+  preferredSlots?: string[];
+  unavailableSlots?: string[];
   remarks?: string;
 };
 
@@ -256,7 +259,11 @@ export default function DepartmentWorkloadPage() {
       const campaignList = asList<Campaign>(campaignResult, ['campaigns']);
       const teacherList = asList<Teacher>(teacherResult, ['teachers']);
       const courseList = asList<Course>(courseResult, ['courses']);
-      const workloadSettings = asObject<WorkloadSettings>(settingsResult);
+      const settingsPayload = asObject<{
+        settings?: WorkloadSettings | null;
+        profiles?: unknown[];
+      }>(settingsResult);
+      const workloadSettings = settingsPayload.settings ?? {};
 
       setCampaigns(campaignList);
       setTeachers(teacherList);
@@ -866,7 +873,7 @@ export default function DepartmentWorkloadPage() {
         </form>
 
         <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[650px] text-left text-sm">
+          <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="border-b text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3">Matière</th>
@@ -914,13 +921,16 @@ export default function DepartmentWorkloadPage() {
         icon={<ClipboardList className="h-5 w-5" />}
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[650px] text-left text-sm">
+          <table className="w-full min-w-[980px] text-left text-sm">
             <thead className="border-b text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3">Enseignant</th>
                 <th className="py-2 pr-3">Matière</th>
                 <th className="py-2 pr-3">Type</th>
+                <th className="py-2 pr-3">Public</th>
                 <th className="py-2 pr-3">Rang</th>
+                <th className="py-2 pr-3">Créneaux préférés</th>
+                <th className="py-2 pr-3">Indisponibilités</th>
                 <th className="py-2">Remarques</th>
               </tr>
             </thead>
@@ -939,7 +949,17 @@ export default function DepartmentWorkloadPage() {
                     {preference.sessionType || '—'}
                   </td>
                   <td className="py-3 pr-3">
+                    {preference.specialization || '—'} · {preference.level || '—'} ·{' '}
+                    {preference.section || '—'}
+                  </td>
+                  <td className="py-3 pr-3">
                     {preference.rank ?? '—'}
+                  </td>
+                  <td className="py-3 pr-3">
+                    {preference.preferredSlots?.join(', ') || '—'}
+                  </td>
+                  <td className="py-3 pr-3">
+                    {preference.unavailableSlots?.join(', ') || '—'}
                   </td>
                   <td className="py-3">
                     {preference.remarks || '—'}
@@ -949,7 +969,7 @@ export default function DepartmentWorkloadPage() {
               {preferences.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={8}
                     className="py-5 text-center text-muted-foreground"
                   >
                     Aucune préférence reçue pour cette campagne.

@@ -133,6 +133,7 @@ export const teacherPreference = pgTable(
       .notNull(),
     specialization: text('specialization').notNull(),
     level: text('level').notNull(),
+    section: text('section'),
     rank: integer('rank').notNull(),
     preferredSlots: jsonb('preferred_slots').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     unavailableSlots: jsonb('unavailable_slots').$type<string[]>().notNull().default(sql`'[]'::jsonb`),

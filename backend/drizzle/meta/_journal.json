@@ -36,6 +36,20 @@
       "when": 1796405783835,
       "tag": "0004_easy_hellion",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796480000000,
+      "tag": "0006_teacher_preference_section",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796560000000,
+      "tag": "0007_teacher_absence",
+      "breakpoints": true
     }
   ]
 }

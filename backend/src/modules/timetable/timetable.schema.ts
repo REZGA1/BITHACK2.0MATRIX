@@ -104,6 +104,37 @@ export const classSession = pgTable(
   ],
 );
 
+// Department-scoped record of a teacher absence. Its impacted sessions are
+// derived from the timetable, avoiding a second source of scheduling data.
+export const teacherAbsence = pgTable(
+  'teacher_absence',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    departmentId: text('department_id')
+      .notNull()
+      .references(() => department.id, { onDelete: 'cascade' }),
+    teacherId: text('teacher_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    reason: text('reason').notNull(),
+    substituteTeacherId: text('substitute_teacher_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    recordedById: text('recorded_by_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('teacher_absence_department_idx').on(table.departmentId),
+    index('teacher_absence_teacher_dates_idx').on(table.teacherId, table.startsAt, table.endsAt),
+    check('teacher_absence_time_check', sql`${table.startsAt} < ${table.endsAt}`),
+  ],
+);
+
 export type Room = typeof room.$inferSelect;
 export type Course = typeof course.$inferSelect;
 export type ClassSession = typeof classSession.$inferSelect;
+export type TeacherAbsence = typeof teacherAbsence.$inferSelect;

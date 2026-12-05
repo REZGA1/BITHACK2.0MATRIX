@@ -1,8 +1,11 @@
-import { and, asc, eq, gt, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lt, ne, or, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
+import { alias } from 'drizzle-orm/pg-core';
 import { user } from '../auth/auth.schema.js';
 import { academicGroup } from '../departments/departments.schema.js';
-import { classSession, course, room } from './timetable.schema.js';
+import { classSession, course, room, teacherAbsence } from './timetable.schema.js';
+
+const substituteUser = alias(user, 'substitute');
 
 const sessionSelection = {
   id: classSession.id,
@@ -277,6 +280,66 @@ export async function listCourses(departmentId?: string) {
     .from(course)
     .where(departmentId ? eq(course.departmentId, departmentId) : undefined)
     .orderBy(asc(course.code));
+}
+
+export async function createTeacherAbsenceRecord(input: {
+  departmentId: string;
+  teacherId: string;
+  startsAt: Date;
+  endsAt: Date;
+  reason: string;
+  substituteTeacherId: string | null;
+  recordedById: string;
+}) {
+  const [record] = await db.insert(teacherAbsence).values(input).returning();
+  return record;
+}
+
+export async function listTeacherAbsenceRecords(departmentId: string) {
+  return db
+    .select({
+      id: teacherAbsence.id,
+      departmentId: teacherAbsence.departmentId,
+      teacherId: teacherAbsence.teacherId,
+      teacherName: user.name,
+      startsAt: teacherAbsence.startsAt,
+      endsAt: teacherAbsence.endsAt,
+      reason: teacherAbsence.reason,
+      substituteTeacherId: teacherAbsence.substituteTeacherId,
+      substituteTeacherName: substituteUser.name,
+      recordedById: teacherAbsence.recordedById,
+      createdAt: teacherAbsence.createdAt,
+    })
+    .from(teacherAbsence)
+    .innerJoin(user, eq(user.id, teacherAbsence.teacherId))
+    .leftJoin(substituteUser, eq(substituteUser.id, teacherAbsence.substituteTeacherId))
+    .where(eq(teacherAbsence.departmentId, departmentId))
+    .orderBy(desc(teacherAbsence.startsAt));
+}
+
+export async function findSessionsAffectedByAbsence(input: {
+  departmentId: string;
+  teacherId: string;
+  startsAt: Date;
+  endsAt: Date;
+}) {
+  return db
+    .select(sessionSelection)
+    .from(classSession)
+    .innerJoin(course, eq(classSession.courseId, course.id))
+    .innerJoin(user, eq(classSession.teacherId, user.id))
+    .innerJoin(academicGroup, eq(classSession.groupId, academicGroup.id))
+    .innerJoin(room, eq(classSession.roomId, room.id))
+    .where(
+      and(
+        eq(course.departmentId, input.departmentId),
+        eq(classSession.teacherId, input.teacherId),
+        ne(classSession.status, 'CANCELLED'),
+        gt(classSession.endsAt, input.startsAt),
+        lt(classSession.startsAt, input.endsAt),
+      ),
+    )
+    .orderBy(asc(classSession.startsAt));
 }
 
 export async function findCourseById(id: string) {

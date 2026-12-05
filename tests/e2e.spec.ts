@@ -32,13 +32,17 @@ test('un enseignant accède aux feuilles de présence', async ({ page }) => {
   await page.getByRole('link', { name: 'Feuilles de présence' }).click();
   await expect(page.getByRole('heading', { name: 'Feuilles de présence' })).toBeVisible();
   await expect(page.getByText('Mes séances')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Mes préférences' }).click();
+  await expect(page.getByRole('heading', { name: 'Mes préférences pédagogiques' })).toBeVisible();
 });
 
 test('un chef de département accède à l’administration et à la création de séance', async ({
   page,
 }) => {
   await signIn(page, 'chef.info@demo.test', 'Amel');
-  await page.waitForURL('**/app/emploi-du-temps');
+  await page.waitForURL('**/app/tableau-de-bord-departement');
+  await expect(page.getByRole('heading', { name: 'Tableau de bord du département' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Administration' }).click();
   await expect(page.getByRole('heading', { name: 'Gestion des comptes' })).toBeVisible();

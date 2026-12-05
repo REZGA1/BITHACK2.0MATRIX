@@ -5,6 +5,7 @@ const API_URL = process.env.API_URL ?? 'http://localhost:3001';
 const accounts = {
   doyen: { email: 'Doyen@gmail.com', password: 'Doyen' },
   chef: { email: 'chef.info@demo.test', password: 'Amel' },
+  chefMath: { email: 'chef.math@demo.test', password: 'Karim' },
   teacher: { email: 'teacher.info@demo.test', password: 'Yacine' },
   student: { email: '12345@students.local', password: 'Lina' },
 };
@@ -118,6 +119,39 @@ test.describe('Emploi du temps', () => {
       expect(session.isPublished).toBe(true);
     }
     await api.dispose();
+  });
+});
+
+test.describe('Campagnes de charge pédagogique', () => {
+  test('un enseignant consulte les campagnes de son département sans pouvoir les gérer', async () => {
+    const teacher = await signedInRequest(accounts.teacher);
+    const campaigns = await teacher.get('/api/workload/campaigns');
+    expect(campaigns.ok()).toBeTruthy();
+    const payload = await campaigns.json();
+    expect(Array.isArray(payload.data)).toBeTruthy();
+
+    const creationAttempt = await teacher.post('/api/workload/campaigns', {
+      data: {
+        title: 'Unauthorized test campaign',
+        semester: 'S1',
+        startsAt: new Date().toISOString(),
+        closesAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+    expect(creationAttempt.status()).toBe(403);
+    await teacher.dispose();
+
+    const student = await signedInRequest(accounts.student);
+    const denied = await student.get('/api/workload/campaigns');
+    expect(denied.status()).toBe(403);
+    await student.dispose();
+  });
+
+  test('un Chef ne lit pas les feuilles de présence d’un autre département', async () => {
+    const mathChef = await signedInRequest(accounts.chefMath);
+    const denied = await mathChef.get('/api/sessions/demo-session-01/attendance');
+    expect(denied.status()).toBe(403);
+    await mathChef.dispose();
   });
 });
 

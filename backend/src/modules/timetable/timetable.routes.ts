@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { requireSession } from '../auth/auth.middleware.js';
 import {
+  getTeacherAbsencesHandler,
+  postTeacherAbsenceHandler,
+} from './teacher-absence.controller.js';
+import {
   getCoursesHandler,
   getRoomsHandler,
   getTimetableHandler,
@@ -13,6 +17,9 @@ import {
 } from './timetable.controller.js';
 
 export const timetableRouter = Router();
+
+timetableRouter.get('/teacher-absences', requireSession, getTeacherAbsencesHandler);
+timetableRouter.post('/teacher-absences', requireSession, postTeacherAbsenceHandler);
 
 timetableRouter.get('/timetable', requireSession, getTimetableHandler);
 

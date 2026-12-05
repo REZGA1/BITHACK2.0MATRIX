@@ -10,6 +10,9 @@ const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const AdminPage = lazy(() => import('@/pages/AdminPage'));
 const AttendancePage = lazy(() => import('@/pages/AttendancePage'));
 const DepartmentWorkloadPage = lazy(() => import('@/pages/DepartmentWorkloadPage'));
+const DepartmentDashboardPage = lazy(() => import('@/pages/DepartmentDashboardPage'));
+const TeacherWorkloadPreferencesPage = lazy(() => import('@/pages/TeacherWorkloadPreferencesPage'));
+const TeacherAbsencesPage = lazy(() => import('@/pages/TeacherAbsencesPage'));
 const GradesPage = lazy(() => import('@/pages/GradesPage'));
 const JustificationsPage = lazy(() => import('@/pages/JustificationsPage'));
 const MaterialsPage = lazy(() => import('@/pages/MaterialsPage'));
@@ -40,7 +43,7 @@ function HomeRedirect() {
   }
 
   if (me.role === 'CHEF_DE_DEPARTEMENT') {
-    return <Navigate to="charge-departement" replace />;
+    return <Navigate to="tableau-de-bord-departement" replace />;
   }
 
   return <Navigate to="emploi-du-temps" replace />;
@@ -56,7 +59,10 @@ export default function App() {
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<HomeRedirect />} />
             <Route path="tableau-de-bord" element={<StudentDashboardPage />} />
+            <Route path="tableau-de-bord-departement" element={<DepartmentDashboardPage />} />
             <Route path="charge-departement" element={<DepartmentWorkloadPage />} />
+            <Route path="absences-enseignants" element={<TeacherAbsencesPage />} />
+            <Route path="mes-voeux" element={<TeacherWorkloadPreferencesPage />} />
             <Route path="emploi-du-temps" element={<TimetablePage />} />
             <Route path="presences" element={<AttendancePage />} />
             <Route path="pointage" element={<StudentScanPage />} />

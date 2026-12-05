@@ -132,6 +132,19 @@ async function notifyDepartmentTeachers(
 }
 
 export async function listCampaigns(actor: Actor) {
+  if (actor.role === 'TEACHER' && actor.departmentId) {
+    return db
+      .select()
+      .from(preferenceCampaign)
+      .where(
+        and(
+          eq(preferenceCampaign.departmentId, actor.departmentId),
+          inArray(preferenceCampaign.status, ['OPEN', 'CLOSED', 'VALIDATED']),
+        ),
+      )
+      .orderBy(desc(preferenceCampaign.createdAt));
+  }
+
   const departmentId = requireChef(actor);
 
   return db
@@ -235,8 +248,14 @@ export async function closeCampaign(actor: Actor, campaignId: string) {
 }
 
 export async function listNeeds(actor: Actor, campaignId: string) {
-  const departmentId = requireChef(actor);
-  await getCampaignForDepartment(campaignId, departmentId);
+  const departmentId =
+    actor.role === 'TEACHER' && actor.departmentId
+      ? actor.departmentId
+      : requireChef(actor);
+  const campaign = await getCampaignForDepartment(campaignId, departmentId);
+  if (actor.role === 'TEACHER' && campaign.status === 'DRAFT') {
+    throw new HttpError(404, 'NOT_FOUND', 'Campaign not found');
+  }
 
   return db
     .select({
@@ -390,6 +409,7 @@ export async function listPreferences(actor: Actor, campaignId: string) {
       sessionType: teacherPreference.sessionType,
       specialization: teacherPreference.specialization,
       level: teacherPreference.level,
+      section: teacherPreference.section,
       rank: teacherPreference.rank,
       preferredSlots: teacherPreference.preferredSlots,
       unavailableSlots: teacherPreference.unavailableSlots,
@@ -484,8 +504,16 @@ export async function saveMyPreferences(
     );
   }
 
-  const preferences = input.preferences as Array<Record<string, unknown>>;
-  const ranks = preferences.map((item) => Number(item.rank));
+  const preferences = input.preferences as unknown[];
+  if (
+    preferences.some(
+      (item) => item === null || typeof item !== 'object' || Array.isArray(item),
+    )
+  ) {
+    throw new HttpError(400, 'INVALID_PREFERENCES', 'Each preference must be an object');
+  }
+  const preferenceItems = preferences as Array<Record<string, unknown>>;
+  const ranks = preferenceItems.map((item) => Number(item.rank));
 
   if (
     ranks.some((rank) => !Number.isInteger(rank) || rank < 1) ||
@@ -500,7 +528,7 @@ export async function saveMyPreferences(
 
   const courseIds = [
     ...new Set(
-      preferences.map((item) => requiredText(item.courseId, 'Course')),
+      preferenceItems.map((item) => requiredText(item.courseId, 'Course')),
     ),
   ];
 
@@ -522,7 +550,68 @@ export async function saveMyPreferences(
     );
   }
 
-  const values = preferences.map((item) => {
+  const campaignNeeds = await db
+    .select({
+      courseId: teachingNeed.courseId,
+      sessionType: teachingNeed.sessionType,
+      specialization: teachingNeed.specialization,
+      level: teachingNeed.level,
+      section: teachingNeed.section,
+    })
+    .from(teachingNeed)
+    .where(
+      and(
+        eq(teachingNeed.campaignId, campaignId),
+        eq(teachingNeed.departmentId, actor.departmentId),
+      ),
+    );
+  const needKey = (item: {
+    courseId: string;
+    sessionType: string;
+    specialization: string;
+    level: string;
+    section: string | null;
+  }) =>
+    [
+      item.courseId,
+      item.sessionType,
+      item.specialization,
+      item.level,
+      item.section ?? '',
+    ];
+  const keyOfNeed = (item: Parameters<typeof needKey>[0]) => JSON.stringify(needKey(item));
+  const availableNeedKeys = new Set(campaignNeeds.map(keyOfNeed));
+  const submittedNeedKeys = new Set<string>();
+  for (const item of preferenceItems) {
+    const selectedNeed = {
+      courseId: requiredText(item.courseId, 'Course'),
+      sessionType: validateSessionType(item.sessionType),
+      specialization: requiredText(item.specialization, 'Specialization'),
+      level: requiredText(item.level, 'Level'),
+      section:
+        typeof item.section === 'string' && item.section.trim()
+          ? item.section.trim()
+          : null,
+    };
+    const key = keyOfNeed(selectedNeed);
+    if (!availableNeedKeys.has(key)) {
+      throw new HttpError(
+        400,
+        'INVALID_PREFERENCE',
+        'Every preference must match a need published in this campaign',
+      );
+    }
+    submittedNeedKeys.add(key);
+  }
+  if (submittedNeedKeys.size < 3) {
+    throw new HttpError(
+      400,
+      'MINIMUM_PREFERENCES',
+      'Select at least three different teaching needs',
+    );
+  }
+
+  const values = preferenceItems.map((item) => {
     const preferredSlots = Array.isArray(item.preferredSlots)
       ? item.preferredSlots.filter(
           (slot): slot is string => typeof slot === 'string',
@@ -542,6 +631,7 @@ export async function saveMyPreferences(
       sessionType: validateSessionType(item.sessionType),
       specialization: requiredText(item.specialization, 'Specialization'),
       level: requiredText(item.level, 'Level'),
+      section: typeof item.section === 'string' ? item.section.trim() || null : null,
       rank: Number(item.rank),
       preferredSlots,
       unavailableSlots,

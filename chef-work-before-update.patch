@@ -1,0 +1,993 @@
+diff --git a/backend/src/modules/justifications/justifications.repository.ts b/backend/src/modules/justifications/justifications.repository.ts
+index 36032a2..b892d5b 100644
+--- a/backend/src/modules/justifications/justifications.repository.ts
++++ b/backend/src/modules/justifications/justifications.repository.ts
+@@ -1,3 +1,4 @@
++
+ import { and, asc, desc, eq, type SQL } from 'drizzle-orm';
+ import { alias } from 'drizzle-orm/pg-core';
+ import { db } from '../../shared/db.js';
+@@ -90,14 +91,17 @@ export async function createJustificationRecord(input: {
+   const rows = await db.insert(absenceJustification).values(input).returning({
+     id: absenceJustification.id,
+   });
++
+   const created = rows[0];
+   if (!created) {
+     throw new Error('Created justification could not be read');
+   }
++
+   const result = await findJustificationById(created.id);
+   if (!result) {
+     throw new Error('Created justification could not be read');
+   }
++
+   return result;
+ }
+ 
+@@ -109,8 +113,8 @@ export async function replaceRejectedJustification(
+     contentType: string;
+     size: number;
+   },
+-): Promise<void> {
+-  await db
++): Promise<boolean> {
++  const rows = await db
+     .update(absenceJustification)
+     .set({
+       ...input,
+@@ -120,14 +124,22 @@ export async function replaceRejectedJustification(
+       reviewedAt: null,
+       reviewedById: null,
+     })
+-    .where(eq(absenceJustification.id, id));
++    .where(
++      and(
++        eq(absenceJustification.id, id),
++        eq(absenceJustification.status, 'REJECTED'),
++      ),
++    )
++    .returning({ id: absenceJustification.id });
++
++  return rows.length > 0;
+ }
+ 
+ export async function reviewJustificationRecord(
+   id: string,
+   input: { status: JustificationStatus; reason: string | null; reviewedById: string },
+-): Promise<void> {
+-  await db
++): Promise<boolean> {
++  const rows = await db
+     .update(absenceJustification)
+     .set({
+       status: input.status,
+@@ -135,7 +147,15 @@ export async function reviewJustificationRecord(
+       reviewedById: input.reviewedById,
+       reviewedAt: new Date(),
+     })
+-    .where(eq(absenceJustification.id, id));
++    .where(
++      and(
++        eq(absenceJustification.id, id),
++        eq(absenceJustification.status, 'PENDING'),
++      ),
++    )
++    .returning({ id: absenceJustification.id });
++
++  return rows.length > 0;
+ }
+ 
+ export async function listJustificationsForReview(
+@@ -143,9 +163,11 @@ export async function listJustificationsForReview(
+   status?: JustificationStatus,
+ ): Promise<JustificationRow[]> {
+   const conditions: SQL[] = [];
++
+   if (departmentId) {
+     conditions.push(eq(course.departmentId, departmentId));
+   }
++
+   if (status) {
+     conditions.push(eq(absenceJustification.status, status));
+   }
+diff --git a/backend/src/modules/justifications/justifications.service.ts b/backend/src/modules/justifications/justifications.service.ts
+index bb07f88..8dad283 100644
+--- a/backend/src/modules/justifications/justifications.service.ts
++++ b/backend/src/modules/justifications/justifications.service.ts
+@@ -1,3 +1,4 @@
++
+ import path from 'node:path';
+ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+ import { HttpError } from '../../shared/http-error.js';
+@@ -6,7 +7,11 @@ import type { Actor } from '../auth/auth.actor.js';
+ import type { JustificationStatus } from '../auth/auth.constants.js';
+ import { findAttendanceForStudent } from '../attendance/attendance.repository.js';
+ import { evaluateAbsenceThreshold } from '../attendance/absence-alerts.service.js';
+-import { createNotificationsForUsers } from '../notifications/notifications.repository.js';
++import { recordAudit } from '../audit/audit.repository.js';
++import {
++  createNotificationsForUsers,
++  listChefsForDepartment,
++} from '../notifications/notifications.repository.js';
+ import {
+   createJustificationRecord,
+   findJustificationById,
+@@ -136,13 +141,23 @@ export async function submitJustification(
+   let justification: JustificationRow;
+   try {
+     if (existing) {
+-      await replaceRejectedJustification(existing.id, {
++      const replaced = await replaceRejectedJustification(existing.id, {
+         objectKey,
+         fileName: fileName.slice(0, 200),
+         contentType,
+         size: body.length,
+       });
++
++      if (!replaced) {
++        throw new HttpError(
++          409,
++          'JUSTIFICATION_ALREADY_REVIEWED',
++          'Le justificatif a changé de statut. Actualisez la page et réessayez.',
++        );
++      }
++
+       await deleteObject(existing.objectKey);
++
+       const updated = await findJustificationById(existing.id);
+       if (!updated) {
+         throw new HttpError(500, 'JUSTIFICATION_NOT_FOUND', 'Justificatif introuvable.');
+@@ -163,6 +178,8 @@ export async function submitJustification(
+     throw error;
+   }
+ 
++  const departmentReviewers = await listChefsForDepartment(justification.departmentId);
++
+   await createNotificationsForUsers([actor.id], {
+     type: 'JUSTIFICATION_SUBMITTED',
+     title: 'Justificatif déposé',
+@@ -170,6 +187,26 @@ export async function submitJustification(
+     relatedEntityId: justification.id,
+   });
+ 
++  await createNotificationsForUsers(departmentReviewers, {
++    type: 'JUSTIFICATION_SUBMITTED',
++    title: 'Nouveau justificatif à examiner',
++    message: `${justification.studentName} a déposé un justificatif pour ${justification.courseName}.`,
++    relatedEntityId: justification.id,
++  });
++
++  await recordAudit({
++    actorId: actor.id,
++    targetUserId: actor.id,
++    action: 'JUSTIFICATION_SUBMITTED',
++    details: {
++      justificationId: justification.id,
++      attendanceId,
++      courseId: justification.courseId,
++      departmentId: justification.departmentId,
++      resubmission: Boolean(existing),
++    },
++  });
++
+   return justification;
+ }
+ 
+@@ -217,24 +254,45 @@ export async function reviewJustification(
+     );
+   }
+ 
+-  await reviewJustificationRecord(id, {
++  const normalizedReason = reason?.trim() || null;
++
++  const reviewed = await reviewJustificationRecord(id, {
+     status,
+-    reason: reason?.trim() || null,
++    reason: normalizedReason,
+     reviewedById: actor.id,
+   });
+ 
++  if (!reviewed) {
++    throw new HttpError(
++      409,
++      'JUSTIFICATION_ALREADY_REVIEWED',
++      'Ce justificatif vient déjà d’être traité. Actualisez la page.',
++    );
++  }
++
++  await recordAudit({
++    actorId: actor.id,
++    targetUserId: justification.studentId,
++    action: status === 'ACCEPTED' ? 'JUSTIFICATION_ACCEPTED' : 'JUSTIFICATION_REJECTED',
++    details: {
++      justificationId: justification.id,
++      attendanceId: justification.attendanceId,
++      courseId: justification.courseId,
++      departmentId: justification.departmentId,
++      reason: normalizedReason,
++    },
++  });
++
+   await createNotificationsForUsers([justification.studentId], {
+     type: status === 'ACCEPTED' ? 'JUSTIFICATION_ACCEPTED' : 'JUSTIFICATION_REJECTED',
+     title: status === 'ACCEPTED' ? 'Justificatif accepté' : 'Justificatif refusé',
+     message:
+       status === 'ACCEPTED'
+         ? `Votre justificatif pour ${justification.courseName} a été accepté. L’absence est désormais justifiée.`
+-        : `Votre justificatif pour ${justification.courseName} a été refusé. Motif : ${reason?.trim()}.`,
++        : `Votre justificatif pour ${justification.courseName} a été refusé. Motif : ${normalizedReason}.`,
+     relatedEntityId: justification.id,
+   });
+ 
+-  // An accepted justification lowers the rate; a rejection may cross the
+-  // module threshold. Re-evaluate in both cases.
+   await evaluateAbsenceThreshold(
+     justification.studentId,
+     justification.courseId,
+@@ -245,6 +303,7 @@ export async function reviewJustification(
+   if (!updated) {
+     throw new HttpError(404, 'JUSTIFICATION_NOT_FOUND', 'Justificatif introuvable.');
+   }
++
+   return updated;
+ }
+ 
+@@ -258,6 +317,7 @@ export async function downloadJustificationFile(actor: Actor, id: string) {
+     (actor.role === 'STUDENT' && justification.studentId === actor.id) ||
+     actor.role === 'DOYEN' ||
+     (actor.role === 'CHEF_DE_DEPARTEMENT' && actor.departmentId === justification.departmentId);
++
+   if (!allowed) {
+     throw new HttpError(403, 'FORBIDDEN', 'Vous ne pouvez pas accéder à ce justificatif.');
+   }
+@@ -265,6 +325,7 @@ export async function downloadJustificationFile(actor: Actor, id: string) {
+   const object = await s3.send(
+     new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: justification.objectKey }),
+   );
++
+   if (!object.Body) {
+     throw new HttpError(404, 'FILE_NOT_FOUND', 'Le fichier n’est plus disponible.');
+   }
+diff --git a/backend/src/modules/materials/materials.service.ts b/backend/src/modules/materials/materials.service.ts
+index 7be4539..946f3c2 100644
+--- a/backend/src/modules/materials/materials.service.ts
++++ b/backend/src/modules/materials/materials.service.ts
+@@ -1,3 +1,4 @@
++
+ import path from 'node:path';
+ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+ import { HttpError } from '../../shared/http-error.js';
+@@ -104,20 +105,23 @@ async function canReadMaterial(actor: Actor, material: MaterialBase): Promise<bo
+   switch (actor.role) {
+     case 'DOYEN':
+       return true;
++
+     case 'CHEF_DE_DEPARTEMENT':
+-    case 'STAFF':
+       return Boolean(actor.departmentId && actor.departmentId === material.departmentId);
++
+     case 'TEACHER':
+       return teacherTeaches(actor.id, material.courseId, material.groupId);
++
+     case 'STUDENT': {
+       if (!actor.groupId || actor.groupId !== material.groupId) {
+         return false;
+       }
+-      // The student must also be enrolled in the module. Enrollment is derived
+-      // from the group's scheduled sessions, which come from PROGRES.
++
++      // Students must belong to the material's group and be enrolled in its course.
+       const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
+       return enrolledCourseIds.includes(material.courseId);
+     }
++
+     default:
+       return false;
+   }
+@@ -125,7 +129,11 @@ async function canReadMaterial(actor: Actor, material: MaterialBase): Promise<bo
+ 
+ async function assertCanRead(actor: Actor, material: MaterialBase): Promise<void> {
+   if (!(await canReadMaterial(actor, material))) {
+-    throw new HttpError(403, 'FORBIDDEN', 'Vous ne pouvez pas accéder à ce support de cours.');
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'You cannot access pedagogical resources',
++    );
+   }
+ }
+ 
+@@ -134,6 +142,7 @@ function withVersions(
+   versions: Awaited<ReturnType<typeof listVersionsForMaterials>>,
+ ): MaterialWithVersions[] {
+   const byMaterial = new Map<string, typeof versions>();
++
+   for (const version of versions) {
+     const list = byMaterial.get(version.materialId) ?? [];
+     list.push(version);
+@@ -157,10 +166,12 @@ export async function getMaterials(
+       throw new HttpError(
+         409,
+         'NO_GROUP_ASSIGNED',
+-        'Votre groupe académique n’est pas encore renseigné. Contactez l’administration.',
++        'Your academic group has not been assigned yet. Contact the administration.',
+       );
+     }
++
+     const enrolledCourseIds = await listEnrolledCourseIds(actor.groupId);
++
+     materials = await listMaterials({
+       groupId: actor.groupId,
+       courseId: filters.courseId,
+@@ -170,18 +181,25 @@ export async function getMaterials(
+   } else if (actor.role === 'TEACHER') {
+     const pairs = await listTeacherTeachingPairs(actor.id);
+     const allowedPairs = new Set(pairs.map((pair) => `${pair.courseId}:${pair.groupId}`));
++
+     const candidates = await listMaterials({
+       groupId: filters.groupId,
+       courseId: filters.courseId,
+       category: filters.category,
+     });
++
+     materials = candidates.filter((entry) =>
+       allowedPairs.has(`${entry.courseId}:${entry.groupId}`),
+     );
+   } else if (actor.role === 'CHEF_DE_DEPARTEMENT') {
+     if (!actor.departmentId) {
+-      throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
++      throw new HttpError(
++        403,
++        'FORBIDDEN',
++        'You are not assigned to a department',
++      );
+     }
++
+     materials = await listMaterials({
+       departmentId: actor.departmentId,
+       groupId: filters.groupId,
+@@ -195,15 +213,11 @@ export async function getMaterials(
+       category: filters.category,
+     });
+   } else {
+-    if (!actor.departmentId) {
+-      throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+-    }
+-    materials = await listMaterials({
+-      departmentId: actor.departmentId,
+-      groupId: filters.groupId,
+-      courseId: filters.courseId,
+-      category: filters.category,
+-    });
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'You cannot access pedagogical resources',
++    );
+   }
+ 
+   const versions = await listVersionsForMaterials(materials.map((entry) => entry.id));
+@@ -212,8 +226,13 @@ export async function getMaterials(
+ 
+ export async function getTeachablePairs(actor: Actor) {
+   if (actor.role !== 'TEACHER') {
+-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can publish course materials');
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'Only teachers can publish course materials',
++    );
+   }
++
+   return listTeacherTeachingPairs(actor.id);
+ }
+ 
+@@ -222,7 +241,11 @@ export async function createMaterial(
+   input: CreateMaterialInput,
+ ): Promise<MaterialWithVersions> {
+   if (actor.role !== 'TEACHER') {
+-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can publish course materials');
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'Only teachers can publish course materials',
++    );
+   }
+ 
+   const [courseEntry, group] = await Promise.all([
+@@ -233,9 +256,11 @@ export async function createMaterial(
+   if (!courseEntry) {
+     throw new HttpError(400, 'INVALID_COURSE', 'The selected course does not exist');
+   }
++
+   if (!group) {
+     throw new HttpError(400, 'INVALID_GROUP', 'The selected group does not exist');
+   }
++
+   if (group.departmentId !== courseEntry.departmentId) {
+     throw new HttpError(
+       400,
+@@ -243,8 +268,13 @@ export async function createMaterial(
+       'The selected group does not belong to the course department',
+     );
+   }
++
+   if (!(await teacherTeaches(actor.id, input.courseId, input.groupId))) {
+-    throw new HttpError(403, 'FORBIDDEN', 'You do not teach this course to this group');
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'You do not teach this course to this group',
++    );
+   }
+ 
+   const created = await createMaterialRecord({
+@@ -261,6 +291,7 @@ export async function createMaterial(
+   }
+ 
+   const materialEntry = await findMaterialById(created.id);
++
+   if (!materialEntry) {
+     throw new Error('Created material could not be read');
+   }
+@@ -276,25 +307,37 @@ export async function uploadMaterialVersion(
+   body: Buffer,
+ ) {
+   if (actor.role !== 'TEACHER') {
+-    throw new HttpError(403, 'FORBIDDEN', 'Only teachers can publish course materials');
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'Only teachers can publish course materials',
++    );
+   }
+ 
+   const materialEntry = await findMaterialById(materialId);
++
+   if (!materialEntry) {
+     throw new HttpError(404, 'MATERIAL_NOT_FOUND', 'Course material not found');
+   }
++
+   if (!(await teacherTeaches(actor.id, materialEntry.courseId, materialEntry.groupId))) {
+-    throw new HttpError(403, 'FORBIDDEN', 'You do not teach this course to this group');
++    throw new HttpError(
++      403,
++      'FORBIDDEN',
++      'You do not teach this course to this group',
++    );
+   }
+ 
+   if (body.length === 0) {
+     throw new HttpError(400, 'INVALID_FILE', 'The uploaded file is empty');
+   }
++
+   if (body.length > MAX_MATERIAL_BYTES) {
+     throw new HttpError(413, 'FILE_TOO_LARGE', 'Course materials must be 15 MB or smaller');
+   }
+ 
+   const contentType = normalizeContentType(declaredContentType);
++
+   if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
+     throw new HttpError(
+       400,
+@@ -302,6 +345,7 @@ export async function uploadMaterialVersion(
+       'Allowed file types are PDF, DOCX, PPTX, ZIP, images and text',
+     );
+   }
++
+   assertFileSignature(body, contentType);
+ 
+   const version = await nextVersionNumber(materialId);
+@@ -339,34 +383,47 @@ export async function uploadMaterialVersion(
+         'Another version was uploaded at the same time. Please try again.',
+       );
+     }
++
+     throw error;
+   }
+ }
+ 
+ export async function getMaterialVersions(actor: Actor, materialId: string) {
+   const materialEntry = await findMaterialById(materialId);
++
+   if (!materialEntry) {
+     throw new HttpError(404, 'MATERIAL_NOT_FOUND', 'Course material not found');
+   }
++
+   await assertCanRead(actor, materialEntry);
+ 
+   return listVersions(materialId);
+ }
+ 
+-export async function downloadMaterialVersion(actor: Actor, materialId: string, version: number) {
++export async function downloadMaterialVersion(
++  actor: Actor,
++  materialId: string,
++  version: number,
++) {
+   const materialEntry = await findMaterialById(materialId);
++
+   if (!materialEntry) {
+     throw new HttpError(404, 'MATERIAL_NOT_FOUND', 'Course material not found');
+   }
++
+   await assertCanRead(actor, materialEntry);
+ 
+   const versionEntry = await findVersion(materialId, version);
++
+   if (!versionEntry) {
+     throw new HttpError(404, 'VERSION_NOT_FOUND', 'This version does not exist');
+   }
+ 
+   const object = await s3.send(
+-    new GetObjectCommand({ Bucket: UPLOADS_BUCKET, Key: versionEntry.objectKey }),
++    new GetObjectCommand({
++      Bucket: UPLOADS_BUCKET,
++      Key: versionEntry.objectKey,
++    }),
+   );
+ 
+   if (!object.Body) {
+diff --git a/backend/src/modules/timetable/timetable.service.ts b/backend/src/modules/timetable/timetable.service.ts
+index c65f4fb..366b0ef 100644
+--- a/backend/src/modules/timetable/timetable.service.ts
++++ b/backend/src/modules/timetable/timetable.service.ts
+@@ -1,3 +1,4 @@
++
+ import { HttpError } from '../../shared/http-error.js';
+ import {
+   exclusionViolationConstraint,
+@@ -50,9 +51,11 @@ type SessionInput = {
+ 
+ function parseDate(value: string, field: string): Date {
+   const date = new Date(value);
++
+   if (Number.isNaN(date.getTime())) {
+     throw new HttpError(400, 'VALIDATION_ERROR', `${field} is not a valid date`);
+   }
++
+   return date;
+ }
+ 
+@@ -66,6 +69,7 @@ function requireActorDepartment(actor: Actor): string {
+   if (!actor.departmentId) {
+     throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+   }
++
+   return actor.departmentId;
+ }
+ 
+@@ -86,12 +90,15 @@ function describeConflicts(
+ ): string {
+   const details = conflicts.map((conflict) => {
+     const targets: string[] = [];
++
+     if (conflict.teacherId === input.teacherId) {
+       targets.push(`enseignant ${conflict.teacherName}`);
+     }
++
+     if (conflict.roomId === input.roomId) {
+       targets.push(`salle ${conflict.roomName}`);
+     }
++
+     if (conflict.groupId === input.groupId) {
+       targets.push(`groupe ${conflict.groupName}`);
+     }
+@@ -105,11 +112,13 @@ function describeConflicts(
+ function handleSessionConstraintError(error: unknown): never {
+   if (isExclusionViolation(error)) {
+     const constraint = exclusionViolationConstraint(error);
++
+     const target = constraint?.includes('teacher')
+       ? "l'enseignant"
+       : constraint?.includes('room')
+         ? 'la salle'
+         : 'le groupe';
++
+     throw new HttpError(
+       409,
+       'TIMETABLE_CONFLICT',
+@@ -131,15 +140,19 @@ async function validateSessionInput(actor: Actor, input: SessionInput): Promise<
+   if (!course) {
+     throw new HttpError(400, 'INVALID_COURSE', 'The selected course does not exist');
+   }
++
+   if (!group) {
+     throw new HttpError(400, 'INVALID_GROUP', 'The selected group does not exist');
+   }
++
+   if (!room) {
+     throw new HttpError(400, 'INVALID_ROOM', 'The selected room does not exist');
+   }
++
+   if (!teacher || teacher.role !== 'TEACHER' || teacher.status !== 'ACTIVE') {
+     throw new HttpError(400, 'INVALID_TEACHER', 'The selected teacher is not active');
+   }
++
+   if (group.departmentId !== course.departmentId) {
+     throw new HttpError(
+       400,
+@@ -147,33 +160,42 @@ async function validateSessionInput(actor: Actor, input: SessionInput): Promise<
+       'The selected group does not belong to the course department',
+     );
+   }
++
+   if (input.endsAt <= input.startsAt) {
+     throw new HttpError(400, 'INVALID_TIME_RANGE', 'The end time must be after the start time');
+   }
+ 
+   if (actor.role === 'CHEF_DE_DEPARTEMENT') {
+     const departmentId = requireActorDepartment(actor);
++
+     if (course.departmentId !== departmentId) {
+       throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+     }
++
+     if (group.departmentId !== departmentId) {
+       throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+     }
++
+     if (teacher.departmentId !== departmentId) {
+       throw new HttpError(403, 'FORBIDDEN', 'The teacher is not in your department');
+     }
++
+     if (room.departmentId && room.departmentId !== departmentId) {
+       throw new HttpError(403, 'FORBIDDEN', 'The room is not available to your department');
+     }
+   }
+ }
+ 
+-async function assertNoConflicts(input: SessionInput, excludeSessionId?: string): Promise<void> {
++async function assertNoConflicts(
++  input: SessionInput,
++  excludeSessionId?: string,
++): Promise<void> {
+   if (input.status === 'CANCELLED') {
+     return;
+   }
+ 
+   const conflicts = await findConflictingSessions(input, excludeSessionId);
++
+   if (conflicts.length > 0) {
+     throw new HttpError(409, 'TIMETABLE_CONFLICT', describeConflicts(conflicts, input));
+   }
+@@ -183,11 +205,14 @@ function defaultWeekRange(): { from: Date; to: Date } {
+   const now = new Date();
+   const day = now.getUTCDay();
+   const offset = day === 0 ? -6 : 1 - day;
++
+   const from = new Date(
+     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset),
+   );
++
+   const to = new Date(from);
+   to.setUTCDate(to.getUTCDate() + 7);
++
+   return { from, to };
+ }
+ 
+@@ -200,12 +225,15 @@ export async function getTimetable(
+   if (filters.from) {
+     query.from = parseDate(filters.from, 'from');
+   }
++
+   if (filters.to) {
+     query.to = parseDate(filters.to, 'to');
+   }
++
+   if (filters.semester) {
+     query.semester = filters.semester;
+   }
++
+   if (!query.from || !query.to) {
+     const week = defaultWeekRange();
+     query.from ??= week.from;
+@@ -219,6 +247,7 @@ export async function getTimetable(
+       query.roomId = filters.roomId;
+       query.courseId = filters.courseId;
+       break;
++
+     case 'CHEF_DE_DEPARTEMENT':
+       query.departmentId = requireActorDepartment(actor);
+       query.groupId = filters.groupId;
+@@ -226,12 +255,14 @@ export async function getTimetable(
+       query.roomId = filters.roomId;
+       query.courseId = filters.courseId;
+       break;
++
+     case 'TEACHER':
+       query.teacherId = actor.id;
+       query.groupId = filters.groupId;
+       query.roomId = filters.roomId;
+       query.courseId = filters.courseId;
+       break;
++
+     case 'STUDENT':
+       if (!actor.groupId) {
+         throw new HttpError(
+@@ -240,25 +271,25 @@ export async function getTimetable(
+           'Votre groupe académique n’est pas encore renseigné. Contactez l’administration.',
+         );
+       }
+-      // Students may only read their own group and only the official published
+-      // timetable. The group is resolved from the server-side session, never
+-      // trusted from the client.
++
++      // Students only see their own group's official published timetable.
+       query.groupId = actor.groupId;
+       query.publishedOnly = true;
+       break;
++
+     case 'STAFF':
++      // A3 ATS: partial, read-only timetable consultation for logistics.
+       if (!actor.permissions.includes('timetable.read')) {
+         throw new HttpError(403, 'FORBIDDEN', 'You do not have the timetable.read permission');
+       }
+-      if (!actor.departmentId) {
+-        throw new HttpError(403, 'FORBIDDEN', 'You are not assigned to a department');
+-      }
+-      query.departmentId = actor.departmentId;
++
++      query.departmentId = requireActorDepartment(actor);
+       query.groupId = filters.groupId;
+       query.teacherId = filters.teacherId;
+       query.roomId = filters.roomId;
+       query.courseId = filters.courseId;
+       break;
++
+     default:
+       throw new HttpError(403, 'FORBIDDEN', 'You cannot read the timetable');
+   }
+@@ -287,6 +318,7 @@ export async function createSession(
+   await assertNoConflicts(sessionInput);
+ 
+   let id: string;
++
+   try {
+     id = await createSessionRecord(sessionInput);
+   } catch (error) {
+@@ -294,9 +326,11 @@ export async function createSession(
+   }
+ 
+   const created = await findSessionById(id);
++
+   if (!created) {
+     throw new Error('Created session could not be read');
+   }
++
+   return created;
+ }
+ 
+@@ -308,9 +342,11 @@ export async function updateSession(
+   assertCanManage(actor);
+ 
+   const existing = await findSessionById(sessionId);
++
+   if (!existing) {
+     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
+   }
++
+   if (
+     actor.role === 'CHEF_DE_DEPARTEMENT' &&
+     existing.departmentId !== requireActorDepartment(actor)
+@@ -340,16 +376,17 @@ export async function updateSession(
+   }
+ 
+   const updated = await findSessionById(sessionId);
++
+   if (!updated) {
+     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
+   }
+ 
+-  // A change to an already published session concerns the students of the
+-  // affected group. Draft sessions stay silent until they are published.
+   if (existing.isPublished) {
+     const groupIds = new Set([existing.groupId, updated.groupId]);
++
+     for (const groupId of groupIds) {
+       const studentIds = await listActiveStudentsInGroup(groupId);
++
+       await createNotificationsForUsers(studentIds, {
+         type: 'TIMETABLE_CHANGED',
+         title: 'Emploi du temps modifié',
+@@ -362,19 +399,25 @@ export async function updateSession(
+   return updated;
+ }
+ 
+-export async function publishSession(actor: Actor, sessionId: string): Promise<TimetableSession> {
++export async function publishSession(
++  actor: Actor,
++  sessionId: string,
++): Promise<TimetableSession> {
+   assertCanManage(actor);
+ 
+   const existing = await findSessionById(sessionId);
++
+   if (!existing) {
+     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
+   }
++
+   if (
+     actor.role === 'CHEF_DE_DEPARTEMENT' &&
+     existing.departmentId !== requireActorDepartment(actor)
+   ) {
+     throw new HttpError(403, 'FORBIDDEN', 'You can only manage your own department');
+   }
++
+   if (existing.isPublished) {
+     return existing;
+   }
+@@ -382,6 +425,7 @@ export async function publishSession(actor: Actor, sessionId: string): Promise<T
+   await updateSessionRecord(sessionId, { isPublished: true });
+ 
+   const studentIds = await listActiveStudentsInGroup(existing.groupId);
++
+   await createNotificationsForUsers(studentIds, {
+     type: 'TIMETABLE_PUBLISHED',
+     title: 'Emploi du temps publié',
+@@ -390,9 +434,11 @@ export async function publishSession(actor: Actor, sessionId: string): Promise<T
+   });
+ 
+   const updated = await findSessionById(sessionId);
++
+   if (!updated) {
+     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
+   }
++
+   return updated;
+ }
+ 
+@@ -400,9 +446,11 @@ export async function deleteSession(actor: Actor, sessionId: string): Promise<vo
+   assertCanManage(actor);
+ 
+   const existing = await findSessionById(sessionId);
++
+   if (!existing) {
+     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
+   }
++
+   if (
+     actor.role === 'CHEF_DE_DEPARTEMENT' &&
+     existing.departmentId !== requireActorDepartment(actor)
+@@ -412,10 +460,9 @@ export async function deleteSession(actor: Actor, sessionId: string): Promise<vo
+ 
+   await deleteSessionRecord(sessionId);
+ 
+-  // Deletion is a timetable change. Only the students of an already published
+-  // session and its teacher are notified; draft deletions stay silent.
+   if (existing.isPublished) {
+     const studentIds = await listActiveStudentsInGroup(existing.groupId);
++
+     await createNotificationsForUsers([...studentIds, existing.teacherId], {
+       type: 'TIMETABLE_CHANGED',
+       title: 'Séance supprimée',
+@@ -426,31 +473,37 @@ export async function deleteSession(actor: Actor, sessionId: string): Promise<vo
+ }
+ 
+ export async function getRooms(actor: Actor) {
+-  // The course/room catalogue is a planning resource. Students do not need it
+-  // and must not enumerate other departments' data.
+-  if (actor.role === 'STUDENT') {
+-    throw new HttpError(403, 'FORBIDDEN', 'Students cannot read the room catalogue');
++  // A3 ATS and students cannot access room-planning catalogues.
++  if (actor.role === 'STAFF' || actor.role === 'STUDENT') {
++    throw new HttpError(403, 'FORBIDDEN', 'You cannot access the room planning catalogue');
+   }
++
+   if (actor.role === 'DOYEN') {
+     return listRooms();
+   }
+-  if (actor.departmentId) {
+-    return listRooms(actor.departmentId);
++
++  if (actor.role === 'CHEF_DE_DEPARTEMENT') {
++    return listRooms(requireActorDepartment(actor));
+   }
+-  return listRooms();
++
++  throw new HttpError(403, 'FORBIDDEN', 'You cannot access the room catalogue');
+ }
+ 
+ export async function getCourses(actor: Actor) {
+-  if (actor.role === 'STUDENT') {
+-    throw new HttpError(403, 'FORBIDDEN', 'Students cannot read the course catalogue');
++  // A3 ATS and students cannot access course-planning catalogues.
++  if (actor.role === 'STAFF' || actor.role === 'STUDENT') {
++    throw new HttpError(403, 'FORBIDDEN', 'You cannot access the course planning catalogue');
+   }
++
+   if (actor.role === 'DOYEN') {
+     return listCourses();
+   }
+-  if (actor.departmentId) {
+-    return listCourses(actor.departmentId);
++
++  if (actor.role === 'CHEF_DE_DEPARTEMENT') {
++    return listCourses(requireActorDepartment(actor));
+   }
+-  return listCourses();
++
++  throw new HttpError(403, 'FORBIDDEN', 'You cannot access the course catalogue');
+ }
+ 
+ export async function createRoom(actor: Actor, input: CreateRoomInput) {
+@@ -463,6 +516,7 @@ export async function createRoom(actor: Actor, input: CreateRoomInput) {
+ 
+   if (departmentId) {
+     const department = await findDepartmentById(departmentId);
++
+     if (!department) {
+       throw new HttpError(400, 'INVALID_DEPARTMENT', 'The selected department does not exist');
+     }
+@@ -479,6 +533,7 @@ export async function createRoom(actor: Actor, input: CreateRoomInput) {
+     if (isUniqueViolation(error) && uniqueViolationConstraint(error) === 'room_name_idx') {
+       throw new HttpError(409, 'ROOM_EXISTS', 'A room with this name already exists');
+     }
++
+     throw error;
+   }
+ }
+@@ -490,6 +545,7 @@ export async function createCourse(actor: Actor, input: CreateCourseInput) {
+     actor.role === 'CHEF_DE_DEPARTEMENT' ? requireActorDepartment(actor) : input.departmentId;
+ 
+   const department = await findDepartmentById(departmentId);
++
+   if (!department) {
+     throw new HttpError(400, 'INVALID_DEPARTMENT', 'The selected department does not exist');
+   }
+@@ -511,6 +567,7 @@ export async function createCourse(actor: Actor, input: CreateCourseInput) {
+         'A course with this code already exists in the department',
+       );
+     }
++
+     throw error;
+   }
+ }
+diff --git a/frontend/src/components/AppLayout.tsx b/frontend/src/components/AppLayout.tsx
+index ce8aa72..5400802 100644
+--- a/frontend/src/components/AppLayout.tsx
++++ b/frontend/src/components/AppLayout.tsx
+@@ -1,3 +1,4 @@
++
+ import { Loader2, LogOut } from 'lucide-react';
+ import { useEffect, useState } from 'react';
+ import { NavLink, Outlet } from 'react-router-dom';
+@@ -54,12 +55,12 @@ function navigationFor(user: AppUser): NavItem[] {
+     ];
+   }
+ 
+-  return [
+-    { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+-    { to: 'supports', labelKey: 'nav.materialsAdmin' },
+-    { to: 'notifications', labelKey: 'nav.notifications' },
+-    { to: 'profil', labelKey: 'nav.profile' },
+-  ];
++  if (user.role === 'STAFF') {
++    // A3 ATS: timetable consultation for logistical support only.
++    return [{ to: 'emploi-du-temps', labelKey: 'nav.timetable' }];
++  }
++
++  return [];
+ }
+ 
+ function Notice({ children }: { children: React.ReactNode }) {
+@@ -115,9 +116,6 @@ export default function AppLayout() {
+     try {
+       await authClient.signOut();
+     } finally {
+-      // A full reload discards any cached session state; navigating inside the
+-      // SPA could race with the session hook and bounce the user back into the
+-      // authenticated layout.
+       window.location.assign('/connexion');
+     }
+   }
+@@ -226,7 +224,7 @@ export default function AppLayout() {
+           <Notice>{t('shell.missingAssignment')}</Notice>
+         ) : null}
+ 
+-        {me.role === 'STAFF' && me.permissions.length === 0 ? (
++        {me.role === 'STAFF' && !me.permissions.includes('timetable.read') ? (
+           <Notice>{t('shell.noPermissions')}</Notice>
+         ) : null}
+ 
