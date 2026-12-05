@@ -19,6 +19,7 @@ import { teacherDocumentsRouter } from './modules/teacher-documents/teacher-docu
 import { teachingRouter } from './modules/teaching/teaching.routes.js';
 import { timetableRouter } from './modules/timetable/timetable.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
+import { forceDueTasks, runDueTasks } from './shared/background-tasks.js';
 import { errorHandler } from './shared/error-handler.js';
 
 export function createApp(): Express {
@@ -33,6 +34,31 @@ export function createApp(): Express {
   app.all('/api/auth/*', authHandler);
 
   app.use(express.json({ limit: '100kb' }));
+
+  // V-01 / V-03 / AE-02: time-based rules run on the first API request of each
+  // minute, including on serverless deployments. The runner is throttled and
+  // every task is idempotent.
+  app.use('/api', (_req, _res, next) => {
+    void runDueTasks();
+    next();
+  });
+
+  // Development/test hook so Playwright can force the sweep deterministically.
+  // Disabled in production; the request middleware remains the production path.
+  app.post('/api/internal/sweeps', async (_req, res, next) => {
+    if (process.env.NODE_ENV === 'production') {
+      res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Not found' },
+      });
+      return;
+    }
+    try {
+      res.status(200).json({ success: true, data: await forceDueTasks() });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.use('/api', usersRouter);
   app.use('/api', departmentsRouter);

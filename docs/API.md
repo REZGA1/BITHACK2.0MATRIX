@@ -171,13 +171,30 @@ Calendar ou Outlook.
 
 ## Examens (EMD)
 
-| Méthode | Route                               | Accès    |
-| ------- | ----------------------------------- | -------- |
-| GET     | `/api/exams/me?from=&to=&semester=` | Étudiant |
+| Méthode | Route                                                       | Accès                      |
+| ------- | ----------------------------------------------------------- | -------------------------- |
+| GET     | `/api/exams/me?from=&to=&semester=`                         | Étudiant                   |
+| GET     | `/api/exams/teacher/me?from=&to=&semester=`                 | Enseignant                 |
+| GET     | `/api/exams/manage?from=&to=&semester=`                     | Chef de département, Doyen |
+| GET     | `/api/exams/proposals?courseId=&groupId=&startsAt=&endsAt=` | Chef de département, Doyen |
+| POST    | `/api/exams`                                                | Chef de département, Doyen |
+| PUT     | `/api/exams/:id`                                            | Chef de département, Doyen |
+| DELETE  | `/api/exams/:id`                                            | Chef de département, Doyen |
+| POST    | `/api/exams/:id/publish`                                    | Chef de département, Doyen |
+
+Le chef (département de la matière) et le doyen programment un EMD par matière et groupe, avec une
+ou plusieurs salles et des surveillants. La création et la modification refusent les conflits de
+section (`409 EXAM_SECTION_CONFLICT`), de salle (`409 EXAM_ROOM_CONFLICT`), de surveillant
+(`409 EXAM_INVIGILATOR_CONFLICT`) et de capacité (`409 EXAM_ROOM_CAPACITY`). Les conflits couvrent
+aussi les séances de cours régulières. `GET /api/exams/proposals` renvoie les salles et enseignants
+libres sur le créneau, avec les enseignants de la matière en premier. La publication notifie les
+étudiants du groupe, les enseignants de la matière et les surveillants
+(`EXAM_SCHEDULE_PUBLISHED`) ; une modification après publication notifie `EXAM_SCHEDULE_CHANGED`.
+Un EMD publié ne peut plus être supprimé.
 
 L’étudiant ne voit que les examens publiés de son groupe et de ses dettes. Pour un examen réparti
 sur plusieurs salles, la salle est résolue par section puis sous-groupe TP ; à défaut, la salle est
-indiquée comme « à confirmer ». Aucune route d’écriture EMD n’est exposée.
+indiquée comme « à confirmer ».
 
 ## Dettes académiques (RG-21)
 
@@ -339,37 +356,48 @@ d’intégration n’est simulée.
 
 ## Enseignant (A2)
 
-| Méthode | Route                                    | Accès                                      |
-| ------- | ---------------------------------------- | ------------------------------------------ |
-| GET     | `/api/teaching/overview/me`              | Enseignant                                 |
-| GET     | `/api/teaching/assignments/me`           | Enseignant                                 |
-| GET     | `/api/teaching/campaigns/:id`            | Enseignant (campagne de son département)   |
-| PUT     | `/api/teaching/campaigns/:id/preference` | Enseignant permanent                       |
-| POST    | `/api/teacher-absences`                  | Enseignant                                 |
-| GET     | `/api/teacher-absences/me`               | Enseignant                                 |
-| GET     | `/api/teacher-absences/:id`              | Enseignant propriétaire                    |
-| POST    | `/api/teacher-absences/:id/regularize`   | Enseignant propriétaire (absence présumée) |
-| POST    | `/api/teacher-absences/:id/attachment`   | Enseignant propriétaire                    |
-| GET     | `/api/teacher-absences/:id/attachment`   | Enseignant propriétaire                    |
-| GET     | `/api/teacher-documents/timetable.pdf`   | Enseignant (ses données)                   |
-| GET     | `/api/teacher-documents/workload.pdf`    | Enseignant (ses données)                   |
-| GET     | `/api/exams/teacher/me`                  | Enseignant                                 |
-| GET     | `/api/calendar/me`                       | Enseignant (lecture seule)                 |
-| GET     | `/api/timetable/ical`                    | Étudiant, Enseignant                       |
-| POST    | `/api/sessions/:id/attendance/close`     | Enseignant de la séance                    |
-| POST    | `/api/sessions/:id/attendance/sync`      | Enseignant de la séance                    |
-| GET     | `/api/sessions/:id/attendance/pdf`       | Enseignant de la séance                    |
+| Méthode | Route                                                             | Accès                                      |
+| ------- | ----------------------------------------------------------------- | ------------------------------------------ |
+| GET     | `/api/teaching/overview/me`                                       | Enseignant                                 |
+| GET     | `/api/teaching/assignments/me`                                    | Enseignant                                 |
+| GET     | `/api/teaching/eligible-teachers?courseId=&groupId=&sessionType=` | Chef de département, Doyen                 |
+| GET     | `/api/teaching/campaigns/:id`                                     | Enseignant (campagne de son département)   |
+| PUT     | `/api/teaching/campaigns/:id/preference`                          | Enseignant permanent                       |
+| POST    | `/api/teacher-absences`                                           | Enseignant                                 |
+| GET     | `/api/teacher-absences/me`                                        | Enseignant                                 |
+| GET     | `/api/teacher-absences/:id`                                       | Enseignant propriétaire                    |
+| POST    | `/api/teacher-absences/:id/regularize`                            | Enseignant propriétaire (absence présumée) |
+| POST    | `/api/teacher-absences/:id/attachment`                            | Enseignant propriétaire                    |
+| GET     | `/api/teacher-absences/:id/attachment`                            | Enseignant propriétaire                    |
+| GET     | `/api/teacher-documents/timetable.pdf`                            | Enseignant (ses données)                   |
+| GET     | `/api/teacher-documents/workload.pdf`                             | Enseignant (ses données)                   |
+| GET     | `/api/exams/teacher/me`                                           | Enseignant                                 |
+| GET     | `/api/calendar/me`                                                | Enseignant (lecture seule)                 |
+| GET     | `/api/timetable/ical`                                             | Étudiant, Enseignant                       |
+| POST    | `/api/sessions/:id/attendance/close`                              | Enseignant de la séance                    |
+| POST    | `/api/sessions/:id/attendance/sync`                               | Enseignant de la séance                    |
+| GET     | `/api/sessions/:id/attendance/pdf`                                | Enseignant de la séance                    |
 
 La fiche de vœux exige au moins trois choix classés et est verrouillée après la clôture. Un vacataire
 ne dépose pas de fiche (`403 VACATAIRE_NO_PREFERENCES`). La charge applique RG-15 et affiche
-« non configuré » tant que les pondérations et la référence ne sont pas saisies par N1.
+« non configuré » tant que les pondérations et la référence ne sont pas saisies par N1. La
+notification d’ouverture de campagne, la relance à J-2 et la détection d’absence enseignante à
++15 min sont exécutées par le planificateur interne : un intervalle local et, sur un déploiement
+sans processus long, le premier appel API de chaque minute. `POST /api/internal/sweeps` force le
+balayage en développement/test uniquement.
+
+Le sélecteur d’enseignants de `POST /api/sessions` est alimenté par
+`GET /api/teaching/eligible-teachers`, qui ne renvoie que les affectations validées pour la matière,
+le type et le groupe ; les enseignants ayant déclaré le créneau en préférence sont proposés en
+premier.
 
 La clôture d’appel marque absents les étudiants non pointés et déclenche l’évaluation des seuils. La
 synchronisation hors ligne n’insère que les enregistrements manquants ; les corrections passent par
 la feuille manuelle avec un motif obligatoire et sont auditées.
 
-Les routes N1 de support existent mais ne sont pas exposées dans l’UI Enseignant :
-`GET/POST /api/teaching/campaigns`, `POST /api/teaching/campaigns/:id/close`,
+Les écrans N1 de campagne et d’affectation ne sont pas encore exposés ; leurs routes backend
+existent : `GET/POST /api/teaching/campaigns`, `POST /api/teaching/campaigns/:id/close`,
 `POST /api/teaching/reminders`, `POST /api/teaching/assignments`,
 `PATCH /api/teaching/assignments/:id`, `PATCH /api/teaching/settings`,
-`GET /api/teacher-absences`, `POST /api/teacher-absences/:id/decision`.
+`GET /api/teacher-absences`, `POST /api/teacher-absences/:id/decision`. La programmation EMD dispose
+en revanche de l’écran Chef/Doyen `/app/examens-admin`.

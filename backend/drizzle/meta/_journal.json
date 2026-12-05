@@ -71,6 +71,13 @@
       "when": 1796435438182,
       "tag": "0009_brief_karnak",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796449198394,
+      "tag": "0010_stormy_boomer",
+      "breakpoints": true
     }
   ]
 }

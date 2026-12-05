@@ -1,7 +1,7 @@
 import { HttpError } from '../../shared/http-error.js';
 import { recordAudit } from '../audit/audit.repository.js';
 import type { Actor } from '../auth/auth.actor.js';
-import { findDepartmentById } from '../departments/departments.repository.js';
+import { findDepartmentById, findGroupById } from '../departments/departments.repository.js';
 import {
   createNotificationsForUsers,
   listChefsForDepartment,
@@ -20,13 +20,16 @@ import {
   listAssignmentsForTeacher,
   listCampaignsForDepartment,
   listCampaignsForTeacher,
+  listCampaignsAwaitingOpeningNotification,
   listDepartmentSettings,
+  listEligibleTeachers,
   listNeeds,
   listOpenCampaignsDueForReminder,
   listPermanentTeachers,
   listPreferenceChoices,
   listReplacementSessionsForTeacher,
   listSubmittedTeacherIds,
+  markOpeningNotified,
   markReminderSent,
   savePreference,
   updateAssignmentRecord,
@@ -37,6 +40,7 @@ import {
 import type {
   AssignmentInput,
   CreateCampaignInput,
+  EligibleTeachersQuery,
   PreferenceInput,
   UpdateAssignmentInput,
   UpdateSettingsInput,
@@ -435,6 +439,40 @@ export async function getMyAssignments(actor: Actor) {
   return { assignments, workload };
 }
 
+// V-07: the session form asks which teachers may be placed on a subject/type/
+// group. Only validated assignments are returned, with their wish rank.
+export async function getEligibleTeachers(actor: Actor, query: EligibleTeachersQuery) {
+  if (actor.role !== 'CHEF_DE_DEPARTEMENT' && actor.role !== 'DOYEN') {
+    throw new HttpError(
+      403,
+      'FORBIDDEN',
+      'Only the Chef de département or the Doyen can list eligible teachers',
+    );
+  }
+
+  const course = await findCourseForCampaign(query.courseId);
+  if (!course) {
+    throw new HttpError(404, 'COURSE_NOT_FOUND', 'The selected module does not exist');
+  }
+  if (
+    actor.role === 'CHEF_DE_DEPARTEMENT' &&
+    (!actor.departmentId || course.departmentId !== actor.departmentId)
+  ) {
+    throw new HttpError(403, 'FORBIDDEN', 'This module is not in your department');
+  }
+
+  const group = await findGroupById(query.groupId);
+  if (!group || group.departmentId !== course.departmentId) {
+    throw new HttpError(
+      400,
+      'INVALID_GROUP',
+      'The selected group does not belong to the module department',
+    );
+  }
+
+  return { teachers: await listEligibleTeachers(query) };
+}
+
 // ---------------------------------------------------------------------------
 // Shared N1 backend support. No N1 UI is added in this phase.
 // ---------------------------------------------------------------------------
@@ -444,6 +482,42 @@ function requireOwnDepartment(actor: Actor): string {
     throw new HttpError(403, 'FORBIDDEN', 'Only the Chef de département can manage this');
   }
   return actor.departmentId;
+}
+
+// V-01: permanent teachers are notified when the campaign actually opens, not
+// when a future-dated campaign row is created.
+async function notifyCampaignOpened(
+  campaignId: string,
+  departmentId: string,
+  semester: 'S1' | 'S2',
+  closesAt: Date,
+): Promise<void> {
+  const teachers = await listPermanentTeachers(departmentId);
+  if (teachers.length > 0) {
+    await createNotificationsForUsers(
+      teachers.map((teacher) => teacher.id),
+      {
+        type: 'PREFERENCE_CAMPAIGN_OPENED',
+        title: 'Campagne de vœux ouverte',
+        message: `La campagne de vœux ${semester} est ouverte jusqu’au ${closesAt.toLocaleDateString('fr-FR')}.`,
+        relatedEntityId: campaignId,
+      },
+    );
+  }
+  await markOpeningNotified(campaignId);
+}
+
+export async function notifyOpenedCampaigns(now = new Date()): Promise<number> {
+  const campaigns = await listCampaignsAwaitingOpeningNotification(now);
+  for (const campaign of campaigns) {
+    await notifyCampaignOpened(
+      campaign.id,
+      campaign.departmentId,
+      campaign.semester,
+      campaign.closesAt,
+    );
+  }
+  return campaigns.length;
 }
 
 export async function createCampaign(actor: Actor, input: CreateCampaignInput) {
@@ -486,17 +560,10 @@ export async function createCampaign(actor: Actor, input: CreateCampaignInput) {
     });
   }
 
-  const teachers = await listPermanentTeachers(departmentId);
-  await createNotificationsForUsers(
-    teachers.map((teacher) => teacher.id),
-    {
-      type: 'PREFERENCE_CAMPAIGN_OPENED',
-      title: 'Campagne de vœux ouverte',
-      message: `La campagne de vœux ${input.semester} est ouverte jusqu’au ${closesAt.toLocaleDateString('fr-FR')}.`,
-      relatedEntityId: campaignId,
-    },
-  );
-
+  const now = new Date();
+  if (opensAt.getTime() <= now.getTime() && closesAt.getTime() > now.getTime()) {
+    await notifyCampaignOpened(campaignId, departmentId, input.semester, closesAt);
+  }
   await recordAudit({
     actorId: actor.id,
     action: 'TEACHING_CAMPAIGN_OPENED',

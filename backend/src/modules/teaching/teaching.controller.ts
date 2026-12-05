@@ -7,6 +7,7 @@ import {
   closeCampaign,
   createCampaign,
   getCampaignDetail,
+  getEligibleTeachers,
   getMyAssignments,
   getMyTeachingOverview,
   listDepartmentCampaigns,
@@ -19,6 +20,7 @@ import {
 import {
   assignmentSchema,
   createCampaignSchema,
+  eligibleTeachersQuerySchema,
   preferenceSchema,
   updateAssignmentSchema,
   updateSettingsSchema,
@@ -53,6 +55,20 @@ export async function getMyAssignmentsHandler(
   try {
     const actor = toActor(getCurrentUser(req));
     res.status(200).json({ success: true, data: await getMyAssignments(actor) });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getEligibleTeachersHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const actor = toActor(getCurrentUser(req));
+    const query = parse(eligibleTeachersQuerySchema, req.query);
+    res.status(200).json({ success: true, data: await getEligibleTeachers(actor, query) });
   } catch (error) {
     next(error);
   }

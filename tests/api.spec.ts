@@ -1223,6 +1223,296 @@ test.describe('A2 — Enseignant', () => {
     expect(justifications.status()).toBe(403);
     await api.dispose();
   });
+
+  test('V-07 : seuls les enseignants affectés sont proposés pour une séance', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const query = 'courseId=demo-course-inf301&groupId=demo-group-l3a&sessionType=LECTURE';
+    const response = await chef.get(`/api/teaching/eligible-teachers?${query}`);
+    expect(response.ok()).toBeTruthy();
+    const teachers = (await response.json()).data.teachers as Array<{
+      id: string;
+      preferenceRank: number | null;
+      preferredSlots: string[];
+    }>;
+    const ids = teachers.map((entry) => entry.id);
+    expect(ids).toContain('demo-teacher-info');
+    expect(ids).not.toContain('demo-teacher-math');
+    expect(teachers.find((entry) => entry.id === 'demo-teacher-info')?.preferenceRank).toBe(1);
+
+    const teacher = await signedInRequest(accounts.teacher);
+    const forbidden = await teacher.get(`/api/teaching/eligible-teachers?${query}`);
+    expect(forbidden.status()).toBe(403);
+    await teacher.dispose();
+    await chef.dispose();
+  });
+
+  test('V-01 : les permanents sont notifiés à l’ouverture réelle de la campagne', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const now = Date.now();
+
+    const future = await chef.post('/api/teaching/campaigns', {
+      data: {
+        semester: 'S1',
+        label: 'Campagne future de test',
+        opensAt: new Date(now + 2 * 24 * 3600 * 1000).toISOString(),
+        closesAt: new Date(now + 5 * 24 * 3600 * 1000).toISOString(),
+      },
+    });
+    expect(future.status()).toBe(201);
+    const futureId = (await future.json()).data.id as string;
+
+    const opened = await chef.post('/api/teaching/campaigns', {
+      data: {
+        semester: 'S1',
+        label: 'Campagne ouverte de test',
+        opensAt: new Date(now - 3600_000).toISOString(),
+        closesAt: new Date(now + 2 * 24 * 3600 * 1000).toISOString(),
+      },
+    });
+    expect(opened.status()).toBe(201);
+    const openedId = (await opened.json()).data.id as string;
+
+    const teacher = await signedInRequest(accounts.teacher);
+    const notifications = await teacher.get('/api/notifications/me');
+    expect(notifications.ok()).toBeTruthy();
+    const list = (await notifications.json()).data.notifications as Array<{
+      type: string;
+      relatedEntityId: string | null;
+    }>;
+    expect(
+      list.some(
+        (entry) =>
+          entry.type === 'PREFERENCE_CAMPAIGN_OPENED' && entry.relatedEntityId === openedId,
+      ),
+    ).toBe(true);
+    expect(
+      list.some(
+        (entry) =>
+          entry.type === 'PREFERENCE_CAMPAIGN_OPENED' && entry.relatedEntityId === futureId,
+      ),
+    ).toBe(false);
+
+    await teacher.dispose();
+    await chef.dispose();
+  });
+
+  test('V-03 : la relance part deux jours avant la clôture et n’est envoyée qu’une fois', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const now = Date.now();
+    const campaign = await chef.post('/api/teaching/campaigns', {
+      data: {
+        semester: 'S1',
+        label: 'Campagne de relance de test',
+        opensAt: new Date(now - 3600_000).toISOString(),
+        closesAt: new Date(now + 24 * 3600 * 1000).toISOString(),
+      },
+    });
+    expect(campaign.status()).toBe(201);
+    const campaignId = (await campaign.json()).data.id as string;
+
+    const sweeper = await request.newContext({ baseURL: API_URL });
+    const first = await sweeper.post('/api/internal/sweeps');
+    expect(first.ok()).toBeTruthy();
+    const second = await sweeper.post('/api/internal/sweeps');
+    expect(second.ok()).toBeTruthy();
+    await sweeper.dispose();
+
+    const teacher = await signedInRequest(accounts.teacher);
+    const notifications = await teacher.get('/api/notifications/me');
+    const list = (await notifications.json()).data.notifications as Array<{
+      type: string;
+      relatedEntityId: string | null;
+    }>;
+    const reminders = list.filter(
+      (entry) => entry.type === 'PREFERENCE_REMINDER' && entry.relatedEntityId === campaignId,
+    );
+    expect(reminders.length).toBe(1);
+
+    await teacher.dispose();
+    await chef.dispose();
+  });
+
+  test('E-09 : EMD, conflits, propositions, publication et notifications', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const clock = new Date();
+    // Each run uses a far-future slot and, if a previous run already used it,
+    // shifts by one day. Published EMDs are intentionally kept by the seed, so
+    // a fixed slot would otherwise create a false conflict.
+    let startsAt = new Date(Date.now() + 200 * 24 * 3600 * 1000);
+    startsAt.setUTCHours(clock.getUTCHours(), clock.getUTCMinutes(), 0, 0);
+
+    const buildPayload = (start: Date) => ({
+      courseId: 'demo-course-inf301',
+      groupId: 'demo-group-l3a',
+      startsAt: start.toISOString(),
+      endsAt: new Date(start.getTime() + 2 * 3600 * 1000).toISOString(),
+      semester: 'S1',
+      notes: 'TEST_SUITE',
+      roomIds: ['demo-room-a101'],
+      invigilatorIds: ['demo-teacher2-info'],
+    });
+
+    let created = await chef.post('/api/exams', { data: buildPayload(startsAt) });
+    for (let attempt = 0; attempt < 14 && created.status() === 409; attempt += 1) {
+      startsAt = new Date(startsAt.getTime() + 24 * 3600 * 1000);
+      created = await chef.post('/api/exams', { data: buildPayload(startsAt) });
+    }
+    expect(created.status()).toBe(201);
+    const payload = buildPayload(startsAt);
+    const exam = (await created.json()).data.exam as {
+      id: string;
+      isPublished: boolean;
+      rooms: Array<{ roomName: string }>;
+      invigilators: Array<{ teacherId: string }>;
+    };
+    expect(exam.isPublished).toBe(false);
+    expect(exam.rooms[0]?.roomName).toBe('A101');
+    expect(exam.invigilators[0]?.teacherId).toBe('demo-teacher2-info');
+
+    const duplicateSection = await chef.post('/api/exams', {
+      data: {
+        ...payload,
+        courseId: 'demo-course-inf302',
+        groupId: 'demo-group-l3a2',
+        invigilatorIds: [],
+      },
+    });
+    expect(duplicateSection.status()).toBe(409);
+    expect((await duplicateSection.json()).error.code).toBe('EXAM_SECTION_CONFLICT');
+
+    const duplicateRoom = await chef.post('/api/exams', {
+      data: {
+        ...payload,
+        courseId: 'demo-course-inf302',
+        groupId: 'demo-group-l3b',
+        invigilatorIds: [],
+      },
+    });
+    expect(duplicateRoom.status()).toBe(409);
+    expect((await duplicateRoom.json()).error.code).toBe('EXAM_ROOM_CONFLICT');
+
+    const freeStart = new Date(startsAt.getTime() + 24 * 3600 * 1000);
+    const freeEnd = new Date(freeStart.getTime() + 2 * 3600 * 1000);
+    const proposals = await chef.get(
+      `/api/exams/proposals?courseId=demo-course-inf301&groupId=demo-group-l3a&startsAt=${encodeURIComponent(
+        freeStart.toISOString(),
+      )}&endsAt=${encodeURIComponent(freeEnd.toISOString())}`,
+    );
+    expect(proposals.ok()).toBeTruthy();
+    const proposal = (await proposals.json()).data as {
+      rooms: unknown[];
+      teachers: unknown[];
+    };
+    expect(proposal.rooms.length).toBeGreaterThan(0);
+    expect(proposal.teachers.length).toBeGreaterThan(0);
+
+    const teacherApi = await signedInRequest(accounts.teacher);
+    const forbidden = await teacherApi.post('/api/exams', { data: payload });
+    expect(forbidden.status()).toBe(403);
+    await teacherApi.dispose();
+
+    const published = await chef.post(`/api/exams/${exam.id}/publish`);
+    expect(published.ok()).toBeTruthy();
+    expect((await published.json()).data.exam.isPublished).toBe(true);
+
+    const student = await signedInRequest(accounts.student);
+    const studentExams = await student.get('/api/exams/me');
+    expect(studentExams.ok()).toBeTruthy();
+    const studentList = (await studentExams.json()).data.exams as Array<{ id: string }>;
+    expect(studentList.some((entry) => entry.id === exam.id)).toBe(true);
+
+    const invigilator = await signedInRequest(accounts.teacher2);
+    const invigilatorExams = await invigilator.get('/api/exams/teacher/me');
+    expect(invigilatorExams.ok()).toBeTruthy();
+    const invigilatorList = (await invigilatorExams.json()).data.exams as Array<{
+      id: string;
+    }>;
+    expect(invigilatorList.some((entry) => entry.id === exam.id)).toBe(true);
+
+    const notifications = await student.get('/api/notifications/me');
+    const notificationList = (await notifications.json()).data.notifications as Array<{
+      type: string;
+      relatedEntityId: string | null;
+    }>;
+    expect(
+      notificationList.some(
+        (entry) => entry.type === 'EXAM_SCHEDULE_PUBLISHED' && entry.relatedEntityId === exam.id,
+      ),
+    ).toBe(true);
+
+    await notifications.dispose();
+    await student.dispose();
+    await invigilator.dispose();
+    await chef.dispose();
+  });
+
+  test('AE-02 : une séance sans appel est détectée et l’enseignant est notifié', async () => {
+    const chef = await signedInRequest(accounts.chef);
+    const clock = new Date();
+    let startsAt = new Date();
+    startsAt.setUTCDate(startsAt.getUTCDate() - (30 + (clock.getUTCDate() % 20)));
+    startsAt.setUTCHours(clock.getUTCHours(), clock.getUTCMinutes(), 0, 0);
+    if (startsAt.getDay() === 5) {
+      startsAt.setUTCDate(startsAt.getUTCDate() - 1);
+    }
+
+    const buildPayload = () => ({
+      courseId: 'demo-course-inf301',
+      teacherId: 'demo-teacher-info',
+      groupId: 'demo-group-l3a',
+      roomId: 'demo-room-a101',
+      startsAt: startsAt.toISOString(),
+      endsAt: new Date(startsAt.getTime() + 3600_000).toISOString(),
+      sessionType: 'LECTURE',
+      subgroup: 'TEST_SUITE',
+    });
+
+    let created = await chef.post('/api/sessions', { data: buildPayload() });
+    for (let attempt = 0; attempt < 10 && created.status() === 409; attempt += 1) {
+      startsAt = new Date(startsAt.getTime() - 24 * 3600 * 1000);
+      if (startsAt.getDay() === 5) {
+        startsAt = new Date(startsAt.getTime() - 24 * 3600 * 1000);
+      }
+      created = await chef.post('/api/sessions', { data: buildPayload() });
+    }
+    expect(created.status()).toBe(201);
+    const sessionId = (await created.json()).data.session.id as string;
+
+    const published = await chef.post(`/api/sessions/${sessionId}/publish`);
+    expect(published.ok()).toBeTruthy();
+
+    const sweeper = await request.newContext({ baseURL: API_URL });
+    const sweep = await sweeper.post('/api/internal/sweeps');
+    expect(sweep.ok()).toBeTruthy();
+    await sweeper.dispose();
+
+    const absences = await chef.get('/api/teacher-absences');
+    expect(absences.ok()).toBeTruthy();
+    const absenceList = (await absences.json()).data.absences as Array<{
+      sessionId: string;
+      origin: string;
+      status: string;
+    }>;
+    const absence = absenceList.find((entry) => entry.sessionId === sessionId);
+    expect(absence?.origin).toBe('DETECTED');
+    expect(absence?.status).toBe('PRESUMED');
+
+    const teacher = await signedInRequest(accounts.teacher);
+    const notifications = await teacher.get('/api/notifications/me');
+    const notificationList = (await notifications.json()).data.notifications as Array<{
+      type: string;
+      relatedEntityId: string | null;
+    }>;
+    expect(
+      notificationList.some(
+        (entry) =>
+          entry.type === 'TEACHER_ABSENCE_TO_REGULARIZE' && entry.relatedEntityId === sessionId,
+      ),
+    ).toBe(true);
+
+    await teacher.dispose();
+    await chef.dispose();
+  });
 });
 
 test.describe('N3 — Rectorat et pilotage', () => {

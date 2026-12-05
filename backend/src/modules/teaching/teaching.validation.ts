@@ -65,6 +65,12 @@ export const updateAssignmentSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, 'At least one field is required');
 
+export const eligibleTeachersQuerySchema = z.object({
+  courseId: idField,
+  groupId: idField,
+  sessionType: z.enum(SESSION_TYPES),
+});
+
 export const updateSettingsSchema = z
   .object({
     tdWeight: z.coerce.number().min(0).max(20).nullable().optional(),
@@ -83,3 +89,4 @@ export type CreateCampaignInput = z.infer<typeof createCampaignSchema>;
 export type AssignmentInput = z.infer<typeof assignmentSchema>;
 export type UpdateAssignmentInput = z.infer<typeof updateAssignmentSchema>;
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
+export type EligibleTeachersQuery = z.infer<typeof eligibleTeachersQuerySchema>;

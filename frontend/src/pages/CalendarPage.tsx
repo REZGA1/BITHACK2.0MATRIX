@@ -184,6 +184,7 @@ export default function CalendarPage() {
                 <option value="HOLIDAY">{t('calendar.type.HOLIDAY')}</option>
                 <option value="VACATION">{t('calendar.type.VACATION')}</option>
                 <option value="RAMADAN">{t('calendar.type.RAMADAN')}</option>
+                <option value="EXAM">{t('calendar.type.EXAM')}</option>
               </Select>
             </div>
             <div className="space-y-2">

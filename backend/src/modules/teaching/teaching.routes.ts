@@ -3,6 +3,7 @@ import { requireSession } from '../auth/auth.middleware.js';
 import {
   closeCampaignHandler,
   getCampaignHandler,
+  getEligibleTeachersHandler,
   getMyAssignmentsHandler,
   getMyTeachingOverviewHandler,
   listCampaignsHandler,
@@ -19,6 +20,7 @@ export const teachingRouter = Router();
 // A2 — own teaching data.
 teachingRouter.get('/teaching/overview/me', requireSession, getMyTeachingOverviewHandler);
 teachingRouter.get('/teaching/assignments/me', requireSession, getMyAssignmentsHandler);
+teachingRouter.get('/teaching/eligible-teachers', requireSession, getEligibleTeachersHandler);
 teachingRouter.get('/teaching/campaigns/:id', requireSession, getCampaignHandler);
 teachingRouter.put('/teaching/campaigns/:id/preference', requireSession, putPreferenceHandler);
 

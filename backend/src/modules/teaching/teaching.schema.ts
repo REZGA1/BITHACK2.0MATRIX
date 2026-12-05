@@ -29,6 +29,8 @@ export const teachingCampaign = pgTable(
     opensAt: timestamp('opens_at', { withTimezone: true }).notNull(),
     closesAt: timestamp('closes_at', { withTimezone: true }).notNull(),
     status: text('status').$type<CampaignStatus>().notNull().default('DRAFT'),
+    // V-01: the opening notification is sent once, when the campaign opens.
+    openedNotifiedAt: timestamp('opened_notified_at', { withTimezone: true }),
     // RG-17: reminder is sent once, this timestamp prevents duplicates.
     reminderSentAt: timestamp('reminder_sent_at', { withTimezone: true }),
     createdById: text('created_by_id').references(() => user.id, { onDelete: 'set null' }),

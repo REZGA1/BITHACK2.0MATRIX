@@ -1205,6 +1205,9 @@ async function seedSessions(): Promise<void> {
   // Remove every demo-owned session (including sessions created by older demo
   // versions) so the seeded timetable is conflict-free. Real user sessions use
   // random UUIDs and are not touched.
+  // Remove sessions created by the Playwright suite (AE-02) before recreating
+  // the demo set.
+  await db.delete(classSession).where(eq(classSession.subgroup, 'TEST_SUITE'));
   await db.delete(classSession).where(like(classSession.id, 'demo-session-%'));
 
   const now = new Date();
@@ -1602,7 +1605,17 @@ async function seedGrades(): Promise<void> {
   }
 }
 
+const examWeek = at(weekStart, 21, 9, 0);
+
 const calendarEntries = [
+  {
+    id: 'demo-calendar-exam-period',
+    departmentId: null,
+    name: 'Période d’examens (EMD)',
+    type: 'EXAM' as const,
+    startsAt: examWeek,
+    endsAt: new Date(examWeek.getTime() + 14 * 24 * 3600 * 1000),
+  },
   {
     id: 'demo-calendar-semester-s1',
     departmentId: null,
@@ -1672,8 +1685,6 @@ async function seedCalendar(): Promise<void> {
   await db.insert(academicCalendarEntry).values(calendarEntries);
 }
 
-const examWeek = at(weekStart, 21, 9, 0);
-
 const exams = [
   {
     id: 'demo-exam-inf301',
@@ -1727,6 +1738,8 @@ const examRooms = [
 ];
 
 async function seedExams(): Promise<void> {
+  // Remove EMDs created by the Playwright suite before recreating the demo set.
+  await db.delete(exam).where(eq(exam.notes, 'TEST_SUITE'));
   await db.delete(exam).where(
     inArray(
       exam.id,
@@ -2069,6 +2082,9 @@ async function seedTeaching(): Promise<void> {
       campaignSeed.map((entry) => entry.id),
     ),
   );
+  // Playwright campaign tests are labelled "… de test"; remove them so a
+  // reseed before the demo does not leave synthetic campaigns behind.
+  await db.delete(teachingCampaign).where(like(teachingCampaign.label, '%de test'));
   await db.delete(departmentSettings).where(
     inArray(
       departmentSettings.departmentId,
@@ -2088,6 +2104,9 @@ async function seedTeaching(): Promise<void> {
       ...entry,
       opensAt,
       closesAt,
+      // The seeded campaigns are already open: mark the V-01 notification as
+      // sent so a fresh seed does not emit a burst of duplicate alerts.
+      openedNotifiedAt: opensAt,
       reminderSentAt: null,
     })),
   );

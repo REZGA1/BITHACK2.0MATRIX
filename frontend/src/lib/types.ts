@@ -21,7 +21,7 @@ export type Semester = 'S1' | 'S2';
 
 export type WeekParity = 'ALL' | 'A' | 'B';
 
-export type CalendarEntryType = 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN';
+export type CalendarEntryType = 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN' | 'EXAM';
 
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 
@@ -436,12 +436,56 @@ export type Exam = {
   endsAt: string;
   semester: Semester;
   status: SessionStatus;
+  isPublished: boolean;
   notes: string | null;
   isDebt: boolean;
   roomId: string | null;
   roomName: string | null;
   roomBuilding: string | null;
   rooms: ExamRoomInfo[];
+};
+
+export type ExamInvigilatorInfo = {
+  examId: string;
+  teacherId: string;
+  teacherName: string;
+  roomId: string | null;
+};
+
+export type ManagedExam = {
+  id: string;
+  courseId: string;
+  courseCode: string;
+  courseName: string;
+  departmentId: string;
+  groupId: string;
+  groupName: string;
+  groupSection: string | null;
+  startsAt: string;
+  endsAt: string;
+  semester: Semester;
+  status: SessionStatus;
+  isPublished: boolean;
+  notes: string | null;
+  rooms: ExamRoomInfo[];
+  invigilators: ExamInvigilatorInfo[];
+};
+
+export type ExamRoomProposal = {
+  id: string;
+  name: string;
+  building: string | null;
+  capacity: number | null;
+  departmentId: string | null;
+};
+
+export type ExamTeacherProposal = {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  departmentId: string | null;
+  isCourseTeacher: boolean;
 };
 
 export type DebtSession = TimetableSession & {

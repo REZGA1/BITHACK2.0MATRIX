@@ -45,7 +45,7 @@ export async function findCalendarEntryById(id: string) {
 
 export type CalendarEntryInput = {
   name: string;
-  type: 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN';
+  type: 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN' | 'EXAM';
   startsAt: Date;
   endsAt: Date;
 };

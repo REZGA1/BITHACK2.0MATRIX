@@ -200,43 +200,43 @@ Tableau complet des événements : `00-index.md` §6. Le tableau ci-dessous ne r
 
 ## 10. Traçabilité projet (hors CDC)
 
-| Élément         | Emplacement                                                                                                                                                                                                                                                                                                                                                                                              |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages           | `frontend/src/pages/TeachingPage.tsx`, `TeacherAbsencesPage.tsx`, `TeacherExamsPage.tsx`, `AttendancePage.tsx`, `TimetablePage.tsx`                                                                                                                                                                                                                                                                      |
-| Navigation      | `frontend/src/components/AppLayout.tsx` (branche `TEACHER`)                                                                                                                                                                                                                                                                                                                                              |
-| Modules backend | `teaching/`, `teacher-absences/`, `teacher-documents/`, `attendance/`, `exams/`, `calendar/`, `timetable/`                                                                                                                                                                                                                                                                                               |
-| Routes A2       | `GET /api/teaching/overview/me`, `GET /api/teaching/assignments/me`, `GET /api/teaching/campaigns/:id`, `PUT /api/teaching/campaigns/:id/preference`, `POST/GET /api/teacher-absences*`, `GET /api/teacher-documents/*.pdf`, `GET /api/exams/teacher/me`, `GET /api/calendar/me`, `GET /api/timetable/ical`, `POST /api/sessions/:id/attendance/{qr,close,sync}`, `GET /api/sessions/:id/attendance/pdf` |
+| Élément         | Emplacement                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages           | `frontend/src/pages/TeachingPage.tsx`, `TeacherAbsencesPage.tsx`, `TeacherExamsPage.tsx`, `AttendancePage.tsx`, `TimetablePage.tsx`, `ExamAdminPage.tsx`                                                                                                                                                                                                                                                                                                                           |
+| Navigation      | `frontend/src/components/AppLayout.tsx` (branche `TEACHER`)                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Modules backend | `teaching/`, `teacher-absences/`, `teacher-documents/`, `attendance/`, `exams/`, `calendar/`, `timetable/`                                                                                                                                                                                                                                                                                                                                                                         |
+| Routes A2       | `GET /api/teaching/overview/me`, `GET /api/teaching/assignments/me`, `GET /api/teaching/eligible-teachers`, `GET /api/teaching/campaigns/:id`, `PUT /api/teaching/campaigns/:id/preference`, `POST/GET /api/teacher-absences*`, `GET /api/teacher-documents/*.pdf`, `GET /api/exams/teacher/me`, `GET/POST/PUT/DELETE /api/exams*`, `GET /api/calendar/me`, `GET /api/timetable/ical`, `POST /api/sessions/:id/attendance/{qr,close,sync}`, `GET /api/sessions/:id/attendance/pdf` |
 
-| ID    | État                        | Écart constaté                                                                                                                                      |
-| ----- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| V-01  | `Vérifié`                   | Notification d'ouverture aux permanents.                                                                                                            |
-| V-02  | `Vérifié`                   | ≥ 3 choix, verrouillage à la clôture.                                                                                                               |
-| V-03  | `Vérifié`                   | Relance unique des retardataires.                                                                                                                   |
-| V-06  | `Vérifié`                   | Charge validée, notification + audit.                                                                                                               |
-| V-07  | `Vérifié` (critère : refus) | Refus `TEACHER_NOT_ASSIGNED` ; avertissements RG-08 renvoyés à la création. Le sélecteur propose encore tous les enseignants actifs du département. |
-| E-07  | `Vérifié`                   | Vue « mes séances ».                                                                                                                                |
-| E-09  | `Partiel`                   | Lecture des surveillances ; aucune route d'écriture EMD.                                                                                            |
-| E-15  | `Vérifié`                   | iCal `text/calendar`.                                                                                                                               |
-| P-01  | `Vérifié`                   | Liste pré-remplie groupe + dettes.                                                                                                                  |
-| P-02  | `Vérifié`                   | QR 20 s, code expiré/doublon/non-inscrit refusés.                                                                                                   |
-| P-03  | `Vérifié`                   | Clôture + correction motivée auditée.                                                                                                               |
-| P-08  | `Vérifié`                   | Synchronisation idempotente.                                                                                                                        |
-| P-09  | `Vérifié`                   | PDF d'appel.                                                                                                                                        |
-| AE-01 | `Vérifié`                   | Déclaration + notification N1/groupes.                                                                                                              |
-| AE-02 | `Vérifié`                   | Détection présumée à +15 min.                                                                                                                       |
-| AE-03 | `Vérifié`                   | Régularisation + décision N1.                                                                                                                       |
-| AE-06 | `Vérifié`                   | Les séances de remplacement datées comptent dans la charge du remplaçant.                                                                           |
-| AE-07 | `Vérifié`                   | Rattrapage sans conflit.                                                                                                                            |
-| N-01  | `Vérifié`                   | Centre, compteur, lu / tout lu.                                                                                                                     |
-| N-02  | `Vérifié`                   | WebSocket + repli REST.                                                                                                                             |
-| N-03  | `Vérifié` (optionnel)       | Resend configurable.                                                                                                                                |
-| N-04  | `Vérifié`                   | Préférences de canal.                                                                                                                               |
+| ID    | État                  | Écart constaté                                                                                                     |
+| ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| V-01  | `Vérifié`             | Notification d'ouverture aux permanents, envoyée à l'ouverture réelle (balayage interne).                          |
+| V-02  | `Vérifié`             | ≥ 3 choix, verrouillage à la clôture.                                                                              |
+| V-03  | `Vérifié`             | Relance automatique unique des retardataires, deux jours avant la clôture.                                         |
+| V-06  | `Vérifié`             | Charge validée, notification + audit.                                                                              |
+| V-07  | `Vérifié`             | Refus `TEACHER_NOT_ASSIGNED`, sélecteur limité aux affectations validées et créneaux préférés proposés en premier. |
+| E-07  | `Vérifié`             | Vue « mes séances ».                                                                                               |
+| E-09  | `Vérifié`             | Écran Chef/Doyen : création, salles, surveillants, conflits, propositions, publication et notifications.           |
+| E-15  | `Vérifié`             | iCal `text/calendar`.                                                                                              |
+| P-01  | `Vérifié`             | Liste pré-remplie groupe + dettes.                                                                                 |
+| P-02  | `Vérifié`             | QR 20 s, code expiré/doublon/non-inscrit refusés.                                                                  |
+| P-03  | `Vérifié`             | Clôture + correction motivée auditée.                                                                              |
+| P-08  | `Vérifié`             | Synchronisation idempotente.                                                                                       |
+| P-09  | `Vérifié`             | PDF d'appel.                                                                                                       |
+| AE-01 | `Vérifié`             | Déclaration + notification N1/groupes.                                                                             |
+| AE-02 | `Vérifié`             | Détection présumée à +15 min, y compris sur un déploiement sans processus long (balayage au premier appel API).    |
+| AE-03 | `Vérifié`             | Régularisation + décision N1.                                                                                      |
+| AE-06 | `Vérifié`             | Les séances de remplacement datées comptent dans la charge du remplaçant.                                          |
+| AE-07 | `Vérifié`             | Rattrapage sans conflit.                                                                                           |
+| N-01  | `Vérifié`             | Centre, compteur, lu / tout lu.                                                                                    |
+| N-02  | `Vérifié`             | WebSocket + repli REST.                                                                                            |
+| N-03  | `Vérifié` (optionnel) | Resend configurable.                                                                                               |
+| N-04  | `Vérifié`             | Préférences de canal.                                                                                              |
 
-Autres écarts : la génération des séances datées (E-08 / RG-20) n'existe pas ; la publication EMD
-n'existe pas ; P-09 est une décision d'équipe documentée ; P-10 et B-02 ne sont pas accordés à A2
-dans l'ancien périmètre, à revalider sur ce CDC. RG-08 est émis pour les quatre sous-règles (plus de
-4 séances/jour enseignant, plus de 5/jour groupe, créneau déclaré indisponible, chevauchement d'un
-étudiant endetté) ; les propositions E-04 et le rapport E-05 restent des écrans N1 non implémentés.
+Autres écarts : la génération des séances datées (E-08 / RG-20) n'existe pas ; P-09 est une décision
+d'équipe documentée ; P-10 et B-02 ne sont pas accordés à A2 dans l'ancien périmètre, à revalider sur
+ce CDC. RG-08 est émis pour les quatre sous-règles (plus de 4 séances/jour enseignant, plus de 5/jour
+groupe, créneau déclaré indisponible, chevauchement d'un étudiant endetté) ; les propositions E-04 et
+le rapport E-05 restent des écrans N1 non implémentés.
 
 Comptes de démo du dépôt (hors CDC) : `teacher.info@demo.test` / `Yacine` (permanent),
 `teacher.math@demo.test` / `Omar` (vacataire), `teacher.cross@demo.test` / `Ines`

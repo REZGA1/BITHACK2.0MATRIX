@@ -211,7 +211,7 @@ export async function listSessionsAwaitingPresence(now: Date) {
         isNull(classSession.teacherAbsencePresumedAt),
         lte(
           classSession.startsAt,
-          sql`${now} - (coalesce(${departmentSettings.teacherAbsenceGraceMinutes}, 15) || ' minutes')::interval`,
+          sql`${now}::timestamptz - (coalesce(${departmentSettings.teacherAbsenceGraceMinutes}, 15) || ' minutes')::interval`,
         ),
       ),
     );

@@ -448,7 +448,6 @@ export default function TimetablePage() {
           departments={departments}
           courses={courses}
           rooms={rooms}
-          users={users}
           defaultDate={weekStart}
           onCreated={handleCreated}
           onCancel={() => setShowForm(false)}

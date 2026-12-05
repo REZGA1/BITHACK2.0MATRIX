@@ -17,21 +17,54 @@ type SessionFormProps = {
   departments: Department[];
   courses: Course[];
   rooms: Room[];
-  users: AppUser[];
   defaultDate: Date;
   onCreated: (session: TimetableSession, warnings?: string[]) => void;
   onCancel: () => void;
 };
 
+type EligibleTeacher = {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  teacherStatus: string | null;
+  grade: string | null;
+  preferenceRank: number | null;
+  preferredSlots: string[];
+  unavailableSlots: string[];
+};
+
 const SESSION_TYPES = ['LECTURE', 'TUTORIAL', 'PRACTICAL'] as const;
 const SEMESTERS = ['S1', 'S2'] as const;
+const FRENCH_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+function normalizeSlotText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+// Mirrors the RG-08 slot matching used by the API so the form can propose the
+// teachers who declared the selected day/time as preferred.
+function matchesSlot(slot: string, date: string, start: string): boolean {
+  if (!date || !start) {
+    return false;
+  }
+  const parsed = new Date(`${date}T${start}:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  const text = normalizeSlotText(slot);
+  const day = FRENCH_DAYS[parsed.getDay()];
+  return (day ? text.includes(day) : false) || text.includes(start);
+}
 
 export default function SessionForm({
   actor,
   departments,
   courses,
   rooms,
-  users,
   defaultDate,
   onCreated,
   onCancel,
@@ -55,21 +88,14 @@ export default function SessionForm({
   const [semester, setSemester] = useState<(typeof SEMESTERS)[number]>('S1');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [eligibleTeachers, setEligibleTeachers] = useState<EligibleTeacher[]>([]);
+  const [eligibleLoading, setEligibleLoading] = useState(false);
+  const [eligibleError, setEligibleError] = useState<string | null>(null);
 
   const selectedDepartment = departments.find((entry) => entry.id === departmentId);
   const availableCourses = useMemo(
     () => courses.filter((entry) => entry.departmentId === departmentId),
     [courses, departmentId],
-  );
-  const availableTeachers = useMemo(
-    () =>
-      users.filter(
-        (entry) =>
-          entry.role === 'TEACHER' &&
-          entry.status === 'ACTIVE' &&
-          (!departmentId || entry.departmentId === departmentId),
-      ),
-    [users, departmentId],
   );
   const availableRooms = useMemo(
     () =>
@@ -78,6 +104,72 @@ export default function SessionForm({
       ),
     [rooms, departmentId],
   );
+
+  // V-07: only teachers with a validated assignment for this module, type and
+  // group are proposed. The list is re-fetched whenever one of them changes.
+  useEffect(() => {
+    if (!courseId || !groupId) {
+      setEligibleTeachers([]);
+      setEligibleError(null);
+      setEligibleLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setEligibleLoading(true);
+    setEligibleError(null);
+    const params = new URLSearchParams({ courseId, groupId, sessionType });
+    apiRequest<{ teachers: EligibleTeacher[] }>(
+      `/api/teaching/eligible-teachers?${params.toString()}`,
+    )
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setEligibleTeachers(result.teachers);
+        setTeacherId((current) =>
+          result.teachers.some((entry) => entry.id === current)
+            ? current
+            : (result.teachers[0]?.id ?? ''),
+        );
+      })
+      .catch((loadError) => {
+        if (!cancelled) {
+          setEligibleTeachers([]);
+          setTeacherId('');
+          setEligibleError(
+            loadError instanceof Error ? loadError.message : t('sessionForm.eligibleError'),
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setEligibleLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, groupId, sessionType, t]);
+
+  const slotStart = isChef ? startTime : (slotFromKey(slot)?.start ?? '');
+  const orderedTeachers = useMemo(() => {
+    const preferred = (teacher: EligibleTeacher) =>
+      teacher.preferredSlots.some((entry) => matchesSlot(entry, date, slotStart)) ? 0 : 1;
+    return [...eligibleTeachers].sort((a, b) => {
+      const preferredDelta = preferred(a) - preferred(b);
+      if (preferredDelta !== 0) {
+        return preferredDelta;
+      }
+      const rankA = a.preferenceRank ?? Number.MAX_SAFE_INTEGER;
+      const rankB = b.preferenceRank ?? Number.MAX_SAFE_INTEGER;
+      if (rankA !== rankB) {
+        return rankA - rankB;
+      }
+      return `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'fr');
+    });
+  }, [eligibleTeachers, date, slotStart]);
 
   useEffect(() => {
     if (!departmentId) {
@@ -261,16 +353,38 @@ export default function SessionForm({
             id="session-teacher"
             value={teacherId}
             onChange={(event) => setTeacherId(event.target.value)}
-            disabled={!departmentId}
+            disabled={!departmentId || !courseId || !groupId || eligibleLoading}
             required
           >
             <option value="">{t('sessionForm.chooseTeacher')}</option>
-            {availableTeachers.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.firstName} {entry.lastName}
-              </option>
-            ))}
+            {orderedTeachers.map((entry) => {
+              const preferred = entry.preferredSlots.some((candidate) =>
+                matchesSlot(candidate, date, slotStart),
+              );
+              return (
+                <option key={entry.id} value={entry.id}>
+                  {entry.firstName} {entry.lastName}
+                  {entry.preferenceRank !== null
+                    ? ` — ${t('sessionForm.eligibleRank', { rank: entry.preferenceRank })}`
+                    : ''}
+                  {preferred ? ` · ${t('sessionForm.eligiblePreferred')}` : ''}
+                </option>
+              );
+            })}
           </Select>
+          {eligibleLoading ? (
+            <p className="text-xs text-muted-foreground">{t('sessionForm.eligibleLoading')}</p>
+          ) : null}
+          {!eligibleLoading &&
+          courseId &&
+          groupId &&
+          eligibleTeachers.length === 0 &&
+          !eligibleError ? (
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+              {t('sessionForm.eligibleEmpty')}
+            </p>
+          ) : null}
+          {eligibleError ? <p className="text-xs text-destructive">{eligibleError}</p> : null}
         </div>
 
         <div className="space-y-1">

@@ -1,7 +1,7 @@
 import { index, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { department } from '../departments/departments.schema.js';
 
-export const CALENDAR_ENTRY_TYPES = ['SEMESTER', 'HOLIDAY', 'VACATION', 'RAMADAN'] as const;
+export const CALENDAR_ENTRY_TYPES = ['SEMESTER', 'HOLIDAY', 'VACATION', 'RAMADAN', 'EXAM'] as const;
 
 export type CalendarEntryType = (typeof CALENDAR_ENTRY_TYPES)[number];
 

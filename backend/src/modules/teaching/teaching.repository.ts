@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../shared/db.js';
 import type { SessionType } from '../auth/auth.constants.js';
 import { user } from '../auth/auth.schema.js';
@@ -28,6 +28,7 @@ export type CampaignRow = {
   opensAt: Date;
   closesAt: Date;
   status: CampaignStatus;
+  openedNotifiedAt: Date | null;
   reminderSentAt: Date | null;
 };
 
@@ -73,6 +74,7 @@ const campaignSelection = {
   opensAt: teachingCampaign.opensAt,
   closesAt: teachingCampaign.closesAt,
   status: teachingCampaign.status,
+  openedNotifiedAt: teachingCampaign.openedNotifiedAt,
   reminderSentAt: teachingCampaign.reminderSentAt,
 };
 
@@ -322,6 +324,103 @@ export async function isTeacherAssigned(input: {
   return Boolean(rows[0]);
 }
 
+// V-07: eligible teachers for the session form. Only a validated assignment
+// for the exact subject, group and session type qualifies. The teacher's
+// lowest wish rank and declared slots are returned so the UI can propose the
+// preferred teachers first.
+export type EligibleTeacherRow = {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
+  teacherStatus: string | null;
+  grade: string | null;
+  preferenceRank: number | null;
+  preferredSlots: string[];
+  unavailableSlots: string[];
+};
+
+export async function listEligibleTeachers(input: {
+  courseId: string;
+  groupId: string;
+  sessionType: SessionType;
+}): Promise<EligibleTeacherRow[]> {
+  const rows = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      teacherStatus: user.teacherStatus,
+      grade: user.grade,
+    })
+    .from(teachingAssignment)
+    .innerJoin(user, eq(teachingAssignment.teacherId, user.id))
+    .where(
+      and(
+        eq(teachingAssignment.courseId, input.courseId),
+        eq(teachingAssignment.groupId, input.groupId),
+        eq(teachingAssignment.sessionType, input.sessionType),
+        eq(teachingAssignment.status, 'VALIDATED'),
+        eq(user.role, 'TEACHER'),
+        eq(user.status, 'ACTIVE'),
+      ),
+    )
+    .orderBy(asc(user.lastName), asc(user.firstName));
+
+  const unique = new Map<string, EligibleTeacherRow>();
+  for (const row of rows) {
+    if (!unique.has(row.id)) {
+      unique.set(row.id, {
+        ...row,
+        preferenceRank: null,
+        preferredSlots: [],
+        unavailableSlots: [],
+      });
+    }
+  }
+  if (unique.size === 0) {
+    return [];
+  }
+
+  const choices = await db
+    .select({
+      teacherId: teachingPreference.teacherId,
+      rank: teachingPreferenceChoice.rank,
+      preferredSlots: teachingPreferenceChoice.preferredSlots,
+      unavailableSlots: teachingPreferenceChoice.unavailableSlots,
+    })
+    .from(teachingPreferenceChoice)
+    .innerJoin(teachingPreference, eq(teachingPreferenceChoice.preferenceId, teachingPreference.id))
+    .where(
+      and(
+        inArray(teachingPreference.teacherId, [...unique.keys()]),
+        eq(teachingPreferenceChoice.courseId, input.courseId),
+        eq(teachingPreferenceChoice.sessionType, input.sessionType),
+      ),
+    )
+    .orderBy(asc(teachingPreferenceChoice.rank));
+
+  for (const choice of choices) {
+    const teacher = unique.get(choice.teacherId);
+    if (!teacher || teacher.preferenceRank !== null) {
+      continue;
+    }
+    teacher.preferenceRank = choice.rank;
+    teacher.preferredSlots = choice.preferredSlots ?? [];
+    teacher.unavailableSlots = choice.unavailableSlots ?? [];
+  }
+
+  return [...unique.values()].sort((a, b) => {
+    const rankA = a.preferenceRank ?? Number.MAX_SAFE_INTEGER;
+    const rankB = b.preferenceRank ?? Number.MAX_SAFE_INTEGER;
+    if (rankA !== rankB) {
+      return rankA - rankB;
+    }
+    return `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, 'fr');
+  });
+}
+
 // RG-08: slots the teacher declared unavailable in a submitted wishes sheet.
 export async function listUnavailableSlotsForTeacher(input: {
   teacherId: string;
@@ -568,6 +667,30 @@ export async function markReminderSent(id: string) {
     .where(eq(teachingCampaign.id, id));
 }
 
+// V-01: campaigns whose opening date has passed but whose permanent teachers
+// have not been notified yet. The sweep is idempotent.
+export async function listCampaignsAwaitingOpeningNotification(now: Date): Promise<CampaignRow[]> {
+  return db
+    .select(campaignSelection)
+    .from(teachingCampaign)
+    .innerJoin(department, eq(teachingCampaign.departmentId, department.id))
+    .where(
+      and(
+        eq(teachingCampaign.status, 'OPEN'),
+        lte(teachingCampaign.opensAt, now),
+        gt(teachingCampaign.closesAt, now),
+        isNull(teachingCampaign.openedNotifiedAt),
+      ),
+    );
+}
+
+export async function markOpeningNotified(id: string) {
+  await db
+    .update(teachingCampaign)
+    .set({ openedNotifiedAt: new Date(), updatedAt: new Date() })
+    .where(eq(teachingCampaign.id, id));
+}
+
 export async function addNeedRecord(input: {
   campaignId: string;
   courseId: string;
@@ -621,7 +744,7 @@ export async function listOpenCampaignsDueForReminder(now: Date) {
         eq(teachingCampaign.status, 'OPEN'),
         isNull(teachingCampaign.reminderSentAt),
         gt(teachingCampaign.closesAt, now),
-        sql`${teachingCampaign.closesAt} <= ${now} + (coalesce(${departmentSettings.preferenceReminderDays}, 2) || ' days')::interval`,
+        sql`${teachingCampaign.closesAt} <= ${now}::timestamptz + (coalesce(${departmentSettings.preferenceReminderDays}, 2) || ' days')::interval`,
       ),
     );
   return rows;

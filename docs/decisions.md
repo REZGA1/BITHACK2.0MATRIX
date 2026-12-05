@@ -294,10 +294,27 @@ autorisés (Doyen) restent limités à la grille horaire partagée. Le serveur r
 
 À la création d'une séance, le serveur refuse un enseignant sans affectation validée pour la
 matière, le type et le groupe (`409 TEACHER_NOT_ASSIGNED`). Les rattrapages validés par N1 (AE-07)
-en sont exemptés : ils réutilisent l'enseignant déjà désigné. Le sélecteur de l'interface propose
-encore tous les enseignants actifs du département ; le refus est la garantie. La création renvoie
-aussi des avertissements RG-08 non bloquants (charge journalière enseignant/groupe, créneau déclaré
-indisponible, chevauchement d'un étudiant endetté).
+en sont exemptés : ils réutilisent l'enseignant déjà désigné. Le sélecteur de l'interface est
+alimenté par `GET /api/teaching/eligible-teachers` : il ne propose que les affectations validées
+pour ce module, ce type et ce groupe, et place en premier les enseignants qui ont déclaré le
+créneau en préférence. La création renvoie aussi des avertissements RG-08 non bloquants (charge
+journalière enseignant/groupe, créneau déclaré indisponible, chevauchement d'un étudiant endetté).
+
+## Tâches temporelles (V-01, V-03, AE-02)
+
+Les règles dépendant du temps (notification d'ouverture de campagne, relance J-2, détection
+d'absence enseignante à +15 min) sont regroupées dans `shared/background-tasks.ts`. Un intervalle
+local les exécute chaque minute ; sur un déploiement sans processus long (Vercel), le premier appel
+API de chaque minute déclenche le même balayage, throttlé et idempotent. `POST /api/internal/sweeps`
+force le balayage uniquement hors production, pour les tests.
+
+## Programmation EMD (E-09)
+
+Un EMD est créé en brouillon, puis publié. Le service contrôle les conflits de section
+(spécialité + section), de salle (y compris les séances de cours), de surveillant et la capacité
+cumulée des salles. La publication et toute modification d'un EMD publié notifient les étudiants,
+les enseignants de la matière et les surveillants. L'écran `/app/examens-admin` est réservé au Chef
+de département (son département) et au Doyen.
 
 ## Charge des remplaçants (AE-06)
 

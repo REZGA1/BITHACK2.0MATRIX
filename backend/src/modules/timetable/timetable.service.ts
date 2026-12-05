@@ -84,7 +84,7 @@ export type StudentTimetableSession = TimetableSession & {
 export type CalendarEntry = {
   id: string;
   name: string;
-  type: 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN';
+  type: 'SEMESTER' | 'HOLIDAY' | 'VACATION' | 'RAMADAN' | 'EXAM';
   startsAt: Date;
   endsAt: Date;
   departmentId: string | null;

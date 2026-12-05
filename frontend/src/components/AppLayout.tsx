@@ -53,6 +53,7 @@ function navigationFor(user: AppUser): NavItem[] {
     return [
       { to: 'pilotage', labelKey: 'nav.dashboardAdmin' },
       { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+      { to: 'examens-admin', labelKey: 'nav.examAdmin' },
       { to: 'presences', labelKey: 'nav.attendanceAdmin' },
       { to: 'justificatifs', labelKey: 'nav.justifications' },
       { to: 'supports', labelKey: 'nav.materialsAdmin' },
@@ -67,6 +68,7 @@ function navigationFor(user: AppUser): NavItem[] {
     return [
       { to: 'pilotage', labelKey: 'nav.dashboardAdmin' },
       { to: 'emploi-du-temps', labelKey: 'nav.timetable' },
+      { to: 'examens-admin', labelKey: 'nav.examAdmin' },
       { to: 'presences', labelKey: 'nav.attendanceAdmin' },
       { to: 'supports', labelKey: 'nav.materialsAdmin' },
       { to: 'notes', labelKey: 'nav.grades' },

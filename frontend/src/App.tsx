@@ -15,6 +15,7 @@ const CalendarPage = lazy(() => import('@/pages/CalendarPage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const DebtsPage = lazy(() => import('@/pages/DebtsPage'));
 const ExamsPage = lazy(() => import('@/pages/ExamsPage'));
+const ExamAdminPage = lazy(() => import('@/pages/ExamAdminPage'));
 const GradesPage = lazy(() => import('@/pages/GradesPage'));
 const JustificationsPage = lazy(() => import('@/pages/JustificationsPage'));
 const MaterialsPage = lazy(() => import('@/pages/MaterialsPage'));
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="surveillances" element={<TeacherExamsPage />} />
             <Route path="emploi-du-temps" element={<TimetablePage />} />
             <Route path="examens" element={<ExamsPage />} />
+            <Route path="examens-admin" element={<ExamAdminPage />} />
             <Route path="dettes" element={<DebtsPage />} />
             <Route path="decisions" element={<Navigate to="/app/justificatifs" replace />} />
             <Route path="presences" element={<AttendancePage />} />

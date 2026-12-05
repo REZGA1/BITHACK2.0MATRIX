@@ -5,8 +5,8 @@ import app from './app.js';
 import { auth } from './modules/auth/auth.service.js';
 import { unreadNotificationCount } from './modules/notifications/notifications.repository.js';
 import { registerConnection, unregisterConnection } from './modules/realtime/notification-hub.js';
-import { sweepTeacherPresence } from './modules/timetable/timetable.service.js';
 import { isEmailConfigured } from './shared/email.js';
+import { forceDueTasks } from './shared/background-tasks.js';
 import { env } from './shared/env.js';
 
 const server = http.createServer(app);
@@ -72,17 +72,15 @@ if (process.env.VERCEL !== '1') {
   }, 30_000);
   heartbeat.unref();
 
-  // Teacher-presence rule: a published session whose attendance never opened
-  // 15 minutes after the start is flagged and the Students/Chef are notified.
-  const presenceSweep = setInterval(() => {
-    void sweepTeacherPresence().catch((error: unknown) => {
-      console.warn(
-        'Teacher presence sweep failed:',
-        error instanceof Error ? error.message : error,
-      );
+  // V-01 / V-03 / AE-02: campaign openings, preference reminders and teacher
+  // absence detection. The same runner is also triggered by API traffic so a
+  // serverless deployment gets the same behaviour.
+  const backgroundSweep = setInterval(() => {
+    void forceDueTasks().catch((error: unknown) => {
+      console.warn('Background tasks failed:', error instanceof Error ? error.message : error);
     });
   }, 60_000);
-  presenceSweep.unref();
+  backgroundSweep.unref();
 
   server.listen(env.PORT, () => {
     console.log(`API listening on http://localhost:${env.PORT}`);

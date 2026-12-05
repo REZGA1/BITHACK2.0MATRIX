@@ -1,6 +1,6 @@
 ---
 project: BITHACK2.0MATRIX
-memory_token: sha256:492a5d8f571d23be
+memory_token: sha256:946a7e73c9d873f2
 updated_at: 2026-12-05
 base_commit: 0a58f97
 verified_checks:
@@ -112,6 +112,7 @@ Replace the placeholder names with the real team names.
 | 2026-12-05 | Team  | True-black theme and student e-mail preference fix                            | `index.css`, `NotificationsPage.tsx`, `translations.ts`, `e2e.spec.ts`, `theme.spec.ts`                                  |
 | 2026-12-05 | Team  | Saturday–Thursday week and Chef-defined session times                         | `timetable.grid.ts`, `timetable.service.ts`, `SessionForm.tsx`, `format.ts`, `TimetablePage.tsx`, `seed.ts`, API tests   |
 | 2026-12-05 | Team  | Resend e-mail chain fixed; Lina (12345) inbox linked and opt-in enabled       | `email.ts`, `env.ts`, `index.ts`, `.env.example`, `README.md`, `docs/decisions.md`, real Resend send                     |
+| 2026-12-05 | Team  | A2 remaining MVPs: V-01, V-03, V-07, E-09, AE-02                              | migration `0010`, `background-tasks.ts`, `exams/*`, `ExamAdminPage.tsx`, tests API 46 / E2E 12                           |
 
 ## 5. Current state and next work
 
@@ -119,16 +120,23 @@ Replace the placeholder names with the real team names.
 
 - The R2 Pédagogie MVP and the **complete Student (A1) and Teacher (A2) roles** are implemented in the
   working tree.
-- Migrations `0002`–`0009` have been applied to the linked Neon branch and demo data seeded.
+- Migrations `0002`–`0010` have been applied to the linked Neon branch and demo data seeded.
 - Demo Doyen login: `Doyen@gmail.com` / `Doyen` (Better Auth stores the e-mail in lowercase).
 - Demo Chef: `chef.info@demo.test` / `Amel`; Teacher: `teacher.info@demo.test` / `Yacine`;
   vacataire `teacher.math@demo.test` / `Omar`; cross-department `teacher.cross@demo.test` / `Ines`.
 - Demo student: registration `12345` / `Lina`; indebted student `12346` / `Yasmine`; decision
   student `12349` / `Anis`.
-- Playwright API (37 tests), browser E2E (11 tests) and i18n/RTL (2 tests) pass against the dev
-  server. The API suite includes a real WebSocket delivery assertion and A2 permission checks.
-- A2 adds `teaching`, `teacher-absences` and `teacher-documents` modules, teacher attendance
-  corrections/offline sync/PDF, teacher exams/calendar/iCal, and FR/EN/AR UI pages.
+- Playwright API (46 tests), browser E2E (12 tests), i18n/RTL (2 tests) and the theme test pass
+  against the dev server. The API suite includes a real WebSocket delivery assertion and A2
+  permission checks.
+- A2 adds `teaching`, `teacher-absences`, `teacher-documents` and EMD scheduling modules, teacher
+  attendance corrections/offline sync/PDF, teacher exams/calendar/iCal, and FR/EN/AR UI pages.
+  The five former A2 MVP gaps are closed: V-01 campaign-opening notification at the real opening,
+  V-03 automatic J-2 reminder, V-07 assignment-filtered teacher selector with preferred slots first,
+  E-09 EMD write/conflicts/proposals/publication (`/app/examens-admin`), and AE-02 detection on
+  serverless deployments. `backend/src/shared/background-tasks.ts` runs the time-based rules from
+  the local interval and from the first API request of each minute; `POST /api/internal/sweeps`
+  forces them in development/test only.
 - Session creation enforces V-07 (`TEACHER_NOT_ASSIGNED`) and returns RG-08 `warnings` (teacher/group
   daily load, unavailable wish slot, indebted overlap); AE-06 replacements count in the workload.
 - The UI has a 3-state theme (light/black/system, `pui.theme`) on the login page and every role shell.

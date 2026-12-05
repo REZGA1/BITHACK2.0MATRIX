@@ -113,6 +113,17 @@ test('un chef de département accède à l’administration et à la création d
   await expect(page.getByLabel('Heure de fin')).toBeVisible();
 });
 
+test('un chef programme un EMD depuis l’écran dédié', async ({ page }) => {
+  await signIn(page, 'chef.info@demo.test', 'Amel');
+  await page.waitForURL('**/app/pilotage');
+
+  await page.getByRole('link', { name: 'Programmation EMD' }).click();
+  await page.waitForURL('**/app/examens-admin');
+  await expect(page.getByRole('heading', { name: 'Programmation des EMD' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Créer l’EMD' })).toBeVisible();
+  await expect(page.getByText('Salles').first()).toBeVisible();
+});
+
 test('un enseignant consulte son enseignement, sa charge et ses absences', async ({ page }) => {
   await signIn(page, 'teacher.info@demo.test', 'Yacine');
   await page.waitForURL('**/app/emploi-du-temps');

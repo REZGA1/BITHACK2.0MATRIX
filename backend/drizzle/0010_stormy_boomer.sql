@@ -1,0 +1,1 @@
+ALTER TABLE "teaching_campaign" ADD COLUMN "opened_notified_at" timestamp with time zone;
