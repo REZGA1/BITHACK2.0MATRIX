@@ -339,10 +339,10 @@ export default function TimetablePage() {
           : t('timetable.subtitleAdmin');
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h1 className="text-[1.4rem] font-semibold leading-tight tracking-tight">{title}</h1>
           <p className="text-sm text-muted-foreground">
             {me.role === 'STUDENT' ? (me.groupName ?? t('timetable.unassignedGroup')) : subtitle}
           </p>
@@ -387,6 +387,7 @@ export default function TimetablePage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setDayDate((value) => nextTeachingDay(value, -1))}
+                aria-label={t('timetable.previousDay')}
               >
                 <ChevronLeft className="rtl-flip" />
               </Button>
@@ -403,6 +404,7 @@ export default function TimetablePage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setDayDate((value) => nextTeachingDay(value, 1))}
+                aria-label={t('timetable.nextDay')}
               >
                 <ChevronRight className="rtl-flip" />
               </Button>

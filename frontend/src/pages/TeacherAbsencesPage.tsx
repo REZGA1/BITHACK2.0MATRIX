@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiDownload, apiRequest } from '@/lib/api';
@@ -219,10 +220,7 @@ export default function TeacherAbsencesPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold">{t('teacherAbsence.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('teacherAbsence.subtitle')}</p>
-      </header>
+      <PageHeader title={t('teacherAbsence.title')} description={t('teacherAbsence.subtitle')} />
 
       {error ? <Notice>{error}</Notice> : null}
       {success ? <Notice tone="success">{success}</Notice> : null}

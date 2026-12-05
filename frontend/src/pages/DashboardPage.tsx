@@ -1,6 +1,6 @@
-import { AlertTriangle, BarChart3, Loader2, Search } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState, PageHeader, SectionHeader, Stat, StatGrid } from '@/components/ui/page';
 import { ErrorAlert } from '@/components/ui/error-alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -135,17 +135,15 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <BarChart3 size={20} /> {t('dashboardAdmin.title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {data?.scope === 'UNIVERSITY'
+    <div className="space-y-8">
+      <PageHeader
+        title={t('dashboardAdmin.title')}
+        description={
+          data?.scope === 'UNIVERSITY'
             ? t('dashboardAdmin.subtitleUniversity')
-            : t('dashboardAdmin.subtitleDepartment')}
-        </p>
-      </div>
+            : t('dashboardAdmin.subtitleDepartment')
+        }
+      />
 
       {error ? <ErrorAlert message={error} /> : null}
 
@@ -155,190 +153,165 @@ export default function DashboardPage() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatGrid>
             <Stat label={t('dashboardAdmin.students')} value={data?.totals.students ?? 0} />
             <Stat label={t('dashboardAdmin.counters')} value={data?.totals.counters ?? 0} />
             <Stat label={t('dashboardAdmin.absences')} value={data?.totals.countedAbsences ?? 0} />
             <Stat
               label={t('dashboardAdmin.beyond')}
               value={data?.totals.beyondThreshold ?? 0}
-              alert
+              tone={(data?.totals.beyondThreshold ?? 0) > 0 ? 'danger' : 'default'}
             />
-          </div>
+          </StatGrid>
 
           {data?.scope === 'UNIVERSITY' && (data?.departments.length ?? 0) > 0 ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>{t('dashboardAdmin.departments')}</CardTitle>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <table className="w-full text-sm">
+            <section className="space-y-3">
+              <SectionHeader title={t('dashboardAdmin.departments')} />
+              <div className="table-shell">
+                <table className="data-table">
                   <thead>
-                    <tr className="border-b text-left">
-                      <th className="px-2 py-2">{t('dashboardAdmin.department')}</th>
-                      <th className="px-2 py-2">{t('dashboardAdmin.students')}</th>
-                      <th className="px-2 py-2">{t('dashboardAdmin.absences')}</th>
-                      <th className="px-2 py-2">{t('dashboardAdmin.beyond')}</th>
+                    <tr>
+                      <th>{t('dashboardAdmin.department')}</th>
+                      <th className="text-end">{t('dashboardAdmin.students')}</th>
+                      <th className="text-end">{t('dashboardAdmin.absences')}</th>
+                      <th className="text-end">{t('dashboardAdmin.beyond')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data.departments.map((department) => (
-                      <tr key={department.id} className="border-b last:border-0">
-                        <td className="px-2 py-2 font-medium">{department.name}</td>
-                        <td className="px-2 py-2">{department.students}</td>
-                        <td className="px-2 py-2">{department.countedAbsences}</td>
-                        <td className="px-2 py-2">{department.beyondThreshold}</td>
+                      <tr key={department.id}>
+                        <td className="font-medium">{department.name}</td>
+                        <td className="text-end tabular-nums">{department.students}</td>
+                        <td className="text-end tabular-nums">{department.countedAbsences}</td>
+                        <td className="text-end tabular-nums">{department.beyondThreshold}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
           ) : null}
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <AlertTriangle size={17} /> {t('dashboardAdmin.beyondTitle')}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {(data?.beyondThreshold.length ?? 0) === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('dashboardAdmin.none')}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left">
-                        <th className="px-2 py-2">{t('dashboardAdmin.student')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.group')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.course')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.counted')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.threshold')}</th>
+          <section className="space-y-3">
+            <SectionHeader title={t('dashboardAdmin.beyondTitle')} />
+            {(data?.beyondThreshold.length ?? 0) === 0 ? (
+              <EmptyState title={t('dashboardAdmin.none')} />
+            ) : (
+              <div className="table-shell">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t('dashboardAdmin.student')}</th>
+                      <th>{t('dashboardAdmin.group')}</th>
+                      <th>{t('dashboardAdmin.course')}</th>
+                      <th className="text-end">{t('dashboardAdmin.counted')}</th>
+                      <th className="text-end">{t('dashboardAdmin.threshold')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data?.beyondThreshold.map((row) => (
+                      <tr key={`${row.studentId}-${row.courseId}`}>
+                        <td className="font-medium">{row.studentName}</td>
+                        <td className="text-muted-foreground">{row.groupName}</td>
+                        <td>
+                          {row.courseCode} — {row.courseName}
+                        </td>
+                        <td className="text-end font-semibold tabular-nums text-destructive">
+                          {row.countedAbsences}
+                        </td>
+                        <td className="text-end tabular-nums text-muted-foreground">
+                          {row.threshold}
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {data?.beyondThreshold.map((row) => (
-                        <tr
-                          key={`${row.studentId}-${row.courseId}`}
-                          className="border-b last:border-0"
-                        >
-                          <td className="px-2 py-2 font-medium">{row.studentName}</td>
-                          <td className="px-2 py-2">{row.groupName}</td>
-                          <td className="px-2 py-2">
-                            {row.courseCode} — {row.courseName}
-                          </td>
-                          <td className="px-2 py-2 font-semibold text-destructive">
-                            {row.countedAbsences}
-                          </td>
-                          <td className="px-2 py-2">{row.threshold}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{t('dashboardAdmin.countersTitle')}</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label htmlFor="dashboard-course">{t('dashboardAdmin.course')}</Label>
-                  <Select
-                    id="dashboard-course"
-                    value={courseId}
-                    onChange={(event) => setCourseId(event.target.value)}
-                  >
-                    <option value="">{t('dashboardAdmin.allCourses')}</option>
-                    {courses.map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
                     ))}
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="dashboard-search">{t('dashboardAdmin.search')}</Label>
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="dashboard-search"
-                      className="pl-9"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder={t('dashboardAdmin.searchPlaceholder')}
-                    />
-                  </div>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <SectionHeader title={t('dashboardAdmin.countersTitle')} />
+            <div className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="dashboard-course">{t('dashboardAdmin.course')}</Label>
+                <Select
+                  id="dashboard-course"
+                  value={courseId}
+                  onChange={(event) => setCourseId(event.target.value)}
+                >
+                  <option value="">{t('dashboardAdmin.allCourses')}</option>
+                  {courses.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="dashboard-search">{t('dashboardAdmin.search')}</Label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="dashboard-search"
+                    className="ps-9"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={t('dashboardAdmin.searchPlaceholder')}
+                  />
                 </div>
               </div>
+            </div>
 
-              {counters.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('dashboardAdmin.none')}</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-left">
-                        <th className="px-2 py-2">{t('dashboardAdmin.student')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.group')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.course')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.total')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.justified')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.counted')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.threshold')}</th>
-                        <th className="px-2 py-2">{t('dashboardAdmin.rate')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {counters.map((row) => (
-                        <tr
-                          key={`${row.studentId}-${row.courseId}`}
-                          className="border-b last:border-0"
+            {counters.length === 0 ? (
+              <EmptyState title={t('dashboardAdmin.none')} />
+            ) : (
+              <div className="table-shell">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t('dashboardAdmin.student')}</th>
+                      <th>{t('dashboardAdmin.group')}</th>
+                      <th>{t('dashboardAdmin.course')}</th>
+                      <th className="text-end">{t('dashboardAdmin.total')}</th>
+                      <th className="text-end">{t('dashboardAdmin.justified')}</th>
+                      <th className="text-end">{t('dashboardAdmin.counted')}</th>
+                      <th className="text-end">{t('dashboardAdmin.threshold')}</th>
+                      <th className="text-end">{t('dashboardAdmin.rate')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {counters.map((row) => (
+                      <tr key={`${row.studentId}-${row.courseId}`}>
+                        <td className="font-medium">{row.studentName}</td>
+                        <td className="text-muted-foreground">{row.groupName}</td>
+                        <td>
+                          {row.courseCode} — {row.courseName}
+                        </td>
+                        <td className="text-end tabular-nums">{row.total}</td>
+                        <td className="text-end tabular-nums">{row.justified}</td>
+                        <td
+                          className={`text-end tabular-nums ${
+                            row.countedAbsences > row.threshold
+                              ? 'font-semibold text-destructive'
+                              : ''
+                          }`}
                         >
-                          <td className="px-2 py-2 font-medium">{row.studentName}</td>
-                          <td className="px-2 py-2">{row.groupName}</td>
-                          <td className="px-2 py-2">
-                            {row.courseCode} — {row.courseName}
-                          </td>
-                          <td className="px-2 py-2">{row.total}</td>
-                          <td className="px-2 py-2">{row.justified}</td>
-                          <td
-                            className={`px-2 py-2 ${
-                              row.countedAbsences > row.threshold
-                                ? 'font-semibold text-destructive'
-                                : ''
-                            }`}
-                          >
-                            {row.countedAbsences}
-                          </td>
-                          <td className="px-2 py-2">{row.threshold}</td>
-                          <td className="px-2 py-2">{row.rate}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                          {row.countedAbsences}
+                        </td>
+                        <td className="text-end tabular-nums text-muted-foreground">
+                          {row.threshold}
+                        </td>
+                        <td className="text-end tabular-nums">{row.rate}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </>
       )}
-    </div>
-  );
-}
-
-function Stat({ label, value, alert }: { label: string; value: number; alert?: boolean }) {
-  return (
-    <div className="rounded-lg border bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-2xl font-semibold ${alert && value > 0 ? 'text-destructive' : ''}`}>
-        {value}
-      </p>
     </div>
   );
 }

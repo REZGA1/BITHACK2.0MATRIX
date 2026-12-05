@@ -5,25 +5,25 @@
 @layer base {
   :root {
     color-scheme: light;
-    --background: 210 40% 99%;
-    --foreground: 215 45% 12%;
+    --background: 210 22% 98%;
+    --foreground: 215 28% 17%;
     --card: 0 0% 100%;
-    --card-foreground: 215 45% 12%;
+    --card-foreground: 215 28% 17%;
     /* Academic Blue — Université Badji Mokhtar Annaba */
-    --primary: 215 55% 24%; /* #1B365D */
+    --primary: 215 52% 23%; /* deep institutional navy */
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 45% 94%;
-    --secondary-foreground: 215 55% 24%;
-    --muted: 214 30% 95%;
-    --muted-foreground: 215 18% 42%;
-    --accent: 214 45% 94%;
-    --accent-foreground: 215 55% 24%;
-    --destructive: 0 72% 45%;
+    --secondary: 214 22% 94%;
+    --secondary-foreground: 215 42% 22%;
+    --muted: 214 20% 96%;
+    --muted-foreground: 215 12% 43%;
+    --accent: 214 24% 94%;
+    --accent-foreground: 215 42% 22%;
+    --destructive: 0 64% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 214 25% 88%;
-    --input: 214 25% 88%;
-    --ring: 226 71% 40%; /* #1E40AF */
-    --radius: 0.5rem;
+    --border: 214 18% 88%;
+    --input: 214 18% 84%;
+    --ring: 215 52% 30%;
+    --radius: 0.625rem;
   }
 
   .dark {
@@ -34,12 +34,12 @@
     --card: 0 0% 6%;
     --card-foreground: 0 0% 96%;
     /* The brand blue is lightened so text and buttons keep contrast on black. */
-    --primary: 214 75% 65%;
+    --primary: 214 70% 66%;
     --primary-foreground: 0 0% 5%;
     --secondary: 0 0% 10%;
     --secondary-foreground: 0 0% 96%;
     --muted: 0 0% 10%;
-    --muted-foreground: 0 0% 65%;
+    --muted-foreground: 0 0% 67%;
     --accent: 0 0% 13%;
     --accent-foreground: 0 0% 96%;
     --destructive: 0 70% 62%;
@@ -73,11 +73,18 @@
       sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    font-feature-settings:
+      'kern' 1,
+      'liga' 1;
   }
 
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.16);
   }
 
   /* Keep Arabic text readable and aligned even inside LTR components. */
@@ -92,19 +99,104 @@
 
 @layer components {
   .brand-gradient {
-    /* Fixed brand colors so the login panel keeps its contrast in both themes. */
-    background-image: linear-gradient(135deg, hsl(215 55% 24%) 0%, hsl(226 71% 40%) 100%);
+    /* Institutional navy, deliberately flat and identical in both themes. */
+    background-color: hsl(215 52% 21%);
+    background-image: none;
+  }
+
+  .brand-gradient-muted {
+    /* Footer: same institutional palette, one step softer than the navbar. */
+    background-color: hsl(215 40% 26%);
+    background-image: none;
   }
 
   .brand-surface {
-    background-image: linear-gradient(
-      180deg,
-      hsl(var(--secondary)) 0%,
-      hsl(var(--background)) 100%
-    );
+    background-color: hsl(var(--background));
+    background-image: none;
   }
 
   .skip-link {
-    @apply absolute left-2 top-2 z-50 -translate-y-16 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-transform focus:translate-y-0;
+    @apply absolute start-2 top-2 z-50 -translate-y-16 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-transform focus:translate-y-0;
+  }
+
+  /* Consistent tabular surfaces used by dashboards and registers. */
+  .table-shell {
+    @apply overflow-x-auto rounded-xl border border-border bg-card;
+  }
+
+  .data-table {
+    @apply w-full border-collapse text-sm;
+  }
+
+  .data-table thead {
+    @apply bg-muted/60 text-xs font-medium uppercase tracking-wide text-muted-foreground;
+  }
+
+  .data-table th {
+    @apply px-4 py-3 text-start align-middle font-medium;
+  }
+
+  .data-table td {
+    @apply px-4 py-3 align-middle;
+  }
+
+  .data-table tbody tr {
+    @apply border-t border-border/80 transition-colors;
+  }
+
+  .data-table tbody tr:hover {
+    @apply bg-muted/30;
+  }
+
+  .data-table tbody tr:last-child {
+    @apply border-b-0;
+  }
+
+  .mega-panel {
+    animation: menu-in 140ms ease-out;
+    transform-origin: top center;
+  }
+
+  .drawer-panel {
+    animation: drawer-in 160ms ease-out;
+  }
+
+  .muted-rule {
+    @apply border-border/80;
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

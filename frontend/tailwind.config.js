@@ -40,6 +40,12 @@ export default {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
+      fontFamily: {
+        display: ['Georgia', 'Cambria', 'Times New Roman', 'serif'],
+      },
+      boxShadow: {
+        panel: '0 18px 45px -28px hsl(215 40% 18% / 0.35)',
+      },
     },
   },
   plugins: [],

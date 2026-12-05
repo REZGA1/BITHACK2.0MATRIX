@@ -1,39 +1,57 @@
 import { useI18n } from '@/i18n/I18nProvider';
+import { cn } from '@/lib/utils';
 
 type BrandProps = {
   variant?: 'header' | 'login';
+  tone?: 'default' | 'inverse';
   className?: string;
+  nameClassName?: string;
 };
 
-export default function Brand({ variant = 'header', className = '' }: BrandProps) {
+export default function Brand({
+  variant = 'header',
+  tone = 'default',
+  className = '',
+  nameClassName = '',
+}: BrandProps) {
   const { t } = useI18n();
   const login = variant === 'login';
+  const inverse = tone === 'inverse';
 
   return (
-    <div className={`flex items-center gap-3 ${className}`}>
+    <div className={cn('flex min-w-0 items-center gap-3', className)}>
       <span
-        className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-primary/15 bg-white shadow-sm ${
-          login ? 'h-16 w-16 p-1.5' : 'h-11 w-11 p-1'
-        }`}
+        className={cn(
+          'flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/80 bg-white',
+          login ? 'h-16 w-16 p-2' : 'h-10 w-10 p-1',
+        )}
       >
         <img
           src="/logo.png"
           alt={t('common.university')}
           className="h-full w-full object-contain"
-          width={login ? 64 : 44}
-          height={login ? 64 : 44}
+          width={login ? 64 : 40}
+          height={login ? 64 : 40}
         />
       </span>
-      <div className="min-w-0">
+      <div className={cn('min-w-0', nameClassName)}>
         <p
-          className={`font-semibold leading-tight text-primary ${
-            login ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
-          }`}
+          className={cn(
+            'truncate font-semibold leading-tight',
+            login ? 'font-display text-lg tracking-tight sm:text-xl' : 'text-[13px] sm:text-sm',
+            inverse ? 'text-white' : 'text-primary',
+          )}
         >
           {t('common.university')}
         </p>
-        <p className={`truncate text-muted-foreground ${login ? 'text-sm' : 'text-xs'}`}>
-          {t('brand.tagline')} · {t('brand.portal')}
+        <p
+          className={cn(
+            'truncate',
+            login ? 'mt-0.5 text-sm' : 'hidden text-[11px] sm:block',
+            inverse ? 'text-white/70' : 'text-muted-foreground',
+          )}
+        >
+          {t('brand.portal')}
         </p>
       </div>
     </div>

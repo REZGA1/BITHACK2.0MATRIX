@@ -11,6 +11,14 @@ original ; les sections « Traçabilité projet » sont l’analyse du dépôt. 
 ouvrir uniquement son fichier : `A1-etudiant.md`, `A2-enseignant.md`, `A3-personnel-ats.md`,
 `N1-chef-departement.md`, `N2-faculte.md`, `N3-rectorat.md`.
 
+## Interface
+
+Le portail utilise un système visuel institutionnel : navy académique, fonds neutres, surfaces
+blanches à bordures fines et typographie hiérarchisée. Sur desktop, les routes existantes sont
+regroupées dans un méga-menu par rôle ; sur mobile, un tiroir latéral à accordéons remplace la barre
+de liens. Les dashboards, tableaux, formulaires, notifications, la connexion et le pied de page
+partagent les mêmes composants. FR/EN/AR et le thème clair/sombre/system sont conservés.
+
 ## Fonctionnalités
 
 - **Emploi du temps étudiant** : emploi du temps publié du groupe, vues jour/semaine/semestre,

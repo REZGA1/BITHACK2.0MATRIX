@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
+import { PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiDownload, apiRequest } from '@/lib/api';
@@ -313,10 +314,7 @@ export default function TeachingPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold">{t('teaching.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('teaching.subtitle')}</p>
-      </header>
+      <PageHeader title={t('teaching.title')} description={t('teaching.subtitle')} />
 
       {error ? <Notice>{error}</Notice> : null}
       {success ? <Notice tone="success">{success}</Notice> : null}

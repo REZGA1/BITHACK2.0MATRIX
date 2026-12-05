@@ -3,6 +3,7 @@ import { Camera, CameraOff, CheckCircle2, Loader2, ScanLine } from 'lucide-react
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -110,10 +111,7 @@ export default function StudentScanPage() {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">{t('scan.title')}</h2>
-        <p className="text-sm text-muted-foreground">{t('scan.subtitle')}</p>
-      </div>
+      <PageHeader title={t('scan.title')} description={t('scan.subtitle')} />
 
       {error ? <ErrorAlert message={error} /> : null}
 

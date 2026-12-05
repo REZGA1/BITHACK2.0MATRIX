@@ -1,8 +1,9 @@
-import { CalendarDays, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { Loader2, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader, SectionHeader } from '@/components/ui/page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -132,12 +133,7 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <CalendarDays size={20} /> {t('calendar.title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">{t('calendar.subtitle')}</p>
-      </div>
+      <PageHeader title={t('calendar.title')} description={t('calendar.subtitle')} />
 
       {error ? <ErrorAlert message={error} /> : null}
       {success ? (
@@ -224,69 +220,67 @@ export default function CalendarPage() {
         </Card>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('calendar.entries')}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="animate-spin text-muted-foreground" />
-            </div>
-          ) : entries.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{t('calendar.none')}</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left">
-                    <th className="px-2 py-2">{t('calendar.name')}</th>
-                    <th className="px-2 py-2">{t('calendar.type')}</th>
-                    <th className="px-2 py-2">{t('calendar.startsAt')}</th>
-                    <th className="px-2 py-2">{t('calendar.endsAt')}</th>
-                    {canManage ? <th className="px-2 py-2" /> : null}
+      <section className="space-y-3">
+        <SectionHeader title={t('calendar.entries')} />
+        {loading ? (
+          <div className="flex justify-center py-8">
+            <Loader2 className="animate-spin text-muted-foreground" />
+          </div>
+        ) : entries.length === 0 ? (
+          <p className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
+            {t('calendar.none')}
+          </p>
+        ) : (
+          <div className="table-shell">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t('calendar.name')}</th>
+                  <th>{t('calendar.type')}</th>
+                  <th>{t('calendar.startsAt')}</th>
+                  <th>{t('calendar.endsAt')}</th>
+                  {canManage ? <th aria-label={t('common.actions')} /> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="font-medium">{entry.name}</td>
+                    <td className="text-muted-foreground">{t(`calendar.type.${entry.type}`)}</td>
+                    <td>{formatDate(entry.startsAt)}</td>
+                    <td>{formatDate(entry.endsAt)}</td>
+                    {canManage ? (
+                      <td>
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => edit(entry)}
+                            aria-label={t('calendar.edit')}
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void remove(entry)}
+                            aria-label={t('calendar.delete')}
+                            disabled={busy}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
-                </thead>
-                <tbody>
-                  {entries.map((entry) => (
-                    <tr key={entry.id} className="border-b last:border-0">
-                      <td className="px-2 py-2 font-medium">{entry.name}</td>
-                      <td className="px-2 py-2">{t(`calendar.type.${entry.type}`)}</td>
-                      <td className="px-2 py-2">{formatDate(entry.startsAt)}</td>
-                      <td className="px-2 py-2">{formatDate(entry.endsAt)}</td>
-                      {canManage ? (
-                        <td className="px-2 py-2">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => edit(entry)}
-                              aria-label={t('calendar.edit')}
-                            >
-                              <Pencil />
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => void remove(entry)}
-                              aria-label={t('calendar.delete')}
-                              disabled={busy}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </div>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

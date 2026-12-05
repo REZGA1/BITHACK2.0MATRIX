@@ -1,6 +1,7 @@
 import { CalendarClock, Loader2, MapPin, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/format';
@@ -67,10 +68,7 @@ export default function TeacherExamsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold">{t('teacherExams.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('teacherExams.subtitle')}</p>
-      </header>
+      <PageHeader title={t('teacherExams.title')} description={t('teacherExams.subtitle')} />
 
       {error ? <Notice>{error}</Notice> : null}
 

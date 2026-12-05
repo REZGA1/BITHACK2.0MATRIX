@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Loader2, Scale } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
@@ -58,10 +59,7 @@ export default function DebtsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">{t('debts.title')}</h2>
-        <p className="text-sm text-muted-foreground">{t('debts.subtitle')}</p>
-      </div>
+      <PageHeader title={t('debts.title')} description={t('debts.subtitle')} />
 
       {error ? (
         <div

@@ -2,6 +2,10 @@ import { Bell, CheckCheck, ExternalLink, Loader2, Mail } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { ErrorAlert } from '@/components/ui/error-alert';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { EmptyState, PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
@@ -133,145 +137,170 @@ export default function NotificationsPage() {
   const hasDeliveryAddress = Boolean(preferences?.email || emailDraft.trim());
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{t('notifications.title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('notifications.subtitle')}</p>
-        </div>
-        {(data?.unread ?? 0) > 0 ? (
-          <Button type="button" size="sm" variant="outline" onClick={markAllRead} disabled={busy}>
-            <CheckCheck /> {t('notifications.markAll')}
-          </Button>
+    <div className="space-y-8">
+      <PageHeader
+        title={t('notifications.title')}
+        description={t('notifications.subtitle')}
+        actions={
+          (data?.unread ?? 0) > 0 ? (
+            <Button type="button" size="sm" variant="outline" onClick={markAllRead} disabled={busy}>
+              <CheckCheck /> {t('notifications.markAll')}
+            </Button>
+          ) : null
+        }
+      />
+
+      {error ? <ErrorAlert message={error} /> : null}
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:gap-10">
+        <section aria-label={t('notifications.title')}>
+          {loading ? (
+            <div className="flex justify-center py-16">
+              <Loader2
+                className="animate-spin text-muted-foreground"
+                aria-label={t('common.loading')}
+              />
+            </div>
+          ) : (data?.notifications.length ?? 0) === 0 ? (
+            <EmptyState icon={<Bell size={22} />} title={t('notifications.none')} />
+          ) : (
+            <div className="divide-y divide-border overflow-hidden rounded-xl border bg-card">
+              {(data?.notifications ?? []).map((notification) => {
+                const titleKey = `notification.${notification.type}` as TranslationKey;
+                const translatedTitle = t(titleKey);
+                const title = translatedTitle === titleKey ? notification.title : translatedTitle;
+                const link = notificationLink(notification);
+                const unread = !notification.readAt;
+                return (
+                  <article
+                    key={notification.id}
+                    className={`relative px-4 py-4 sm:px-5 ${unread ? 'bg-primary/[0.035]' : ''}`}
+                  >
+                    {unread ? (
+                      <span
+                        className="absolute inset-y-4 start-0 w-0.5 rounded-full bg-primary"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span
+                          className={`mt-1.5 size-1.5 shrink-0 rounded-full ${
+                            unread ? 'bg-primary' : 'bg-border'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0">
+                          <p className={`text-sm ${unread ? 'font-semibold' : 'font-medium'}`}>
+                            {title}
+                          </p>
+                          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                            {notification.message}
+                          </p>
+                          <p className="mt-1.5 text-[11px] text-muted-foreground">
+                            {formatDateTime(notification.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap gap-1 ps-5 sm:ps-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => navigate(link)}
+                        >
+                          <ExternalLink /> {t('notifications.open')}
+                        </Button>
+                        {unread ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => markRead(notification.id)}
+                          >
+                            {t('notifications.markRead')}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {preferences ? (
+          <aside>
+            <section className="rounded-xl border bg-card">
+              <div className="flex items-center gap-2 border-b border-border/70 px-5 py-4">
+                <Mail size={16} className="text-muted-foreground" aria-hidden="true" />
+                <h2 className="text-sm font-semibold">{t('notifications.preferences')}</h2>
+              </div>
+              <div className="space-y-4 p-5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="notification-email">{t('notifications.emailAddress')}</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Input
+                      id="notification-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={emailDraft}
+                      onChange={(event) => setEmailDraft(event.target.value)}
+                      placeholder="prenom.nom@exemple.dz"
+                      className="min-w-0 flex-1"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void savePreferences(preferences.emailEnabled)}
+                      disabled={busy}
+                    >
+                      {t('common.save')}
+                    </Button>
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t('notifications.emailAddressHint')}
+                  </p>
+                </div>
+
+                <label className="flex items-start justify-between gap-4 border-t border-border/70 pt-4 text-sm">
+                  <span className="min-w-0">
+                    <span className="block font-medium">{t('notifications.email')}</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                      {t('notifications.emailToggle')} · {t('notifications.inAppAlways')}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={preferences.emailEnabled}
+                    onChange={() => void savePreferences(!preferences.emailEnabled)}
+                    disabled={busy || !hasDeliveryAddress}
+                    aria-label={t('notifications.emailToggle')}
+                    aria-describedby="notification-email-status"
+                    className="mt-0.5 size-4 shrink-0 rounded border-input accent-primary"
+                  />
+                </label>
+
+                {!preferences.emailConfigured ? (
+                  <p
+                    id="notification-email-status"
+                    className="text-xs leading-relaxed text-muted-foreground"
+                  >
+                    {t('notifications.emailNotConfigured')} {t('notifications.emailSavedAnyway')}
+                  </p>
+                ) : null}
+                {preferenceMessage ? (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                    {preferenceMessage}
+                  </p>
+                ) : null}
+              </div>
+            </section>
+          </aside>
         ) : null}
       </div>
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {preferences ? (
-        <section className="space-y-4 rounded-lg border bg-card p-4">
-          <h3 className="flex items-center gap-2 font-semibold">
-            <Mail size={17} /> {t('notifications.preferences')}
-          </h3>
-          <div className="space-y-2 text-sm">
-            <label htmlFor="notification-email" className="font-medium">
-              {t('notifications.emailAddress')}
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                id="notification-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={emailDraft}
-                onChange={(event) => setEmailDraft(event.target.value)}
-                placeholder="prenom.nom@exemple.dz"
-                className="min-w-0 flex-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
-              />
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => void savePreferences(preferences.emailEnabled)}
-                disabled={busy}
-              >
-                {t('common.save')}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{t('notifications.emailAddressHint')}</p>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm">
-            <div>
-              <p className="font-medium">{t('notifications.email')}</p>
-              <p className="text-xs text-muted-foreground">{t('notifications.inAppAlways')}</p>
-            </div>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={preferences.emailEnabled}
-                onChange={() => void savePreferences(!preferences.emailEnabled)}
-                disabled={busy || !hasDeliveryAddress}
-                aria-describedby="notification-email-status"
-                className="h-4 w-4"
-              />
-              <span>{t('notifications.emailToggle')}</span>
-            </label>
-          </div>
-          <p id="notification-email-status" className="text-xs text-muted-foreground">
-            {preferences.emailConfigured
-              ? null
-              : `${t('notifications.emailNotConfigured')} ${t('notifications.emailSavedAnyway')}`}
-          </p>
-          {preferenceMessage ? (
-            <p className="text-xs text-emerald-700 dark:text-emerald-300">{preferenceMessage}</p>
-          ) : null}
-        </section>
-      ) : null}
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2
-            className="animate-spin text-muted-foreground"
-            aria-label={t('common.loading')}
-          />
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {(data?.notifications ?? []).map((notification) => {
-            const titleKey = `notification.${notification.type}` as TranslationKey;
-            const translatedTitle = t(titleKey);
-            const title = translatedTitle === titleKey ? notification.title : translatedTitle;
-            const link = notificationLink(notification);
-            return (
-              <article
-                key={notification.id}
-                className={`rounded-lg border p-4 ${
-                  notification.readAt ? 'bg-card' : 'border-primary/30 bg-primary/5'
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-start gap-2">
-                    <Bell size={16} className="mt-0.5 shrink-0 text-muted-foreground" />
-                    <div>
-                      <p className="font-medium">{title}</p>
-                      <p className="text-sm text-muted-foreground">{notification.message}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {formatDateTime(notification.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1">
-                    <Button type="button" variant="ghost" size="sm" onClick={() => navigate(link)}>
-                      <ExternalLink /> {t('notifications.open')}
-                    </Button>
-                    {!notification.readAt ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => markRead(notification.id)}
-                      >
-                        {t('notifications.markRead')}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-          {(data?.notifications.length ?? 0) === 0 ? (
-            <p className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
-              {t('notifications.none')}
-            </p>
-          ) : null}
-        </div>
-      )}
     </div>
   );
 }

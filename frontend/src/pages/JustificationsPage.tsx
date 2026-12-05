@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import DecisionsPanel from '@/components/decisions/DecisionsPanel';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -88,14 +89,10 @@ export default function JustificationsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {isStudent ? t('justifications.myTitle') : t('justifications.title')}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {isStudent ? t('justifications.mySubtitle') : t('justifications.subtitle')}
-        </p>
-      </div>
+      <PageHeader
+        title={isStudent ? t('justifications.myTitle') : t('justifications.title')}
+        description={isStudent ? t('justifications.mySubtitle') : t('justifications.subtitle')}
+      />
 
       <ErrorAlert message={error} />
 

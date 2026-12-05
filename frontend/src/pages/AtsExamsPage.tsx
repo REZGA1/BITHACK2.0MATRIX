@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
 import { apiDownload, apiRequest } from '@/lib/api';
@@ -124,16 +125,16 @@ export default function AtsExamsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{t('emd.title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('emd.subtitle')}</p>
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={handlePdf} disabled={pdfBusy}>
-          {pdfBusy ? <Loader2 className="animate-spin" /> : <Download />}
-          {t('emd.exportPdf')}
-        </Button>
-      </div>
+      <PageHeader
+        title={t('emd.title')}
+        description={t('emd.subtitle')}
+        actions={
+          <Button type="button" variant="outline" size="sm" onClick={handlePdf} disabled={pdfBusy}>
+            {pdfBusy ? <Loader2 className="animate-spin" /> : <Download />}
+            {t('emd.exportPdf')}
+          </Button>
+        }
+      />
 
       <ErrorAlert message={error} />
 

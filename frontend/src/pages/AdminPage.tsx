@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import DepartmentsPanel from '@/components/admin/DepartmentsPanel';
 import ResourcesPanel from '@/components/admin/ResourcesPanel';
 import UserManagementPanel from '@/components/admin/UserManagementPanel';
+import { PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
@@ -76,7 +77,8 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      <PageHeader title={t('admin.title')} />
       <div className="flex flex-wrap gap-2 border-b pb-2">
         {(Object.keys(tabLabels) as Tab[]).map((entry) => (
           <button

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
 import type { TranslationKey } from '@/i18n/translations';
@@ -99,12 +100,7 @@ export default function RoomsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold">{t('rooms.title')}</h2>
-          <p className="text-sm text-muted-foreground">{t('rooms.subtitle')}</p>
-        </div>
-      </div>
+      <PageHeader title={t('rooms.title')} description={t('rooms.subtitle')} />
 
       <ErrorAlert message={error} />
 
@@ -204,6 +200,7 @@ export default function RoomsPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setWeekStart(addDays(weekStart, -7))}
+                aria-label={t('timetable.previousWeek')}
               >
                 <ChevronLeft className="rtl-flip" />
               </Button>
@@ -220,6 +217,7 @@ export default function RoomsPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setWeekStart(addDays(weekStart, 7))}
+                aria-label={t('timetable.nextWeek')}
               >
                 <ChevronRight className="rtl-flip" />
               </Button>

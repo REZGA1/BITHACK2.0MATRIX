@@ -23,6 +23,13 @@ async function signIn(page: import('@playwright/test').Page, identifier: string,
   }
 }
 
+async function openNav(page: import('@playwright/test').Page, name: string) {
+  const trigger = page.getByRole('button', { name, exact: true });
+  if ((await trigger.count()) > 0) {
+    await trigger.click();
+  }
+}
+
 test('un étudiant consulte son tableau de bord, son emploi du temps et ses notes PROGRES', async ({
   page,
 }) => {
@@ -30,18 +37,22 @@ test('un étudiant consulte son tableau de bord, son emploi du temps et ses note
   await page.waitForURL('**/app/tableau-de-bord');
 
   await expect(page.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
-  await expect(page.getByText('Matricule 12345')).toBeVisible();
+  await expect(page.getByText('Matricule', { exact: true })).toBeVisible();
+  await expect(page.getByText('12345', { exact: true }).first()).toBeVisible();
 
-  await page.getByRole('link', { name: 'Emploi du temps', exact: true }).first().click();
+  await openNav(page, 'Scolarité');
+  await page.getByRole('link', { name: 'Emploi du temps' }).first().click();
   await expect(page.getByRole('heading', { name: 'Emploi du temps de mon groupe' })).toBeVisible();
   await expect(page.getByText('L3 Informatique A').first()).toBeVisible();
   await expect(page.getByText('Remplaçant : Nadia Cherif').first()).toBeVisible();
 
+  await openNav(page, 'Scolarité');
   await page.getByRole('link', { name: 'Notes PROGRES' }).click();
   await expect(page.getByText('lecture seule', { exact: false })).toBeVisible();
   await expect(page.getByRole('table')).toBeVisible();
 
-  await page.getByRole('link', { name: 'Profil' }).click();
+  await openNav(page, 'Compte');
+  await page.locator('header').getByRole('link', { name: 'Profil' }).click();
   await expect(page.getByText('gérée par l’administration', { exact: false })).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
 });
@@ -52,10 +63,12 @@ test('un étudiant consulte ses examens, choisit sa séance de dette et exporte 
   await signIn(page, '12346', 'Yasmine');
   await page.waitForURL('**/app/tableau-de-bord');
 
+  await openNav(page, 'Scolarité');
   await page.getByRole('link', { name: 'Examens (EMD)' }).click();
   await expect(page.getByRole('heading', { name: 'Planning des examens (EMD)' })).toBeVisible();
   await expect(page.getByText('B12').first()).toBeVisible();
 
+  await openNav(page, 'Scolarité');
   await page.getByRole('link', { name: 'Mes dettes' }).click();
   await expect(page.getByRole('heading', { name: 'Mes dettes académiques' })).toBeVisible();
   await expect(page.getByText('L3 Informatique B').first()).toBeVisible();
@@ -65,7 +78,8 @@ test('un étudiant consulte ses examens, choisit sa séance de dette et exporte 
   }
   await expect(page.getByText('Séance choisie').first()).toBeVisible();
 
-  await page.getByRole('link', { name: 'Emploi du temps', exact: true }).first().click();
+  await openNav(page, 'Scolarité');
+  await page.getByRole('link', { name: 'Emploi du temps' }).first().click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Exporter iCal' }).click();
   const file = await download;
@@ -78,6 +92,7 @@ test('un étudiant consulte et vérifie une décision officielle depuis ses just
   await signIn(page, '12349', 'Anis');
   await page.waitForURL('**/app/tableau-de-bord');
 
+  await openNav(page, 'Assiduité');
   await page.getByRole('link', { name: 'Mes justificatifs' }).click();
   await expect(page.getByRole('heading', { name: 'Décisions officielles' })).toBeVisible();
   await expect(page.getByText('R2-2026-EXC-0042')).toBeVisible();
@@ -91,6 +106,7 @@ test('un enseignant accède aux feuilles de présence', async ({ page }) => {
   await signIn(page, 'teacher.info@demo.test', 'Yacine');
   await page.waitForURL('**/app/emploi-du-temps');
 
+  await openNav(page, 'Classes');
   await page.getByRole('link', { name: 'Feuilles de présence' }).click();
   await expect(page.getByRole('heading', { name: 'Feuilles de présence' })).toBeVisible();
   await expect(page.getByText('Mes séances')).toBeVisible();
@@ -102,9 +118,11 @@ test('un chef de département accède à l’administration et à la création d
   await signIn(page, 'chef.info@demo.test', 'Amel');
   await page.waitForURL('**/app/pilotage');
 
+  await openNav(page, 'Ressources');
   await page.getByRole('link', { name: 'Administration' }).click();
   await expect(page.getByRole('heading', { name: 'Gestion des comptes' })).toBeVisible();
 
+  await openNav(page, 'Planification');
   await page.getByRole('link', { name: 'Emploi du temps' }).click();
   await page.getByRole('button', { name: 'Nouvelle séance' }).click();
   await expect(page.getByRole('heading', { name: 'Nouvelle séance' })).toBeVisible();
@@ -117,6 +135,7 @@ test('un chef programme un EMD depuis l’écran dédié', async ({ page }) => {
   await signIn(page, 'chef.info@demo.test', 'Amel');
   await page.waitForURL('**/app/pilotage');
 
+  await openNav(page, 'Planification');
   await page.getByRole('link', { name: 'Programmation EMD' }).click();
   await page.waitForURL('**/app/examens-admin');
   await expect(page.getByRole('heading', { name: 'Programmation des EMD' })).toBeVisible();
@@ -135,7 +154,8 @@ test('un enseignant consulte son enseignement, sa charge et ses absences', async
   await expect(page.getByRole('link', { name: 'PDF charge' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'PDF charge' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Mes absences', exact: true }).click();
+  await openNav(page, 'Classes');
+  await page.getByRole('link', { name: 'Mes absences' }).click();
   await page.waitForURL('**/app/mes-absences-enseignant');
   await expect(page.getByRole('heading', { name: 'Mes absences', exact: true })).toBeVisible();
   await expect(page.getByText('Historique de mes absences')).toBeVisible();
@@ -146,7 +166,7 @@ test('un étudiant enregistre une adresse e-mail de notification', async ({ page
   await signIn(page, '12345', 'Lina');
   await page.waitForURL('**/app/tableau-de-bord');
 
-  await page.getByRole('link', { name: 'Notifications' }).click();
+  await page.locator('header').getByRole('link', { name: 'Notifications' }).click();
   await page.waitForURL('**/app/notifications');
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
 
@@ -182,7 +202,7 @@ test('le shell étudiant est utilisable au clavier', async ({ page }) => {
   await signIn(page, '12345', 'Lina');
   await page.waitForURL('**/app/tableau-de-bord');
 
-  const notifications = page.getByRole('link', { name: 'Notifications' });
+  const notifications = page.locator('header').getByRole('link', { name: 'Notifications' });
   await expect(notifications).toBeVisible();
   await notifications.focus();
   await page.keyboard.press('Enter');
@@ -230,6 +250,7 @@ test('le personnel ATS consulte l’EDT, le calendrier, les EMD et l’occupatio
   await expect(page.getByText('Entrées du calendrier')).toBeVisible();
   await expect(page.getByText('Ajouter une entrée')).toHaveCount(0);
 
+  await openNav(page, 'Logistique');
   await page.getByRole('link', { name: 'Planning EMD' }).click();
   await expect(page.getByRole('heading', { name: 'Planning des EMD' })).toBeVisible();
   await expect(page.getByText('Surveillants')).toBeVisible();

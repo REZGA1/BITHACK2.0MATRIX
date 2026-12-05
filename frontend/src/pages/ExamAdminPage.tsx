@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -263,10 +264,7 @@ export default function ExamAdminPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold">{t('examAdmin.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('examAdmin.subtitle')}</p>
-      </div>
+      <PageHeader title={t('examAdmin.title')} description={t('examAdmin.subtitle')} />
 
       <ErrorAlert message={error} />
       {success ? (

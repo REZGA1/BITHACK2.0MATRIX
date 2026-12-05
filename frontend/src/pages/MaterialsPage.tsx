@@ -2,6 +2,7 @@ import { Download, Loader2, Plus, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -216,14 +217,10 @@ export default function MaterialsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {isTeacher ? t('materials.titleTeacher') : t('materials.titleStudent')}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {isTeacher ? t('materials.subtitleTeacher') : t('materials.subtitleStudent')}
-        </p>
-      </div>
+      <PageHeader
+        title={isTeacher ? t('materials.titleTeacher') : t('materials.titleStudent')}
+        description={isTeacher ? t('materials.subtitleTeacher') : t('materials.subtitleStudent')}
+      />
 
       <ErrorAlert message={error} />
       {success ? (

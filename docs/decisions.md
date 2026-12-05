@@ -359,6 +359,39 @@ La branche Neon de démonstration contenait déjà une colonne `room.status` non
 migrations du dépôt. La migration `0011` ajoute donc les colonnes de façon idempotente au lieu de
 supposer un schéma vierge.
 
+## Interface et navigation (2026-12-05)
+
+La refonte visuelle reste dans la stack existante : Tailwind, shadcn/ui, lucide-react et le système
+i18n. Aucune dépendance n’a été ajoutée et aucun route, appel API, droit ou workflow n’a changé.
+
+- **Jetons** : navy institutionnel existant (`--primary`), fond neutre très clair, surfaces blanches,
+  bordures fines et ombres supprimées. Les cartes ont un rayon de 10 px, une bordure et aucune ombre.
+  Les couleurs de statut (vert, ambre, rouge) restent réservées aux états réels.
+- **Typographie** : titres de page à 20–22 px, titres de section à 15 px, corps à 14 px, libellés à
+  13 px. Le nom de l’université et le panneau public de connexion utilisent une serif système
+  (`Georgia`) pour l’identité académique ; le reste reste sans-serif.
+- **Navigation desktop** : les liens existants sont regroupés par rôle en 3 à 5 catégories. Un groupe
+  à une seule destination est un lien direct ; les autres ouvrent un mega menu à une ou deux
+  colonnes avec une courte description. Ouverture au survol et au clic, fermeture par `Escape`, clic
+  extérieur ou navigation. Les liens restent des `NavLink` React Router, donc les routes sont
+  inchangées.
+- **Navigation mobile** : tiroir latéral (`end-0`, donc inversé en RTL) avec accordéons, verrouillage
+  du scroll, fermeture par bouton, fond, `Escape` ou lien, piège de focus et retour du focus au
+  bouton d’ouverture. Le panneau de langue et de thème y est déplacé pour que l’en-tête reste
+  utilisable dès 360 px.
+- **Pages** : composants partagés `PageHeader`, `SectionHeader`, `Stat`, `StatGrid` et `EmptyState`.
+  Les tableaux principaux utilisent `.table-shell` / `.data-table` (en-têtes discrets, séparateurs
+  légers, défilement horizontal). Les formulaires héritent des primitives Input/Select/Label
+  améliorées. Les dashboards étudiant et de pilotage ont été réorganisés sans perdre aucune donnée.
+- **En-tête et pied de page** : en-tête et footer en navy institutionnel, identité blanche et
+  footer compact à trois colonnes pour l’application ; footer public plus large sur la connexion et
+  photographie de campus discrète sur le panneau public. Aucune adresse, plateforme externe ou lien
+  inventé.
+- **Accessibilité** : focus visibles, libellés de formulaire, `aria-expanded`/`aria-controls` sur les
+  menus, fermeture `Escape`, `prefers-reduced-motion` respecté, propriétés logiques (`start`/`end`)
+  pour le RTL. Les tests Playwright ont été adaptés pour ouvrir les menus avant de cliquer sur un
+  sous-lien, sans modifier les parcours fonctionnels.
+
 ## Déploiement
 
 - Un seul projet Vercel en mode **Services** : `frontend` (Vite, public sur `/`) et `backend`

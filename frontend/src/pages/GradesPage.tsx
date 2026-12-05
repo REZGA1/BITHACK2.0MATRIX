@@ -1,6 +1,7 @@
 import { Loader2, Lock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Select } from '@/components/ui/select';
+import { PageHeader } from '@/components/ui/page';
 import { useI18n } from '@/i18n/I18nProvider';
 import { apiRequest } from '@/lib/api';
 import { useAppContext } from '@/lib/app-context';
@@ -272,14 +273,12 @@ export default function GradesPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {me.role === 'STUDENT' ? t('grades.titleStudent') : t('grades.titleAdmin')}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {me.role === 'STUDENT' ? t('grades.subtitleStudent') : t('grades.subtitleAdmin')}
-        </p>
-      </div>
+      <PageHeader
+        title={me.role === 'STUDENT' ? t('grades.titleStudent') : t('grades.titleAdmin')}
+        description={
+          me.role === 'STUDENT' ? t('grades.subtitleStudent') : t('grades.subtitleAdmin')
+        }
+      />
 
       {me.role === 'STUDENT' ? <StudentGrades /> : null}
       {me.role === 'CHEF_DE_DEPARTEMENT' || me.role === 'DOYEN' ? <StaffGrades /> : null}

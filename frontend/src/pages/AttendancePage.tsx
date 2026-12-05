@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorAlert } from '@/components/ui/error-alert';
+import { PageHeader } from '@/components/ui/page';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { useI18n } from '@/i18n/I18nProvider';
@@ -1046,22 +1047,22 @@ export default function AttendancePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">
-          {me.role === 'STUDENT'
+      <PageHeader
+        title={
+          me.role === 'STUDENT'
             ? t('attendance.titleStudent')
             : me.role === 'TEACHER'
               ? t('attendance.titleTeacher')
-              : t('attendance.titleAdmin')}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {me.role === 'STUDENT'
+              : t('attendance.titleAdmin')
+        }
+        description={
+          me.role === 'STUDENT'
             ? t('attendance.subtitleStudent')
             : me.role === 'TEACHER'
               ? t('attendance.subtitleTeacher')
-              : t('attendance.subtitleAdmin')}
-        </p>
-      </div>
+              : t('attendance.subtitleAdmin')
+        }
+      />
 
       {me.role === 'STUDENT' ? <StudentAttendance /> : null}
       {me.role === 'TEACHER' ? <TeacherAttendance /> : null}
