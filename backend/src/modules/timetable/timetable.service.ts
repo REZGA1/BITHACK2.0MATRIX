@@ -113,9 +113,18 @@ function parseDate(value: string, field: string): Date {
   return date;
 }
 
-function assertCanManage(actor: Actor): void {
+// The Dean reads the timetable but no longer edits it: only the Chef de
+// département builds and publishes sessions.
+function assertCanManageTimetable(actor: Actor): void {
+  if (actor.role !== 'CHEF_DE_DEPARTEMENT') {
+    throw new HttpError(403, 'FORBIDDEN', 'Only the Chef de département can manage the timetable');
+  }
+}
+
+// Room and module catalogues remain shared resources between N1 and N2.
+function assertCanManageResources(actor: Actor): void {
   if (actor.role !== 'DOYEN' && actor.role !== 'CHEF_DE_DEPARTEMENT') {
-    throw new HttpError(403, 'FORBIDDEN', 'You cannot manage the timetable');
+    throw new HttpError(403, 'FORBIDDEN', 'You cannot manage resources');
   }
 }
 
@@ -674,7 +683,7 @@ export async function getMyCalendar(
 // M1: the planning UI asks which grid applies to the selected date. A Chef is
 // always scoped to their own department; a Doyen must choose one.
 export async function getSessionTimeGrid(actor: Actor, query: TimeGridQuery) {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
 
   const departmentId =
     actor.role === 'CHEF_DE_DEPARTEMENT'
@@ -726,7 +735,7 @@ export async function createSession(
   actor: Actor,
   input: CreateSessionInput,
 ): Promise<{ session: TimetableSession; warnings: string[] }> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
 
   const sessionInput: SessionInput = {
     courseId: input.courseId,
@@ -764,7 +773,7 @@ export async function updateSession(
   sessionId: string,
   input: UpdateSessionInput,
 ): Promise<TimetableSession> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
 
   const existing = await findSessionById(sessionId);
   if (!existing) {
@@ -817,7 +826,7 @@ export async function updateSession(
 }
 
 export async function publishSession(actor: Actor, sessionId: string): Promise<TimetableSession> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
 
   const existing = await findSessionById(sessionId);
   if (!existing) {
@@ -866,7 +875,7 @@ export async function publishSession(actor: Actor, sessionId: string): Promise<T
 }
 
 export async function deleteSession(actor: Actor, sessionId: string): Promise<void> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
 
   const existing = await findSessionById(sessionId);
   if (!existing) {
@@ -898,7 +907,7 @@ export async function rescheduleSession(
   sessionId: string,
   input: { startsAt: string; endsAt: string; roomId?: string; teacherId?: string },
 ): Promise<TimetableSession> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
   const existing = await findSessionById(sessionId);
   if (!existing) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
@@ -995,7 +1004,7 @@ export async function cancelSessionForTeacherAbsence(
   sessionId: string,
   reason?: string,
 ): Promise<TimetableSession> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
   const existing = await findSessionById(sessionId);
   if (!existing) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
@@ -1052,7 +1061,7 @@ export async function assignReplacementTeacher(
   sessionId: string,
   teacherId: string,
 ): Promise<TimetableSession> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
   const existing = await findSessionById(sessionId);
   if (!existing) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Session not found');
@@ -1144,7 +1153,7 @@ export async function createMakeupSession(
   originalSessionId: string,
   input: CreateMakeupInput,
 ): Promise<TimetableSession> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
   const original = await findSessionById(originalSessionId);
   if (!original) {
     throw new HttpError(404, 'SESSION_NOT_FOUND', 'Original session not found');
@@ -1254,7 +1263,7 @@ export async function getCourses(actor: Actor) {
 }
 
 export async function createRoom(actor: Actor, input: CreateRoomInput) {
-  assertCanManage(actor);
+  assertCanManageResources(actor);
 
   const departmentId =
     actor.role === 'CHEF_DE_DEPARTEMENT'
@@ -1565,7 +1574,7 @@ export async function buildSessionProposals(
   actor: Actor,
   input: CreateSessionInput,
 ): Promise<{ proposals: SessionProposal[] }> {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
   const course = await findCourseById(input.courseId);
   if (!course) {
     throw new HttpError(404, 'COURSE_NOT_FOUND', 'The selected module does not exist');
@@ -1755,7 +1764,7 @@ export async function getConflictReport(actor: Actor, query: ConflictReportQuery
 // module in that group; only available, type-compatible, large-enough and free
 // rooms are returned.
 export async function getAvailableRooms(actor: Actor, query: AvailableRoomsQuery) {
-  assertCanManage(actor);
+  assertCanManageTimetable(actor);
   const [course, group] = await Promise.all([
     findCourseById(query.courseId),
     findGroupById(query.groupId),
@@ -1845,7 +1854,7 @@ export async function getAvailableRooms(actor: Actor, query: AvailableRoomsQuery
 }
 
 export async function createCourse(actor: Actor, input: CreateCourseInput) {
-  assertCanManage(actor);
+  assertCanManageResources(actor);
 
   const departmentId =
     actor.role === 'CHEF_DE_DEPARTEMENT' ? requireActorDepartment(actor) : input.departmentId;
@@ -1879,7 +1888,7 @@ export async function createCourse(actor: Actor, input: CreateCourseInput) {
 }
 
 export async function updateCourse(actor: Actor, courseId: string, input: UpdateCourseInput) {
-  assertCanManage(actor);
+  assertCanManageResources(actor);
 
   const existing = await findCourseById(courseId);
   if (!existing) {

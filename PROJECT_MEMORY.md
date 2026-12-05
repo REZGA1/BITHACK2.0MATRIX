@@ -1,6 +1,6 @@
 ---
 project: BITHACK2.0MATRIX
-memory_token: sha256:2732d250053849c2
+memory_token: sha256:43c19bebe2b2a2fe
 updated_at: 2026-12-05
 base_commit: 0a58f97
 verified_checks:
@@ -118,6 +118,7 @@ Replace the placeholder names with the real team names.
 | 2026-12-05 | Team  | Academic login panel image, left drawer, navy navbar and muted footer                                       | `frontend/public/rectorat.webp`, `LoginPage.tsx`, `AppLayout.tsx`, `Brand.tsx`, `index.css`                                               |
 | 2026-12-05 | Team  | Trigger-anchored nav dropdowns, responsive login, navbar language selector                                  | `AppLayout.tsx`, `LoginPage.tsx`; typecheck/build/format and browser E2E 13/13 pass                                                       |
 | 2026-12-05 | Team  | N1 MVP completion: M0 UI, proposals, conflict report, editions D-03/04/05, TB-02/03/04, debt-aware capacity | `TeachingAdminPage.tsx`, `EditionsPage.tsx`, `teaching.service.ts`, `timetable.service.ts`, `dashboard.service.ts`, tests API 57 / E2E 15 |
+| 2026-12-05 | Team  | Navbar overlap fix: avatar-only user menu frees space for the desktop mega menu  | `AppLayout.tsx`; typecheck and Prettier pass, no overlap at 1024–1920                                                   |
 
 ## 5. Current state and next work
 

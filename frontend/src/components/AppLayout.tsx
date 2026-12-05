@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RoleBadge, StatusBadge } from '@/components/UserBadges';
 import { useI18n } from '@/i18n/I18nProvider';
-import type { TranslationKey } from '@/i18n/translations';
 import { apiRequest } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
 import { allGroupItems, groupHasRoute, navigationFor, type NavGroup } from '@/lib/navigation';
@@ -253,14 +252,6 @@ function UserMenu({
             {initials(me)}
           </span>
         )}
-        <span className="hidden max-w-40 xl:block">
-          <span className="block truncate text-[13px] font-medium leading-tight">
-            {displayName(me)}
-          </span>
-          <span className="block truncate text-[11px] leading-tight text-white/65">
-            {t(`role.${me.role}` as TranslationKey)}
-          </span>
-        </span>
         <ChevronDown className="hidden size-3.5 text-white/60 xl:block" aria-hidden="true" />
       </button>
 

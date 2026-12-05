@@ -37,6 +37,10 @@ export function notificationLink(notification: AppNotification): string {
       return '/app/presences';
     case 'EXCLUSION_DECISION':
       return '/app/justificatifs';
+    case 'ROOM_ASSIGNMENT_REQUESTED':
+    case 'ROOM_ASSIGNMENT_APPROVED':
+    case 'ROOM_ASSIGNMENT_REJECTED':
+      return '/app/administration';
     default:
       return '/app/notifications';
   }

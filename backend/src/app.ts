@@ -14,6 +14,7 @@ import { justificationsRouter } from './modules/justifications/justifications.ro
 import { materialsRouter } from './modules/materials/materials.routes.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { profileRouter } from './modules/profile/profile.routes.js';
+import { roomAssignmentsRouter } from './modules/room-assignments/room-assignments.routes.js';
 import { studentRouter } from './modules/student/student.routes.js';
 import { teacherAbsencesRouter } from './modules/teacher-absences/teacher-absences.routes.js';
 import { teacherDocumentsRouter } from './modules/teacher-documents/teacher-documents.routes.js';
@@ -67,6 +68,7 @@ export function createApp(): Express {
   app.use('/api', calendarRouter);
   app.use('/api', dashboardRouter);
   app.use('/api', timetableRouter);
+  app.use('/api', roomAssignmentsRouter);
   app.use('/api', editionsRouter);
   app.use('/api', teachingRouter);
   app.use('/api', teacherAbsencesRouter);
