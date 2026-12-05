@@ -1,5 +1,6 @@
 export const ROLES = [
   'DOYEN',
+  'RECTORAT',
   'CHEF_DE_DEPARTEMENT',
   'STAFF',
   'TEACHER',

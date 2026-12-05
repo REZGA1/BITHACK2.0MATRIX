@@ -1,4 +1,4 @@
-export const ROLES = ['DOYEN', 'CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT'] as const;
+export const ROLES = ['DOYEN', 'RECTORAT', 'CHEF_DE_DEPARTEMENT', 'STAFF', 'TEACHER', 'STUDENT'] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -26,10 +26,12 @@ export type NotificationType =
   | 'JUSTIFICATION_SUBMITTED'
   | 'JUSTIFICATION_ACCEPTED'
   | 'JUSTIFICATION_REJECTED'
-  | 'ABSENCE_THRESHOLD';
+  | 'ABSENCE_THRESHOLD'
+  | 'TEACHER_ABSENCE_RECORDED';
 
 export const ROLE_LABELS: Record<Role, string> = {
   DOYEN: 'Doyen',
+  RECTORAT: 'Rectorat',
   CHEF_DE_DEPARTEMENT: 'Chef de département',
   STAFF: 'Personnel',
   TEACHER: 'Enseignant',

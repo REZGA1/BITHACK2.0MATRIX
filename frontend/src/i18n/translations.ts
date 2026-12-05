@@ -87,6 +87,7 @@ const fr = {
   'nav.materialsAdmin': 'Supports',
 
   'role.DOYEN': 'Doyen',
+  'role.RECTORAT': 'Rectorat',
   'role.CHEF_DE_DEPARTEMENT': 'Chef de département',
   'role.STAFF': 'Personnel',
   'role.TEACHER': 'Enseignant',
@@ -541,6 +542,7 @@ const fr = {
   'notification.JUSTIFICATION_ACCEPTED': 'Justificatif accepté',
   'notification.JUSTIFICATION_REJECTED': 'Justificatif refusé',
   'notification.ABSENCE_THRESHOLD': 'Seuil d’absence dépassé',
+  'notification.TEACHER_ABSENCE_RECORDED': 'Absence enseignant enregistrée',
 
   'format.bytes': 'o',
   'format.kilobytes': 'Ko',
@@ -624,6 +626,7 @@ const en: Record<TranslationKey, string> = {
   'nav.materialsAdmin': 'Resources',
 
   'role.DOYEN': 'Dean',
+  'role.RECTORAT': 'Rectorate',
   'role.CHEF_DE_DEPARTEMENT': 'Department head',
   'role.STAFF': 'Staff',
   'role.TEACHER': 'Teacher',
@@ -1069,6 +1072,7 @@ const en: Record<TranslationKey, string> = {
   'notification.JUSTIFICATION_ACCEPTED': 'Justification accepted',
   'notification.JUSTIFICATION_REJECTED': 'Justification rejected',
   'notification.ABSENCE_THRESHOLD': 'Absence threshold exceeded',
+  'notification.TEACHER_ABSENCE_RECORDED': 'Teacher absence recorded',
 
   'format.bytes': 'B',
   'format.kilobytes': 'KB',
@@ -1150,6 +1154,7 @@ const ar: Record<TranslationKey, string> = {
   'nav.materialsAdmin': 'الموارد',
 
   'role.DOYEN': 'العميد',
+  'role.RECTORAT': 'رئاسة الجامعة',
   'role.CHEF_DE_DEPARTEMENT': 'رئيس القسم',
   'role.STAFF': 'الموظف',
   'role.TEACHER': 'أستاذ',
@@ -1588,6 +1593,7 @@ const ar: Record<TranslationKey, string> = {
   'notification.JUSTIFICATION_ACCEPTED': 'تم قبول المبرر',
   'notification.JUSTIFICATION_REJECTED': 'تم رفض المبرر',
   'notification.ABSENCE_THRESHOLD': 'تم تجاوز عتبة الغياب',
+  'notification.TEACHER_ABSENCE_RECORDED': 'تم تسجيل غياب الأستاذ',
 
   'format.bytes': 'ب',
   'format.kilobytes': 'ك.ب',

@@ -287,6 +287,10 @@ export async function updateManagedUser(
     throw new HttpError(404, 'USER_NOT_FOUND', 'User not found');
   }
 
+  if (target.role === 'RECTORAT') {
+    throw new HttpError(403, 'FORBIDDEN', 'Rectorat accounts can only be managed by provisioning');
+  }
+
   if (targetId === actor.id && input.role !== undefined) {
     throw new HttpError(403, 'SELF_ROLE_CHANGE', 'You cannot change your own role');
   }
@@ -420,6 +424,9 @@ async function updateAsDoyen(
 
   if (nextRole === 'DOYEN') {
     throw new HttpError(403, 'FORBIDDEN', 'The Doyen role cannot be assigned');
+  }
+  if (nextRole === 'RECTORAT') {
+    throw new HttpError(403, 'FORBIDDEN', 'The Rectorat role can only be assigned by provisioning');
   }
 
   const roleChanged = nextRole !== target.role;
@@ -603,6 +610,9 @@ export async function deleteManagedUser(actor: Actor, targetId: string): Promise
   }
   if (target.role === 'DOYEN') {
     throw new HttpError(403, 'FORBIDDEN', 'The Doyen account cannot be deleted');
+  }
+  if (target.role === 'RECTORAT') {
+    throw new HttpError(403, 'FORBIDDEN', 'Rectorat accounts can only be managed by provisioning');
   }
 
   if (actor.role === 'CHEF_DE_DEPARTEMENT') {

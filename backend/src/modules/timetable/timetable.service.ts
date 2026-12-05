@@ -242,6 +242,7 @@ export async function getTimetable(
 
   switch (actor.role) {
     case 'DOYEN':
+    case 'RECTORAT':
       query.groupId = filters.groupId;
       query.teacherId = filters.teacherId;
       query.roomId = filters.roomId;

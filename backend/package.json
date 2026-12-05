@@ -14,7 +14,8 @@
     "verify:neon": "node dist/scripts/verify-neon.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
-    "db:seed": "tsx src/scripts/seed.ts"
+    "db:seed": "tsx src/scripts/seed.ts",
+    "provision:rectorat-demo": "tsx src/scripts/provision-rectorat-demo.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",

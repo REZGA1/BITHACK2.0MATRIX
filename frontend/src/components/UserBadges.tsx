@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 
 const roleClasses: Record<Role, string> = {
   DOYEN: 'border-primary/25 bg-primary/10 text-primary',
+  RECTORAT: 'border-violet-200 bg-violet-50 text-violet-800',
   CHEF_DE_DEPARTEMENT: 'border-blue-200 bg-blue-50 text-blue-800',
   STAFF: 'border-slate-200 bg-slate-100 text-slate-700',
   TEACHER: 'border-emerald-200 bg-emerald-50 text-emerald-700',

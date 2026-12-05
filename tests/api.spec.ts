@@ -1,25 +1,49 @@
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
 
 const API_URL = process.env.API_URL ?? 'http://localhost:3001';
+const DEDICATED_SECURITY_API_READY = Boolean(
+  process.env.RECTORAT_SECURITY_TEST_API_URL &&
+    process.env.RECTORAT_SECURITY_TEST_DB_CONFIRMED === 'true',
+);
 
 const accounts = {
   doyen: { email: 'Doyen@gmail.com', password: 'Doyen' },
   chef: { email: 'chef.info@demo.test', password: 'Amel' },
   chefMath: { email: 'chef.math@demo.test', password: 'Karim' },
+  staff: { email: 'staff.info@demo.test', password: 'Sara' },
   teacher: { email: 'teacher.info@demo.test', password: 'Yacine' },
   student: { email: '12345@students.local', password: 'Lina' },
 };
 
-async function signedInRequest(account: {
-  email: string;
-  password: string;
-}): Promise<APIRequestContext> {
-  const context = await request.newContext({ baseURL: API_URL });
+async function signedInRequest(
+  account: { email: string; password: string },
+  baseURL = API_URL,
+): Promise<APIRequestContext> {
+  const context = await request.newContext({ baseURL });
   const response = await context.post('/api/auth/sign-in/email', {
     data: account,
   });
   expect(response.ok()).toBeTruthy();
   return context;
+}
+
+async function withDedicatedSecurityTestAccount(
+  account: { email: string; password: string },
+  action: (context: APIRequestContext) => Promise<void>,
+): Promise<void> {
+  const baseURL = process.env.RECTORAT_SECURITY_TEST_API_URL;
+  if (!baseURL || process.env.RECTORAT_SECURITY_TEST_DB_CONFIRMED !== 'true') {
+    throw new Error('Authorization tests require a dedicated API and disposable test database confirmation.');
+  }
+
+  const context = await request.newContext({ baseURL });
+  try {
+    const signIn = await context.post('/api/auth/sign-in/email', { data: account });
+    expect(signIn.ok()).toBeTruthy();
+    await action(context);
+  } finally {
+    await context.dispose();
+  }
 }
 
 test.describe('Authentification et rôles', () => {
@@ -83,6 +107,186 @@ test.describe('Authentification et rôles', () => {
     expect(grades.status()).toBe(403);
 
     await api.dispose();
+  });
+});
+
+test.describe('Protection du compte Rectorat', () => {
+  test('le Doyen ne peut promouvoir aucun compte au rôle Rectorat', async () => {
+    test.skip(
+      !DEDICATED_SECURITY_API_READY,
+      'Requires the dedicated API and explicit confirmation that it uses a disposable test database.',
+    );
+    await withDedicatedSecurityTestAccount(accounts.doyen, async (doyen) => {
+      const usersResponse = await doyen.get('/api/users?role=TEACHER');
+      expect(usersResponse.ok()).toBeTruthy();
+      const users = (await usersResponse.json()).data.users as Array<{ id: string }>;
+      expect(users.length).toBeGreaterThan(0);
+
+      const promotion = await doyen.patch(`/api/users/${users[0]!.id}`, {
+        data: { role: 'RECTORAT' },
+      });
+      expect(promotion.status()).toBe(403);
+
+      const creation = await doyen.post('/api/users', {
+        data: {
+          firstName: 'Demo',
+          lastName: 'Rectorat',
+          email: 'must-not-be-created@demo.test',
+          password: 'NotARealAccount123!',
+          role: 'RECTORAT',
+        },
+      });
+      expect(creation.status()).toBe(400);
+    });
+  });
+
+  test('Doyen et Chef ne peuvent modifier ni supprimer le compte Rectorat', async () => {
+    test.skip(
+      !DEDICATED_SECURITY_API_READY ||
+        !process.env.DEMO_RECTORAT_EMAIL ||
+        !process.env.DEMO_RECTORAT_PASSWORD,
+      'Requires the dedicated API, disposable test database confirmation and the provisioned Rectorat fixture.',
+    );
+
+    let rectoratId = '';
+    await withDedicatedSecurityTestAccount(
+      {
+        email: process.env.DEMO_RECTORAT_EMAIL!,
+        password: process.env.DEMO_RECTORAT_PASSWORD!,
+      },
+      async (rectorat) => {
+        const profileResponse = await rectorat.get('/api/me');
+        expect(profileResponse.ok()).toBeTruthy();
+        const profile = (await profileResponse.json()).data.user as { id: string; role: string };
+        expect(profile.role).toBe('RECTORAT');
+        rectoratId = profile.id;
+      },
+    );
+
+    for (const account of [accounts.doyen, accounts.chef]) {
+      await withDedicatedSecurityTestAccount(account, async (admin) => {
+        const edit = await admin.patch(`/api/users/${rectoratId}`, {
+          data: { firstName: 'Must Not Change' },
+        });
+        expect(edit.status()).toBe(403);
+
+        const deletion = await admin.delete(`/api/users/${rectoratId}`);
+        expect(deletion.status()).toBe(403);
+      });
+    }
+  });
+
+  test('Rectorat consulte le calendrier global sans pouvoir gérer les données', async () => {
+    test.skip(
+      !process.env.RECTORAT_SECURITY_TEST_API_URL ||
+        process.env.RECTORAT_SECURITY_TEST_DB_CONFIRMED !== 'true' ||
+        !process.env.DEMO_RECTORAT_EMAIL ||
+        !process.env.DEMO_RECTORAT_PASSWORD,
+      'Requires the dedicated API, disposable test database confirmation and the provisioned Rectorat fixture.',
+    );
+
+    await withDedicatedSecurityTestAccount(
+      {
+        email: process.env.DEMO_RECTORAT_EMAIL!,
+        password: process.env.DEMO_RECTORAT_PASSWORD!,
+      },
+      async (rectorat) => {
+        const timetable = await rectorat.get('/api/timetable');
+        expect(timetable.ok()).toBeTruthy();
+        const otherDepartmentTimetable = await rectorat.get(
+          '/api/timetable?groupId=demo-group-m1',
+        );
+        expect(otherDepartmentTimetable.ok()).toBeTruthy();
+        const universitySessions = (await otherDepartmentTimetable.json()).data.sessions as Array<{
+          groupId: string;
+        }>;
+        expect(universitySessions.length).toBeGreaterThan(0);
+        expect(universitySessions.every((session) => session.groupId === 'demo-group-m1')).toBeTruthy();
+
+        const sessionAttempt = await rectorat.post('/api/sessions', {
+          data: {
+            courseId: 'missing-course',
+            teacherId: 'missing-teacher',
+            groupId: 'missing-group',
+            roomId: 'missing-room',
+            startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+            endsAt: new Date(Date.now() + 90_000_000).toISOString(),
+          },
+        });
+        expect(sessionAttempt.status()).toBe(403);
+
+        expect((await rectorat.get('/api/users')).status()).toBe(403);
+        expect((await rectorat.get('/api/departments')).status()).toBe(403);
+        expect((await rectorat.get('/api/grades')).status()).toBe(403);
+        expect((await rectorat.post('/api/departments', { data: { name: 'Must Not Exist' } })).status()).toBe(403);
+      },
+    );
+  });
+});
+
+test.describe('Portée des rôles opérationnels', () => {
+  test('un Chef reste limité à son département pour la consultation et la planification', async () => {
+    test.skip(!DEDICATED_SECURITY_API_READY, 'Requires a disposable test database.');
+    await withDedicatedSecurityTestAccount(accounts.chef, async (chef) => {
+      const otherDepartmentUsers = await chef.get('/api/users?departmentId=demo-dept-math');
+      expect(otherDepartmentUsers.ok()).toBeTruthy();
+      const users = (await otherDepartmentUsers.json()).data.users as Array<{ departmentId: string | null }>;
+      expect(users.length).toBeGreaterThan(0);
+      expect(users.every((entry) => entry.departmentId === 'demo-dept-info')).toBeTruthy();
+
+      const otherDepartmentSessions = await chef.get('/api/timetable?groupId=demo-group-m1');
+      expect(otherDepartmentSessions.ok()).toBeTruthy();
+      const timetable = (await otherDepartmentSessions.json()).data.sessions as Array<{ departmentId: string }>;
+      expect(timetable.every((entry) => entry.departmentId === 'demo-dept-info')).toBeTruthy();
+
+      const crossDepartmentSchedule = await chef.post('/api/sessions', {
+        data: {
+          courseId: 'demo-course-mat201',
+          teacherId: 'demo-teacher-math',
+          groupId: 'demo-group-m1',
+          roomId: 'demo-room-c201',
+          startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+          endsAt: new Date(Date.now() + 90_000_000).toISOString(),
+        },
+      });
+      expect(crossDepartmentSchedule.status()).toBe(403);
+    });
+  });
+
+  test('ATS consulte le calendrier de son département sans droits de planification', async () => {
+    test.skip(!DEDICATED_SECURITY_API_READY, 'Requires a disposable test database.');
+    await withDedicatedSecurityTestAccount(accounts.staff, async (ats) => {
+      const timetable = await ats.get('/api/timetable');
+      expect(timetable.ok()).toBeTruthy();
+      const sessions = (await timetable.json()).data.sessions as Array<{ departmentId: string }>;
+      expect(sessions.length).toBeGreaterThan(0);
+      expect(sessions.every((session) => session.departmentId === 'demo-dept-info')).toBeTruthy();
+
+      const otherDepartment = await ats.get('/api/timetable?groupId=demo-group-m1');
+      expect(otherDepartment.ok()).toBeTruthy();
+      const otherSessions = (await otherDepartment.json()).data.sessions as Array<{ departmentId: string }>;
+      expect(otherSessions.length).toBe(0);
+      const sessionAttempt = await ats.post('/api/sessions', {
+        data: {
+          courseId: 'missing-course',
+          teacherId: 'missing-teacher',
+          groupId: 'missing-group',
+          roomId: 'missing-room',
+          startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+          endsAt: new Date(Date.now() + 90_000_000).toISOString(),
+        },
+      });
+      expect(sessionAttempt.status()).toBe(403);
+      expect((await ats.get('/api/rooms')).status()).toBe(403);
+    });
+  });
+
+  test('un enseignant ne peut pas consulter la feuille de présence d’un autre enseignant', async () => {
+    test.skip(!DEDICATED_SECURITY_API_READY, 'Requires a disposable test database.');
+    await withDedicatedSecurityTestAccount(accounts.teacher, async (teacher) => {
+      const denied = await teacher.get('/api/sessions/demo-session-02/attendance');
+      expect(denied.status()).toBe(403);
+    });
   });
 });
 
